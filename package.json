@@ -4,6 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "npx serve src",
+    "test": "node tests/physics-regression.test.mjs",
     "build": "echo 'No build needed - src/index.html is the final artifact'"
+  },
+  "devDependencies": {
+    "matter-js": "^0.20.0"
   }
 }

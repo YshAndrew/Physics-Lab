@@ -1915,7 +1915,11 @@ function finishCreate(worldPos) {
           { x: w/2, y: -h/2 },   // 右上（尖角）
         ];
       }
-      body = Bodies.fromVertices(cx, cy, vertices, {
+      // fromVertices 会将顶点集的面积质心对齐到创建点，而直角三角形
+      // 质心不在外接矩形中心（偏移 w/6、h/6），直接用 (cx,cy) 创建会
+      // 导致实体与预览框错位。预先补偿质心偏移，保证两者完全一致。
+      const centroid = Vertices.centre(vertices);
+      body = Bodies.fromVertices(cx + centroid.x, cy + centroid.y, vertices, {
         isStatic: true,
         friction: 0.3,
         restitution: 0.1,
@@ -3105,7 +3109,9 @@ function createDemoScene() {
     { x: 150, y: 10 },
     { x: -150, y: -80 },
   ];
-  const ramp = Bodies.fromVertices(-300, 240, rampVerts, {
+  // 补偿质心偏移，使斜面精确落在设计位置（见 finishCreate 中的说明）
+  const rampCentroid = Vertices.centre(rampVerts);
+  const ramp = Bodies.fromVertices(-300 + rampCentroid.x, 240 + rampCentroid.y, rampVerts, {
     isStatic: true,
     friction: 0.3,
     frictionStatic: 0.5,
@@ -3570,9 +3576,8 @@ function drawForceArrows(ctx) {
     // ===========================================================
     //  2. 碰撞接触力（支持力 + 摩擦力）—— 每个碰撞对独立显示
     // ===========================================================
-    // 原理：Matter.js 中 collision.normal 是从 bodyA 指向 bodyB 的分离方向
-    // 支持力的正确方向 = 让两个物体分开的方向，从接触面指向本物体内部
-    // 我们用点积检查法线是否指向质心：如果 n·(质心-接触点) > 0 则方向正确
+    // 原理（经实证）：collision.normal 由 bodyB 指向 bodyA；
+    // 支持力垂直接触面、指向被支持物体（bodyA 取 +n，bodyB 取 -n）
     if (isTypeOn('normal') || isTypeOn('friction')) {
       const pairs = state.engine.pairs.list;
       let pairIndex = 0;
@@ -3585,19 +3590,18 @@ function drawForceArrows(ctx) {
         const nx = pair.collision.normal.x;
         const ny = pair.collision.normal.y;
 
-        // 支持力方向判定：
-        // Matter.js collision.normal 定义为从 bodyA 指向 bodyB 的分离方向。
-        // - 若本物体是 bodyA：法线指向外部 => 支持力取反（指向内部）
-        // - 若本物体是 bodyB：法线指向内部 => 支持力取正
+        // 支持力方向判定（经 matter-js 0.20.0 实证验证）：
+        // collision.normal 实际由 bodyB 指向 bodyA（指向支撑面内部），
+        // 与旧注释假设相反。支持力垂直接触面、指向被支持物体：
+        // - 若本物体是 bodyA：支持力沿 +n（背离对方）
+        // - 若本物体是 bodyB：支持力沿 -n（背离对方）
         let nDirX, nDirY;
         if (pair.bodyA === body) {
-          // 当前物体是 bodyA：法线指向外部，支持力指向内部 => 取反
-          nDirX = -nx;
-          nDirY = -ny;
-        } else {
-          // 当前物体是 bodyB：法线指向内部，支持力指向内部 => 取正
           nDirX = nx;
           nDirY = ny;
+        } else {
+          nDirX = -nx;
+          nDirY = -ny;
         }
 
         // 支持力大小
