@@ -1,100 +1,94 @@
 # Physics Lab · 物理实验室
 
-
 ![GitHub Pages](https://img.shields.io/badge/hosted%20on-GitHub%20Pages-blue)
-![Matter.js](https://img.shields.io/badge/physics-Matter.js-amber)
+![Matter.js](https://img.shields.io/badge/physics-Matter.js_0.20-amber)
+![Tests](https://img.shields.io/badge/tests-25_assertions-brightgreen)
+![Offline](https://img.shields.io/badge/offline-ready-success)
 
-一个基于 [Matter.js](https://brm.io/matter-js/) 的交互式二维物理模拟器，直接在浏览器中运行，无需安装。
+一个面向**高中力学学习**的交互式二维物理实验室，基于 [Matter.js](https://brm.io/matter-js/)，直接在浏览器中运行，无需安装、**完全离线可用**。
 
 🌐 **[在线体验](https://yshandrew.github.io/Physics-Lab/)**
 
 ---
 
-## 功能
+## ✨ 2.0 核心特性
 
-### 🧰 工具
-- **选择**（`V`）— 点击选中物体，拖拽移动，查看/编辑属性
-- **方块**（`B`）— 拖拽创建矩形刚体
-- **圆球**（`C`）— 拖拽创建圆形刚体
-- **斜面**（`R`）— 拖拽创建三角形斜面
-- **平台**（`P`）— 拖拽创建静态平台
-- **弹簧**（`S`）— 点击两个物体创建弹性约束
-- **连杆**（`H`）— 点击两个物体创建刚性连接
-- **绳链**（`K`）— 从起点拖到终点创建柔绳链
-- **删除**（`D`）— 点击删除物体
+- **真实受力分析**：所有力箭头标注真实牛顿值。支持力/摩擦力由接触冲量严格换算（斜面 N=mg·cosθ、静摩擦 f=mg·sinθ 均精确成立）；弹簧 F=k·Δx；杆/绳张力动力学反推（单摆最低点 T=mg+mv²/L）。
+- **8 个教学场景**：综合演示、自由落体、斜面滑块、平抛运动、单摆、弹簧振子、碰撞与动量、牛顿第二定律，一键加载。
+- **实时数据面板**：选中物体的 m、v、a、Eₖ、p、F合、h，全部国际单位。
+- **运动轨迹 / 速度·加速度矢量**：平抛抛物线、单摆弧线可视化，运动学与动力学对照。
+- **初速度 + 恒力设置**：属性面板直接设 vx/vy 与 Fx/Fy，做平抛与 F=ma 定量实验。
+- **暂停单步、撤销/重做（50 步）、场景自动保存、导出/导入 JSON、截图 PNG**。
+- **双端一致**：统一 Pointer Events，鼠标/触摸/触控笔同一套逻辑；移动端底部工具栏 + 属性/设置面板。
+- **可访问性**：开关键盘可操作、图标按钮 aria-label、toast aria-live、prefers-reduced-motion。
 
-### 🎯 交互
-- **拖拽物体** — 选中模式下点击并拖拽移动任意物体
-- **平移视角** — 按住空格 + 鼠标拖拽
-- **缩放** — 滚轮缩放，或 `+/−` 键
-- **属性面板** — 选中物体后实时编辑位置、速度、摩擦等参数
-- **受力分析** — 显示重力、支持力、摩擦力、约束力、空气阻力的箭头
-- **最小地图** — 左下角全局俯视图，显示视口范围
+## 🧰 工具与快捷键
 
-### ⚙️ 控制
-| 快捷键 | 功能 |
-|--------|------|
-| `空格` | 暂停/继续模拟 |
-| `V` | 选择工具 |
-| `B` | 创建方块 |
-| `C` | 创建圆球 |
-| `R` | 创建斜面 |
-| `P` | 创建平台 |
-| `S` | 创建弹簧 |
-| `H` | 创建连杆 |
-| `K` | 创建绳链 |
-| `D` | 删除模式 |
-| `Delete` | 删除选中物体 |
-| `0` | 重置视角 |
-| `+/−` | 缩放 |
-| `Esc` | 取消操作 |
+| 快捷键 | 功能 | 快捷键 | 功能 |
+|--------|------|--------|------|
+| `V` | 选择/拖拽 | `B` / `C` | 方块 / 圆球 |
+| `R` / `P` | 斜面 / 平台 | `S` / `H` / `K` | 弹簧 / 杆 / 绳索 |
+| `D` | 删除工具 | `Del` | 删除选中 |
+| `空格` | 播放/暂停（按住拖拽=平移） | `→` | 单步（暂停且未选中时） |
+| `Ctrl+Z` / `Ctrl+Y` | 撤销 / 重做 | `Ctrl+D` | 复制选中 |
+| `F` | 聚焦选中 | `G` / `T` | 网格 / 轨迹 |
+| `0` | 重置视图 | `+` / `−` | 缩放 |
+| `方向键` | 微调选中（Shift 加速） | `Esc` | 取消/回到选择 |
 
----
+触屏：单指拖空白=平移，双指捏合=缩放，长按物体=菜单。
 
-## 项目结构
+## 📏 单位制
+
+引擎量纲与国际单位严格换算（经 Node 实证）：
+
+- 长度：**1 m ≈ 101.94 px**（网格每 5 格 ≈ 2 m，左下角有 1 m 比例尺）
+- 速度：`v(m/s) = v(px/step) × 0.5886`
+- 力：`F(N) = 接触冲量 × 35.316`；施加力 `F引擎 = F(N) ÷ 9810`
+- 弹簧：`F引擎 = k(N/m) × Δx(px) × 1e-6`
+
+## 📁 项目结构
 
 ```
 .
 ├── src/
-│   └── index.html      ← 单文件应用（HTML + CSS + JS）
-├── .github/
-│   └── workflows/
-│       └── deploy.yml  ← GitHub Pages 自动部署
-├── package.json
-└── README.md
+│   ├── index.html          ← 应用层（UI/渲染/输入，自写 CSS，零外部依赖）
+│   ├── lab-core.js         ← 纯逻辑核心（单位制/受力分析/序列化/撤销/场景预设）
+│   └── vendor/matter.min.js← 本地化物理引擎（离线可用，CDN 兜底）
+├── tests/
+│   ├── physics-regression.test.mjs  ← 紧急 bug 回归（7 断言）
+│   └── core.test.mjs                ← 核心逻辑（18 断言）
+├── docs/OPTIMIZATION.md    ← 66 项优化清单与落地状态
+├── .github/workflows/deploy.yml  ← 测试门禁 + Pages 部署
+├── CHANGELOG.md
+└── package.json
 ```
 
-所有代码在单个 `index.html` 中，无构建步骤。直接打开即可运行。
+无构建步骤。`lab-core.js` 为 UMD 模块，浏览器与 Node 共用同一份代码，物理正确性可单元测试。
 
-## 部署
-
-本项目使用 GitHub Actions 自动部署到 GitHub Pages：
-
-1. 推送 `main` 分支 → 触发 workflow
-2. `src/` 目录内容被发布到 GitHub Pages
-3. 访问 `https://<user>.github.io/<repo>/` 即可使用
-
-## 技术栈
-
-- **物理引擎**: [Matter.js](https://brm.io/matter-js/) v0.20.0
-- **样式**: [Tailwind CSS](https://tailwindcss.com/)（CDN）
-- **字体**: Inter + JetBrains Mono
-- **部署**: GitHub Pages
-
-## 本地运行
-
-无需安装任何工具，直接用浏览器打开 `src/index.html` 即可。
-
-如果需要本地开发服务器（热更新）：
+## 🚀 本地运行与测试
 
 ```bash
-npm run dev
-# 或直接:
-npx serve src
+# 直接打开 src/index.html 即可运行（无需任何依赖）
+# 或本地服务器：
+npm run dev            # npx serve src → http://localhost:3000
+
+# 运行物理回归 + 核心逻辑测试（25 断言）：
+npm ci
+npm test
 ```
 
-默认端口 3000，在浏览器打开 `http://localhost:3000` 即可预览。
+## 🚢 部署
+
+推送 `main` 分支 → GitHub Actions 先跑 `npm ci && npm test`，**测试通过才部署** `src/` 到 GitHub Pages。
+
+## 🛠 技术栈
+
+- 物理引擎：Matter.js 0.20.0（本地 vendor）
+- 样式：自写 CSS 设计系统（已移除 Tailwind CDN，离线可用、无控制台警告）
+- 输入：统一 Pointer Events
+- 测试：Node 22 内置 assert（零测试框架依赖）
+- 部署：GitHub Pages
 
 ## License
 
-MIT
+MIT · 开发者：AndrewYin
