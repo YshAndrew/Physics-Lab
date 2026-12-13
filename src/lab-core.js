@@ -740,7 +740,7 @@
       },
     },
     {
-      id: 'freefall', name: '自由落体', desc: '不同质量两球同时下落——重力加速度与质量无关',
+      id: 'freefall', name: '自由落体', desc: '不同质量两球同时下落——重力加速度与质量无关', follow: '轻球 1kg',
       build(Matter, engine) {
         const g = ground(Matter);
         const b1 = setMass(Matter, ball(Matter, -120, -150, 22, { restitution: 0, label: '轻球 1kg' }), 1);
@@ -762,11 +762,11 @@
       },
     },
     {
-      id: 'projectile', name: '平抛运动', desc: '水平初速度 6 m/s，轨迹为抛物线（默认开启轨迹）',
+      id: 'projectile', name: '平抛运动', desc: '水平初速度 6 m/s，轨迹为抛物线（默认开启轨迹+镜头跟随）', follow: '抛体',
       build(Matter, engine) {
         const g = ground(Matter);
         const plat = Matter.Bodies.rectangle(-350, 100, 160, 16, { isStatic: true, label: 'platform' });
-        const b = ball(Matter, -350, 70, 18, { restitution: 0.3, label: '抛体' });
+        const b = ball(Matter, -350, 70, 18, { restitution: 0, label: '抛体' });
         velMs(Matter, b, 6, 0);
         b.plugin = { trail: true };
         Matter.Composite.add(engine.world, [g, plat, b]);
@@ -802,7 +802,7 @@
       },
     },
     {
-      id: 'collision', name: '碰撞与动量', desc: '1kg@+4m/s 对撞 2kg@−2m/s，总动量为零（弹性碰撞）',
+      id: 'collision', name: '碰撞与动量', desc: '1kg@+4m/s 对撞 2kg@−2m/s，总动量为零（弹性碰撞）', follow: 'm₁=1kg',
       build(Matter, engine) {
         const g = ground(Matter, 2400);
         g.friction = 0;
@@ -969,7 +969,7 @@
         const g = ground(Matter);
         const py = 380 - p.h * PX_PER_M;
         const plat = Matter.Bodies.rectangle(-350, py, 160, 16, { isStatic: true, label: 'platform' });
-        const b = ball(Matter, -268, py - 30, 18, { restitution: 0.3, label: '抛体' });
+        const b = ball(Matter, -268, py - 30, 18, { restitution: 0, label: '抛体' });
         velMs(Matter, b, p.v0, 0);
         b.plugin = { trail: true };
         Matter.Composite.add(engine.world, [g, plat, b]);

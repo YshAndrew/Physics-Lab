@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.15.1"></script>
+<script src="lab-core.js?v=3.17.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -249,6 +249,8 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 .preset-card:hover { border-color: hsl(205 80% 60%); transform: translateY(-1px); }
 .preset-card .pc-name { font-size: 14px; font-weight: 600; color: hsl(205 80% 75%); margin-bottom: 4px; }
 .preset-card .pc-desc { font-size: 12px; line-height: 1.5; color: hsl(215 15% 70%); }
+.ov-hint { position: fixed; left: 50%; transform: translateX(-50%); top: 56px; z-index: 60; display: none; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: hsl(215 35% 14% / .95); border: 1px solid hsl(45 90% 65% / .5); color: hsl(210 15% 90%); font-size: 12px; box-shadow: 0 6px 24px hsl(0 0% 0% / .4); max-width: min(92vw, 560px); flex-wrap: wrap; justify-content: center; }
+.ov-hint.show { display: flex; }
 .onboard-tip { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid hsl(215 25% 20%); font-size: 13px; line-height: 1.6; color: hsl(210 15% 88%); }
 .onboard-tip:last-of-type { border-bottom: 0; }
 .onboard-tip .ob-ico { flex: 0 0 26px; height: 26px; border-radius: 8px; background: hsl(205 80% 60% / .15); color: hsl(205 80% 70%); display: flex; align-items: center; justify-content: center; font-size: 14px; }
@@ -493,6 +495,13 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     </div>
   </div>
 
+  <!-- 出视野情境引导 -->
+  <div id="ov-hint" class="ov-hint" role="status" aria-live="polite">
+    <span id="ov-hint-text">物体已离开视野：</span>
+    <button id="ov-hint-follow" class="ctrl-btn small primary">跟随它</button>
+    <button id="ov-hint-reset" class="ctrl-btn small">回正视角</button>
+    <button id="ov-hint-off" class="ctrl-btn small">不再提示</button>
+  </div>
   <!-- 右下：属性面板 -->
   <div id="prop-panel" class="panel hidden-panel">
     <div class="panel-header" id="prop-panel-header">
@@ -644,6 +653,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <span class="label-sm">速度/加速度</span><button id="sw-vectors" class="switch" role="switch" aria-checked="false" aria-label="速度加速度矢量"></button>
         <span class="label-sm">标签</span><button id="sw-labels" class="switch" role="switch" aria-checked="false" aria-label="物体标签"></button>
         <span class="label-sm">抛掷释放</span><button id="sw-throw" class="switch" role="switch" aria-checked="false" aria-label="拖拽释放传递速度"></button>
+        <span class="label-sm">关闭所有引导</span><button id="sw-guides-off" class="switch" role="switch" aria-checked="false" aria-label="关闭所有引导"></button>
       </div>
       <div class="sep-v"></div>
       <div class="row gap-2" id="drag-group" title="空气阻力：默认关闭，适用于忽略阻力的理想化题目">
@@ -755,7 +765,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       </div>
       <div class="onboard-tip"><span class="ob-ico">🧰</span><span><b>创建</b>：左下选工具 → 画布上拖拽画形状（单击=默认尺寸）。斜面/平台/方块/圆选中后可在右侧改<b>尺寸、位置、角度</b>。</span></div>
       <div class="onboard-tip"><span class="ob-ico">✋</span><span><b>移动画布</b>：移动端<b>双指拖动</b>（选了创建工具时双指照样平移/缩放）；桌面用<b>中键</b>或<b>空格+拖拽</b>。平移不会取消选中。</span></div>
-      <div class="onboard-tip"><span class="ob-ico">🎯</span><span><b>视角跟踪</b>：选中物体按 <b>L</b>（或面板准星）镜头锁定跟随，物体飞走也自动居中；右上<b>回正</b>一键回到原点视角。</span></div>
+      <div class="onboard-tip"><span class="ob-ico">🎯</span><span><b>视角跟踪</b>：选中物体按 <b>L</b>（或面板准星）镜头锁定跟随，物体飞走也自动居中；右上<b>回正</b>一键回到原点视角。物体掉出视野时会<b>自动提示</b>跟随/回正；设置里可<b>关闭所有引导</b>。</span></div>
       <div class="onboard-tip"><span class="ob-ico">📐</span><span><b>看受力</b>：底部开关受力类型，播放即显示真实牛顿力箭头；右侧数据面板含<b>能量条</b>。空气阻力默认<b>关</b>（理想化）。</span></div>
       <div class="onboard-tip"><span class="ob-ico">🕹️</span><span><b>摇杆/吸附</b>：属性面板拖<b>圆摇杆</b>直接设初速度；点<b>磁铁</b>把面板吸附到物体上跟着走；<b>空格</b>或 <b>.</b> 暂停；右下<b>小地图</b>可缩放/点击跳转。</span></div>
       <div class="onboard-tip"><span class="ob-ico">📚</span><span><b>场景库</b>：左上「场景库」一键加载 12 个教学实验；左上还有<b>撤销/重做</b>。详细说明书点左上 <b>?</b>。</span></div>
@@ -909,6 +919,8 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <li><b>缩放</b>：滚轮 / + − / 双指捏合。</li>
         <li><b>跟随 (L)</b>：镜头锁定选中物体，飞走也自动居中；手动平移会自动停止跟随。</li>
         <li><b>视角回正 (0)</b>：一键回到默认视角并停止跟随——跟随落体太久找不到原位时用这个。</li>
+        <li><b>情境引导</b>：物体持续掉出视野时顶部提示条给「跟随它/回正视角/不再提示」；设置「关闭所有引导」可一次性退出首次引导与全部情境提示（记忆到本地）。</li>
+        <li><b>抛掷释放默认开</b>：拖拽物体松手即按拖动速度抛出；不需要时在设置关闭。</li>
         <li><b>聚焦 (F)</b>：把选中物体移到屏幕中心（一次性）。</li>
       </ul>
       <h3>▶️ 播放控制</h3>
@@ -1037,7 +1049,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.16.0';
+const APP_VERSION = '3.17.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -1085,7 +1097,7 @@ const S = {
   showTension: true,
   tool: 'select',
   showForces: true, showGrid: true, showTrails: false, showVectors: false,
-  showLabels: false, throwRelease: false,
+  showLabels: false, throwRelease: true, guidesOff: false,
   // 空气阻力独立于"受力显示过滤"：默认关（理想化题目），可调系数与模型
   airDrag: { on: false, k: 0.5, model: 'linear' },
   frictionless: false, // 光滑理想化：所有接触摩擦置 0
@@ -1258,6 +1270,33 @@ function zoomAt(factor, cx, cy) {
 }
 // 视角回正：回到默认原点视角（zoom 100%、世界原点居中）并停止跟随，
 // 解决"跟随落体太久找不到原来位置"的问题。与"自动取景 frameScene"区分。
+function setGuidesOff(on) {
+  S.guidesOff = !!on;
+  syncSwitch('sw-guides-off', S.guidesOff);
+  try { localStorage.setItem('physics-lab-guides-off', S.guidesOff ? '1' : '0'); } catch (e) {}
+  if (S.guidesOff) { $('ov-hint').classList.remove('show'); $('onboard-modal').classList.remove('show'); }
+}
+// 情境引导：动态物体持续出视野 1.2s 时提示跟随/回正/小地图（30s 冷却；可一键不再提示）
+function checkOutOfView() {
+  if (S.guidesOff) return;
+  const hint = $('ov-hint');
+  if (hint.classList.contains('show')) return;
+  const now = performance.now();
+  if (S._ovCool && now < S._ovCool) return;
+  const vw = visibleWorld();
+  let out = null;
+  for (const b of Matter.Composite.allBodies(S.engine.world)) {
+    if (b.isStatic) continue;
+    const p = b.position;
+    if (p.x < vw.x0 || p.x > vw.x1 || p.y < vw.y0 || p.y > vw.y1) { out = b; break; }
+  }
+  if (!out) { S._ovOutT = 0; return; }
+  if (!S._ovOutT) S._ovOutT = now;
+  if (now - S._ovOutT < 1200) return;
+  S._ovCool = now + 30000; S._ovOutT = 0; S._ovBody = out;
+  $('ov-hint-text').textContent = '「' + out.label + '」已离开视野：';
+  hint.classList.add('show');
+}
 function resetView() {
   setFollow(false);
   S.camera.zoom = 1; S.camera.x = S.width / 2; S.camera.y = S.height / 2;
@@ -1932,6 +1971,7 @@ function loadPreset(id, silent) {
   if (silent) { S.history.clear(); S.history.push(S.sessionInitial); }
   else pushHistory(); // 压入"加载后"快照，撤销应先回到本场景初始而非上一个场景
   deselectBody(); frameScene();
+  if (preset.follow) { const fb = Matter.Composite.allBodies(S.engine.world).find(x => x.label === preset.follow); if (fb) { selectBody(fb); setFollow(true); } }
   S.running = true; syncPlaybackUI();
   updateCounts(); updateUndoButtons(); scheduleAutosave();
   if (!silent) toast('已加载场景：' + preset.name, 'success');
@@ -2053,13 +2093,15 @@ function setupUI() {
   });
 
   // 显示开关
-  const swMap = { 'sw-trails': 'showTrails', 'sw-vectors': 'showVectors', 'sw-labels': 'showLabels', 'sw-throw': 'throwRelease' };
+  const swMap = { 'sw-trails': 'showTrails', 'sw-vectors': 'showVectors', 'sw-labels': 'showLabels', 'sw-throw': 'throwRelease', 'sw-guides-off': 'guidesOff' };
+  syncSwitch('sw-throw', S.throwRelease);
   Object.keys(swMap).forEach(id => {
     $(id).addEventListener('click', function () {
       const key = swMap[id];
       S[key] = !S[key];
       this.setAttribute('aria-checked', S[key]);
       if (key === 'showTrails' && !S[key]) S.trails.clear();
+      if (key === 'guidesOff') setGuidesOff(S[key]);
     });
   });
 
@@ -2080,6 +2122,9 @@ function setupUI() {
 
   // 镜头跟随 / 关闭面板
   $('btn-follow').addEventListener('click', () => setFollow(!S.follow));
+  $('ov-hint-follow').addEventListener('click', () => { if (S._ovBody) { selectBody(S._ovBody); setFollow(true); } $('ov-hint').classList.remove('show'); });
+  $('ov-hint-reset').addEventListener('click', () => { resetView(); $('ov-hint').classList.remove('show'); });
+  $('ov-hint-off').addEventListener('click', () => setGuidesOff(true));
   $('btn-close-prop').addEventListener('click', () => { S.panelSnap = null; syncSnapBtn(); $('prop-panel').classList.add('hidden-panel'); if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'none'; });
   $('btn-snap').addEventListener('click', () => setPanelSnap(S.panelSnap ? null : S.selected));
 
@@ -2225,8 +2270,9 @@ function setupUI() {
   $('btn-onboard-close').addEventListener('click', dismissOnboard);
   $('btn-onboard-help').addEventListener('click', () => { dismissOnboard(); openHelp(); });
   let onboarded = false;
-  try { onboarded = localStorage.getItem('physics-lab-onboarded') === '1'; } catch (e) {}
-  if (!onboarded) setTimeout(() => $('onboard-modal').classList.add('show'), 600);
+  try { onboarded = localStorage.getItem('physics-lab-onboarded') === '1'; S.guidesOff = localStorage.getItem('physics-lab-guides-off') === '1'; } catch (e) {}
+  syncSwitch('sw-guides-off', S.guidesOff);
+  if (!onboarded && !S.guidesOff) setTimeout(() => $('onboard-modal').classList.add('show'), 600);
 
   $('btn-save').addEventListener('click', () => { saveLocal(); toast('场景已保存到浏览器', 'success'); });
   $('btn-export').addEventListener('click', exportScene);
@@ -3990,6 +4036,7 @@ function loop(now) {
     updateDataPanel();
     updateForceAnalysis();
     drawFBD();
+    checkOutOfView();
     drawPlot();
     S._bottomInset = computeBottomInset();
     if (S.forceScale.mode === 'auto') $('force-scale-val').textContent = (S._pxPerN || 2.2).toFixed(1) + ' px/N';

@@ -479,3 +479,12 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 坑：python heredoc 里三引号开闭必须同种，且正文不要再出现同种三引号（混用/内嵌会 SyntaxError 静默不写文件）；改完务必 node --check 内联脚本并核对 git status。
 ### 32.1 给 D 的攻坚点（不变）
 🔴 约束-接触同环求解；🔴 动滑轮省力2倍；🟡 仿真扫描图；🟡 绳质量/capstan；🟢 报告 html 真渲染。
+
+## 33. M26 默认交互/情境引导/退出所有引导（v3.17.0，U 已交付）
+- S.throwRelease 默认 true；初始化 syncSwitch('sw-throw', S.throwRelease)（设置开关初始 aria 必须与 S 同步，新增开关同理）。
+- 预设 meta.follow=物体标签；loadPreset 在 frameScene() 后 selectBody+setFollow(true)。新增需要跟随的预设只加 meta 即可。
+- checkOutOfView() 在 UI tick：visibleWorld()（pad120）判动态物体出界，持续 1.2s 触发 #ov-hint（30s 冷却 S._ovCool）；按钮：跟随=selectBody+setFollow、回正=resetView、不再提示=setGuidesOff(true)。
+- setGuidesOff(on)：S.guidesOff + syncSwitch + localStorage 'physics-lab-guides-off'；开启即隐藏 ov-hint 与 onboard；首次引导条件 !onboarded && !S.guidesOff。
+- 坑：自由落体回正后球仍落在视野内（地面 y=400 < 视野下界），不会触发提示——验证出视野提示要用 newton2（滑块持续加速右行出界）。
+### 33.1 给 D 的攻坚点（不变）
+🔴 约束-接触同环求解；🔴 动滑轮省力2倍；🟡 仿真扫描图；🟡 绳 capstan；🟢 报告 html 真渲染。
