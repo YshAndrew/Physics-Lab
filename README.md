@@ -14,8 +14,9 @@
 
 ---
 
-## ✨ 2.4 核心特性
+## ✨ 3.1 核心特性
 
+- **受力可视化/多选（v3.1）**：受力箭头等比缩放（自动/手动）+ 画布受力比例尺；属性面板内受力分析（逐力 N/方向/ΣF 平衡）；多选（Shift 点选/框选/移动端开关）+ 组拖拽/删除/复制。
 - **自学辅助（M5）**：点击受力箭头看概念卡（概念/公式/误区）；自测题即时反馈；学习路径进度；实验报告导出 .md/.html（含截图）。
 - **开发者平台（M4）**：`registerPreset/registerTemplate/registerForceType` 注册即进场景库/模板；事件总线 `on/off/emit`；公共 facade `window.PhysicsLab` 驱动整个实验室；契约见 [docs/API.md](docs/API.md)，示例见 [examples/](examples/)。
 - **AI 自学导师（M3）**：DeepSeek / OpenAI 兼容直连，baseURL/模型/Key 可配、Key 仅存浏览器本地；流式对话 + 分级提示（提示/思路/解答）；无 Key/断网/跨域自动本地规则兜底；自学任务单（观察什么/为什么/试一试）。

@@ -239,7 +239,7 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 body.projection #panel-create, body.projection #settings-panel, body.projection #prop-panel,
 body.projection #minimap, body.projection #mobile-bar { display: none !important; }
 body.projection #btn-presets, body.projection #btn-templates, body.projection #btn-quiz,
-body.projection #btn-path, body.projection #btn-report, body.projection #btn-undo, body.projection #btn-redo { display: none !important; }
+body.projection #btn-path, body.projection #btn-report, body.projection #btn-undo, body.projection #btn-redo, body.projection #btn-multiselect { display: none !important; }
 body.projection #data-panel { font-size: 15px; }
 body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 /* 手动受力列表 / 题目讲解 */
@@ -358,6 +358,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     <button id="btn-quiz" class="ctrl-btn" title="当前场景自测题" aria-label="打开自测题"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>自测</span></button>
     <button id="btn-path" class="ctrl-btn" title="学习路径" aria-label="打开学习路径"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 8l-2.5 5.5L8 16l2.5-5.5z"/></svg><span>路径</span></button>
     <button id="btn-report" class="ctrl-btn" title="导出实验报告" aria-label="导出实验报告"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg><span>报告</span></button>
+    <button id="btn-multiselect" class="ctrl-btn icon-only" title="多选模式：点选叠加/空白拖拽框选 (或 Shift)" aria-label="多选模式" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><path d="M13 7h8M7 13v8"/></svg></button>
     <button id="btn-help" class="ctrl-btn icon-only" title="帮助 (?)" aria-label="打开帮助">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
     </button>
@@ -465,6 +466,9 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       </div>
       <div class="prop-row"><span class="label-sm">静态物体</span><button id="prop-static" class="switch" role="switch" aria-checked="false" aria-label="静态物体"></button></div>
       <div class="prop-row"><span class="label-sm">显示受力</span><button id="prop-show-forces" class="switch" role="switch" aria-checked="true" aria-label="显示受力"></button></div>
+      <div class="sep-v" style="width:auto;height:1px;margin:2px 0;"></div>
+      <div class="prop-row"><span class="label-sm">受力分析</span><span id="prop-force-sum" class="value-mono">—</span></div>
+      <div id="prop-forces" class="col gap-1" style="font-size:11px;line-height:1.5;"></div>
       <div id="manual-rows" class="hidden-panel">
         <div class="sep-v" style="width:auto;height:1px;margin:2px 0;"></div>
         <p style="font-size:11px;color:hsl(45 90% 65%);line-height:1.5;margin:2px 0;">教学作图：在选中物体上<b>拖拽</b>画力箭头（暂停时）。下方可改名/删除，点检查对照真实受力。</p>
@@ -516,6 +520,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div class="row gap-2"><span class="label-sm">物体</span><span id="body-count" class="value-mono">0</span></div>
       <div class="sep-v"></div>
       <div class="row gap-1" id="force-filter-bar" role="group" aria-label="受力类型过滤"></div>
+      <div class="row gap-2" title="受力箭头等比缩放：自动按最大力适配使小力也清晰；比例尺见画布左下">
+        <span class="label-sm">受力比例</span>
+        <select id="force-scale-mode" aria-label="受力缩放模式"><option value="auto">自动</option><option value="manual">手动</option></select>
+        <input type="range" id="force-scale" min="0.5" max="20" step="0.1" value="2.2" aria-label="受力比例 px/N">
+        <span id="force-scale-val" class="value-mono" style="min-width:92px;text-align:right;">2.2 px/N</span>
+      </div>
       <div class="sep-v"></div>
       <div class="row gap-2">
         <span class="label-sm">轨迹</span><button id="sw-trails" class="switch" role="switch" aria-checked="false" aria-label="运动轨迹"></button>
@@ -763,6 +773,11 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <li><b>时间流速</b>慢放看细节；<b>重力</b>可调 0–30 m/s²（设 0 做匀速/失重实验）。</li>
       </ul>
       <h3>📐 受力箭头（真实牛顿值）</h3>
+      <ul>
+        <li><b>等比缩放</b>：设置里「受力比例」自动/手动。自动按最大力适配，小力也清晰；画布左下有<b>受力比例尺</b>（如"10 N"参考长度+当前 px/N）。</li>
+        <li><b>属性面板受力分析</b>：选中物体后面板列出每个力的大小(N)与方向(°)、ΣF 及平衡判定；多选时逐个列出并给合计。</li>
+        <li><b>多选</b>：Shift+点选叠加/取消，Shift+空白拖拽框选；或顶栏「多选」开关（移动端）。多选后可一起拖拽/删除(Del)/复制(Ctrl+D)。</li>
+      </ul>
       <p><span style="color:hsl(0,80%,60%);">● G 重力</span> = mg，竖直向下</p>
       <p><span style="color:hsl(205,80%,65%);">● N 支持力</span>：垂直接触面指向物体，由接触冲量换算（斜面 N=mg·cosθ）</p>
       <p><span style="color:hsl(150,60%,55%);">● f 摩擦力</span>：沿接触面，含静摩擦（斜面静止 f=mg·sinθ）与动摩擦</p>
@@ -865,8 +880,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.0.0';
+const APP_VERSION = '3.1.0';
 const APP_CHANGELOG = {
+  '3.1.0': {
+    label: '受力缩放/比例尺/面板受力/多选',
+    detail: '• 受力箭头等比缩放(自动按最大力适配/手动px/N)，小力也清晰\n• 画布左下受力比例尺(参考N长度+当前px/N)\n• 属性面板受力分析：逐力大小N+方向°+ΣF平衡判定；多选逐个+合计\n• 多选：Shift点选/框选或顶栏多选开关(移动端)；组拖拽/删除/复制',
+  },
   '3.0.0': {
     label: '黑客松发布 v3.0',
     detail: '• M1-M5 全量落地：理想化/能量/跟随/插值/移动端 + 模板/作图/分解/投影 + AI直连/MCP/任务单 + 注册/事件/facade + 概念卡/自测/路径/报告\n• 54 项物理回归断言；CI 门禁+Pages\n• 文档齐备：API/DEMO_SCRIPT/USER_TEST/DEV_GUIDE(含交接§15)\n• 冻结发布，供黑客松演示与二次开发',
@@ -909,6 +928,10 @@ const S = {
   follow: false, // 镜头跟随锁定选中物体
   forceFilters: { gravity: true, normal: true, friction: true, tension: true, spring: true, airResistance: true, applied: true },
   selected: null, selectedConstraint: null, hover: null,
+  selection: [], // 多选集合（S.selected 为主物体，向后兼容）
+  multiMode: false, // 多选模式（移动端无 Shift 时用开关）
+  forceScale: { mode: 'auto', pxPerN: 2.2 }, // 受力箭头等比缩放 + 比例尺
+  marquee: null, _pxPerN: 2.2, _forceUiT: 0,
   forceMode: 'sim', showDecomp: false, projection: false,
   knownLabels: [], activeTemplate: null, manualDraft: null, tplId: null, tplParams: {}, lastPreset: null,
   drag: null, create: null,
@@ -1182,15 +1205,17 @@ function setupInput() {
         const fh = forceHitAt(wp.x, wp.y);
         if (fh && S.forceMode !== 'manual') { openConcept(fh); return; }
       }
+      if ((e.shiftKey || S.multiMode) && body) { toggleSelect(body); return; }
       if (body) {
         if (S.forceMode === 'manual' && S.selected === body && !body.isStatic) {
           S.manualDraft = { body, cur: wp };
         } else {
-          selectBody(body);
+          if (!(S.selection.indexOf(body) >= 0 && S.selection.length > 1)) selectBody(body);
           startDrag(body, wp);
           if (!isMouse) armLongPress(e, body);
         }
       } else {
+        if (e.shiftKey || S.multiMode) { S.marquee = { start: wp, cur: wp }; return; }
         const con = constraintAt(wp.x, wp.y);
         if (con) { selectConstraint(con); return; }
         // 空白：不立即取消选中。拖拽=平移（面板常驻），干净单击才取消选中
@@ -1236,6 +1261,8 @@ function setupInput() {
       if (S.emptyTap && Math.hypot(sp.x - S.emptyTap.start.x, sp.y - S.emptyTap.start.y) > 4) S.emptyTap.moved = true;
       return;
     }
+    // 框选（Shift+空白拖拽）
+    if (S.marquee) { S.marquee.cur = wp; return; }
     // 拖拽物体
     if (S.drag) {
       const target = { x: wp.x - S.drag.offset.x, y: wp.y - S.drag.offset.y };
@@ -1264,6 +1291,12 @@ function setupInput() {
     S.pointers.delete(e.pointerId);
     if (S.pinch) { if (S.pointers.size < 2) S.pinch = null; return; }
     if (S.manualDraft) { const d = S.manualDraft; S.manualDraft = null; commitManualForce(d); return; }
+    if (S.marquee) {
+      const m = S.marquee; S.marquee = null;
+      const list = marqueeBodies(m.start, m.cur);
+      if (list.length) setSelection(list); else deselectBody();
+      return;
+    }
     if (S.pan) {
       S.pan = null; wrap.classList.remove('panning');
       if (S.emptyTap && !S.emptyTap.moved) deselectBody();
@@ -1325,14 +1358,18 @@ function clearLongPress() {
 
 /* ---------------- 拖拽 ---------------- */
 function startDrag(body, wp) {
-  const wasStatic = body.isStatic;
-  if (!wasStatic) {
-    window.Matter.Body.setVelocity(body, { x: 0, y: 0 });
-    window.Matter.Body.setAngularVelocity(body, 0);
-    window.Matter.Body.setStatic(body, true); // 统一走 setStatic，保存/恢复质量惯性
-  }
+  const group = (S.selection.indexOf(body) >= 0 && S.selection.length > 1) ? S.selection.slice() : [body];
+  const members = group.map(b => {
+    const wasStatic = b.isStatic;
+    if (!wasStatic) {
+      window.Matter.Body.setVelocity(b, { x: 0, y: 0 });
+      window.Matter.Body.setAngularVelocity(b, 0);
+      window.Matter.Body.setStatic(b, true); // 统一走 setStatic，保存/恢复质量惯性
+    }
+    return { b, wasStatic, off: { x: wp.x - b.position.x, y: wp.y - b.position.y }, start: { x: b.position.x, y: b.position.y } };
+  });
   S.drag = {
-    body, wasStatic,
+    body, wasStatic: members[0].wasStatic, group: members,
     offset: { x: wp.x - body.position.x, y: wp.y - body.position.y },
     start: { x: body.position.x, y: body.position.y },
     target: { x: body.position.x, y: body.position.y },
@@ -1342,35 +1379,40 @@ function startDrag(body, wp) {
 }
 function cancelDrag() {
   if (!S.drag) return;
-  const { body, wasStatic } = S.drag;
+  const { group } = S.drag;
   S.drag = null; S.dragSamples = [];
-  if (!wasStatic) window.Matter.Body.setStatic(body, false);
+  group.forEach(m => { if (!m.wasStatic) window.Matter.Body.setStatic(m.b, false); });
 }
 function releaseDrag() {
   if (!S.drag) return;
-  const { body, wasStatic, hasMoved } = S.drag;
+  const { group, hasMoved } = S.drag;
   S.drag = null;
-  if (!wasStatic) {
-    window.Matter.Body.setStatic(body, false);
-    let v = { x: 0, y: 0 };
-    if (S.throwRelease && S.dragSamples.length >= 2) {
-      const a = S.dragSamples[0], b = S.dragSamples[S.dragSamples.length - 1];
-      const dt = (b.t - a.t) / 1000;
-      if (dt > 0.01) {
-        // 世界 px/s → 引擎 px/step
-        v = { x: (b.x - a.x) / dt / 60, y: (b.y - a.y) / dt / 60 };
-        const sp = Math.hypot(v.x, v.y);
-        if (sp > 30) { v.x *= 30 / sp; v.y *= 30 / sp; }
-      }
+  let v = { x: 0, y: 0 };
+  if (S.throwRelease && S.dragSamples.length >= 2) {
+    const a = S.dragSamples[0], b = S.dragSamples[S.dragSamples.length - 1];
+    const dt = (b.t - a.t) / 1000;
+    if (dt > 0.01) {
+      // 世界 px/s → 引擎 px/step
+      v = { x: (b.x - a.x) / dt / 60, y: (b.y - a.y) / dt / 60 };
+      const sp = Math.hypot(v.x, v.y);
+      if (sp > 30) { v.x *= 30 / sp; v.y *= 30 / sp; }
     }
-    window.Matter.Body.setVelocity(body, v);
-    window.Matter.Body.setAngularVelocity(body, 0);
   }
+  group.forEach(m => {
+    if (!m.wasStatic) {
+      window.Matter.Body.setStatic(m.b, false);
+      window.Matter.Body.setVelocity(m.b, v);
+      window.Matter.Body.setAngularVelocity(m.b, 0);
+    }
+  });
   S.dragSamples = [];
   if (hasMoved) pushHistory();
 }
 function applyDrag() {
-  if (S.drag && S.drag.target) window.Matter.Body.setPosition(S.drag.body, S.drag.target);
+  if (!S.drag || !S.drag.target) return;
+  const d = S.drag;
+  const dx = d.target.x - d.start.x, dy = d.target.y - d.start.y;
+  d.group.forEach(m => window.Matter.Body.setPosition(m.b, { x: m.start.x + dx, y: m.start.y + dy }));
 }
 
 /* ---------------- 创建 ---------------- */
@@ -1451,22 +1493,36 @@ function removeBody(body) {
     });
     M.Composite.remove(S.engine.world, body);
   }
-  if (S.selected === body) deselectBody();
+  const si = S.selection.indexOf(body);
+  if (si >= 0) S.selection.splice(si, 1);
+  if (S.selected === body) {
+    if (S.selection.length) { S.selected = S.selection[0]; updatePropertyPanel(); updateForceAnalysis(); }
+    else deselectBody();
+  }
   S.trails.delete(body.id);
   pushHistory(); updateCounts();
+}
+function removeSelection() {
+  const list = S.selection.length ? S.selection.slice() : (S.selected ? [S.selected] : []);
+  list.forEach(b => removeBody(b));
 }
 function duplicateBody(body) {
   const nb = LC.cloneBody(window.Matter, body, 30);
   if (nb) {
     window.Matter.Composite.add(S.engine.world, nb);
-    selectBody(nb); pushHistory(); updateCounts();
+    pushHistory(); updateCounts();
   }
   return nb;
+}
+function duplicateSelection() {
+  const list = S.selection.length ? S.selection.slice() : (S.selected ? [S.selected] : []);
+  const copies = list.map(b => duplicateBody(b)).filter(Boolean);
+  if (copies.length) setSelection(copies);
 }
 
 /* ---------------- 选择 ---------------- */
 function selectBody(body) {
-  S.selected = body; S.selectedConstraint = null;
+  S.selected = body; S.selectedConstraint = null; S.selection = body ? [body] : [];
   $('prop-body-rows').classList.remove('hidden-panel');
   $('prop-constraint-rows').classList.add('hidden-panel');
   $('prop-title').textContent = '物体属性';
@@ -1475,10 +1531,11 @@ function selectBody(body) {
   if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'flex';
   updatePropertyPanel();
   renderManualList();
+  updateForceAnalysis();
   LC.emit('select', { body: body || null });
 }
 function selectConstraint(con) {
-  S.selected = null; S.selectedConstraint = con;
+  S.selected = null; S.selectedConstraint = con; S.selection = [];
   setFollow(false);
   $('prop-body-rows').classList.add('hidden-panel');
   $('prop-constraint-rows').classList.remove('hidden-panel');
@@ -1489,11 +1546,47 @@ function selectConstraint(con) {
   updateConstraintPanel();
 }
 function deselectBody() {
-  S.selected = null; S.selectedConstraint = null;
+  S.selected = null; S.selectedConstraint = null; S.selection = [];
   setFollow(false);
   $('prop-panel').classList.add('hidden-panel');
   $('data-panel').classList.remove('show');
   if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'none';
+}
+function toggleSelect(body) {
+  const i = S.selection.indexOf(body);
+  if (i >= 0) {
+    S.selection.splice(i, 1);
+    if (S.selected === body) S.selected = S.selection[0] || null;
+    if (!S.selection.length) { deselectBody(); return; }
+  } else {
+    S.selection.push(body); S.selected = body;
+  }
+  S.selectedConstraint = null;
+  $('prop-body-rows').classList.remove('hidden-panel');
+  $('prop-constraint-rows').classList.add('hidden-panel');
+  $('prop-title').textContent = S.selection.length > 1 ? '物体属性 · 已选 ' + S.selection.length : '物体属性';
+  if (window.innerWidth > 1366) $('prop-panel').classList.remove('hidden-panel');
+  $('data-panel').classList.add('show');
+  if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'flex';
+  updatePropertyPanel(); renderManualList(); updateForceAnalysis();
+  LC.emit('select', { body: S.selected, selection: S.selection.slice() });
+}
+function setSelection(list) {
+  S.selection = list.slice(); S.selected = list[0] || null; S.selectedConstraint = null;
+  if (!list.length) { deselectBody(); return; }
+  $('prop-body-rows').classList.remove('hidden-panel');
+  $('prop-constraint-rows').classList.add('hidden-panel');
+  $('prop-title').textContent = list.length > 1 ? '物体属性 · 已选 ' + list.length : '物体属性';
+  if (window.innerWidth > 1366) $('prop-panel').classList.remove('hidden-panel');
+  $('data-panel').classList.add('show');
+  if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'flex';
+  updatePropertyPanel(); renderManualList(); updateForceAnalysis();
+  LC.emit('select', { body: S.selected, selection: S.selection.slice() });
+}
+function marqueeBodies(a, b) {
+  const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+  return window.Matter.Composite.allBodies(S.engine.world).filter(bd =>
+    bd.bounds.max.x >= x0 && bd.bounds.min.x <= x1 && bd.bounds.max.y >= y0 && bd.bounds.min.y <= y1);
 }
 function ropeGroup(con) {
   const id = con.plugin && con.plugin.ropeId;
@@ -1799,6 +1892,22 @@ function setupUI() {
   $('btn-decomp').addEventListener('click', () => setDecomp(!S.showDecomp));
   $('btn-projection').addEventListener('click', () => setProjection(!S.projection));
 
+  // 受力等比缩放（自动/手动）+ 比例尺
+  const syncForceScaleUI = () => {
+    $('force-scale-mode').value = S.forceScale.mode;
+    $('force-scale').disabled = S.forceScale.mode === 'auto';
+    if (S.forceScale.mode === 'manual') $('force-scale-val').textContent = S.forceScale.pxPerN.toFixed(1) + ' px/N';
+  };
+  $('force-scale-mode').addEventListener('change', e => { S.forceScale.mode = e.target.value; syncForceScaleUI(); });
+  $('force-scale').addEventListener('input', e => { S.forceScale.pxPerN = +e.target.value; S.forceScale.mode = 'manual'; syncForceScaleUI(); });
+  syncForceScaleUI();
+  $('btn-multiselect').addEventListener('click', () => {
+    S.multiMode = !S.multiMode;
+    $('btn-multiselect').classList.toggle('toggled', S.multiMode);
+    $('btn-multiselect').setAttribute('aria-pressed', S.multiMode);
+    toast(S.multiMode ? '多选模式：点选叠加、空白拖拽框选' : '已退出多选模式', 'info');
+  });
+
   // M3: AI 自学导师
   const openAi = () => {
     const cfg = aiConfig();
@@ -1866,8 +1975,8 @@ function setupUI() {
       hideContextMenu();
       if (a === 'cancel') return;
       if (!S.selected) return;
-      if (a === 'delete') removeBody(S.selected);
-      else if (a === 'duplicate') duplicateBody(S.selected);
+      if (a === 'delete') removeSelection();
+      else if (a === 'duplicate') duplicateSelection();
       else if (a === 'focus') focusBody(S.selected);
       else if (a === 'toggle-static') {
         window.Matter.Body.setStatic(S.selected, !S.selected.isStatic);
@@ -2441,7 +2550,7 @@ function setupKeyboard() {
     if (e.ctrlKey || e.metaKey) {
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
       else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
-      else if (k === 'd') { e.preventDefault(); if (S.selected) duplicateBody(S.selected); }
+      else if (k === 'd') { e.preventDefault(); if (S.selected) duplicateSelection(); }
       return;
     }
     switch (k) {
@@ -2462,7 +2571,7 @@ function setupKeyboard() {
       case '+': case '=': zoomAt(1.2); break;
       case '-': zoomAt(0.8); break;
       case '?': openHelp(); break;
-      case 'delete': case 'backspace': if (S.selected) removeBody(S.selected); break;
+      case 'delete': case 'backspace': if (S.selected) removeSelection(); break;
       case 'arrowright':
         if (!S.running && !S.selected) { singleStep(); break; }
         nudge(1, 0, e.shiftKey); break;
@@ -2563,9 +2672,45 @@ function render() {
   if (S.showVectors) drawVectors(ctx);
   drawKnown(ctx);
   if (S.create) drawPreview(ctx);
+  if (S.marquee) drawMarquee(ctx);
   ctx.restore();
 
   drawScaleBar(ctx);
+  if (S.showForces && S.forceMode === 'sim') drawForceScaleBar(ctx);
+}
+function drawMarquee(ctx) {
+  const m = S.marquee;
+  ctx.save();
+  ctx.strokeStyle = 'hsl(45,90%,60%)'; ctx.fillStyle = 'hsla(45,90%,60%,0.08)';
+  ctx.lineWidth = 1.5 / S.camera.zoom; ctx.setLineDash([6 / S.camera.zoom, 4 / S.camera.zoom]);
+  const x = Math.min(m.start.x, m.cur.x), y = Math.min(m.start.y, m.cur.y);
+  const w = Math.abs(m.cur.x - m.start.x), h = Math.abs(m.cur.y - m.start.y);
+  ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h);
+  ctx.restore();
+}
+function drawForceScaleBar(ctx) {
+  const pxPerN = S._pxPerN || 2.2;
+  const screenPerN = pxPerN * S.camera.zoom;
+  const refs = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500];
+  let refN = refs[refs.length - 1];
+  for (const r of refs) { if (r * screenPerN >= 60) { refN = r; break; } }
+  let len = refN * screenPerN;
+  if (len > 170) { refN = refN / 2; len = refN * screenPerN; }
+  const mobile = window.innerWidth <= 1366;
+  const x = mobile ? 16 : 240, y = S.height - (mobile ? 70 : 16) - 26;
+  ctx.save();
+  ctx.strokeStyle = 'hsl(45,90%,65%)'; ctx.fillStyle = 'hsl(45,90%,65%)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y); ctx.lineTo(x + len, y);
+  ctx.moveTo(x, y - 5); ctx.lineTo(x, y + 5);
+  ctx.moveTo(x + len, y - 5); ctx.lineTo(x + len, y + 5);
+  ctx.stroke();
+  ctx.font = '11px ui-monospace, monospace'; ctx.textAlign = 'center';
+  ctx.fillText(refN + ' N', x + len / 2, y - 8);
+  ctx.textAlign = 'left'; ctx.fillStyle = 'hsla(45,90%,65%,0.75)';
+  ctx.fillText('受力比例 ' + pxPerN.toFixed(1) + ' px/N' + (S.forceScale.mode === 'auto' ? '(自动)' : ''), x + len + 10, y + 4);
+  ctx.restore();
 }
 
 function drawGrid(ctx) {
@@ -2632,7 +2777,7 @@ function drawBodies(ctx) {
   const vw = visibleWorld();
   bodies.forEach(body => {
     if (body.bounds.max.x < vw.x0 || body.bounds.min.x > vw.x1 || body.bounds.max.y < vw.y0 || body.bounds.min.y > vw.y1) return; // 视口裁剪
-    const sel = body === S.selected, hov = body === S.hover;
+    const sel = S.selection.indexOf(body) >= 0, hov = body === S.hover;
     const stroke = sel ? COLORS.selectedStroke : hov ? COLORS.hoverStroke : body.isStatic ? COLORS.staticStroke : COLORS.bodyStroke;
     const fill = body.isStatic ? COLORS.staticFill : COLORS.bodyFill;
     if (sel || hov) { ctx.shadowColor = sel ? 'hsla(45,90%,60%,0.5)' : 'hsla(205,90%,75%,0.4)'; ctx.shadowBlur = 14; }
@@ -2727,9 +2872,11 @@ function drawConstraints(ctx) {
 function drawForces(ctx) {
   const bodies = window.Matter.Composite.allBodies(S.engine.world);
   const g = S.engine.gravity.y * LC.G0;
-  const pxPerN = 2.2, maxLen = 140;
   const vw = visibleWorld();
   S._forceHits = [];
+  // 第一遍：收集可见受力，供等比缩放（自动档按最大力适配箭头长度）
+  const items = [];
+  let maxMag = 0;
   bodies.forEach(body => {
     if (body.isStatic) return;
     if (body.bounds.max.x < vw.x0 || body.bounds.min.x > vw.x1 || body.bounds.max.y < vw.y0 || body.bounds.min.y > vw.y1) return;
@@ -2739,12 +2886,21 @@ function drawForces(ctx) {
       g, accel: body.plugin && body.plugin._accel,
       dragOn: S.airDrag.on, dragK, dragModel: S.airDrag.model,
     }).filter(f => S.forceFilters[f.type] !== false);
-    // 同种力错开起点
+    forces.forEach(f => { if (f.mag > maxMag) maxMag = f.mag; });
+    items.push({ body, forces });
+  });
+  const pxPerN = S.forceScale.mode === 'auto'
+    ? LC.clamp(maxMag > 0.01 ? 140 / maxMag : 2.2, 0.5, 40)
+    : S.forceScale.pxPerN;
+  S._pxPerN = pxPerN;
+  const maxLen = 220;
+  // 第二遍：按统一比例绘制（小力也可见，比例尺见图例）
+  items.forEach(({ body, forces }) => {
     const counts = {}, idx = {};
     forces.forEach(f => counts[f.type] = (counts[f.type] || 0) + 1);
     forces.forEach(f => {
       const len = Math.min(f.mag * pxPerN, maxLen);
-      if (len < 4 || f.mag < 0.05) return;
+      if (len < 2 || f.mag < 0.02) return;
       idx[f.type] = (idx[f.type] || 0) + 1;
       const ux = f.fx / f.mag, uy = f.fy / f.mag;
       const px = -uy, py = ux;
@@ -2892,6 +3048,28 @@ function renderMinimap() {
   ctx.setLineDash([]);
 }
 
+function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function updateForceAnalysis() {
+  const box = $('prop-forces'), sum = $('prop-force-sum');
+  if (!box) return;
+  const list = S.selection.length ? S.selection : (S.selected ? [S.selected] : []);
+  if (!list.length) { box.innerHTML = ''; sum.textContent = '—'; return; }
+  const g = S.engine.gravity.y * LC.G0;
+  let html = '', totFx = 0, totFy = 0;
+  list.forEach(b => {
+    const fs = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * b.mass, dragModel: S.airDrag.model });
+    const bal = LC.balanceOf(fs);
+    totFx += bal.sumFx; totFy += bal.sumFy;
+    if (list.length > 1) html += '<div style="color:hsl(205 80% 75%);margin-top:4px;">' + escHtml(b.label) + '</div>';
+    fs.forEach(f => {
+      const deg = ((-Math.atan2(f.fy, f.fx) * 180 / Math.PI) + 360) % 360;
+      html += '<div style="display:flex;justify-content:space-between;gap:6px;"><span>' + escHtml(f.label) + '</span><span class="value-mono">' + f.mag.toFixed(2) + ' N · ' + deg.toFixed(0) + '°</span></div>';
+    });
+    html += '<div style="display:flex;justify-content:space-between;gap:6px;color:' + (bal.balanced ? 'hsl(140 70% 60%)' : 'hsl(45 90% 65%)') + ';"><span>ΣF</span><span class="value-mono">' + bal.mag.toFixed(2) + ' N ' + (bal.balanced ? '平衡' : '非平衡') + '</span></div>';
+  });
+  box.innerHTML = html;
+  sum.textContent = list.length > 1 ? '合计 ' + Math.hypot(totFx, totFy).toFixed(2) + ' N' : '';
+}
 function updateDataPanel() {
   const b = S.selected;
   if (!b) return;
@@ -3001,6 +3179,8 @@ function loop(now) {
     S.lastUiT = now;
     renderMinimap();
     updateDataPanel();
+    updateForceAnalysis();
+    if (S.forceScale.mode === 'auto') $('force-scale-val').textContent = (S._pxPerN || 2.2).toFixed(1) + ' px/N';
     if (S.selected && document.activeElement.tagName !== 'INPUT') updatePropertyPanel();
   }
 
