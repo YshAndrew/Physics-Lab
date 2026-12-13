@@ -9,6 +9,7 @@
 - README 结构树补 selftest.html、m26–m31 测试、docs 全清单；新增「🤝 交接资源」节：U/D/T 三角色入口、三层回归门禁、**飞书同步副本四链接首次入仓库**、外部阻塞项（教师意见/DeepSeek Key/D 攻坚）、冻结基线。
 - DEV_GUIDE §41 交接审计与冻结清单。
 - 审计核验：工作区干净、origin/main=本地、npm test 177 断言全绿、selftest 11/11、14 预设 NaN=0、MCP smoke 正常。
+- 交接去链接化（按用户要求）：README/DEV_GUIDE 移除飞书 URL，改纯文本仓库原文清单；交接一律读仓库文件原文，不依赖外部链接。
 
 
 ## 3.21.1 (2026-12-13)

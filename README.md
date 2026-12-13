@@ -171,7 +171,7 @@ cd src && python3 -m http.server 8765   # 或 npm run dev
 - **D（攻坚，持 GPT Plus）**：`DEV_GUIDE.md` 难度标记 🔴🟡🟢 清单（§24.1 约束-接触同环、§30.1 动滑轮省力 2 倍、§35 曲面定量子步、§37 绳 capstan/质量分布等）；已验证死路同章列出，勿重踩。
 - **T（测试）**：`docs/USER_TEST.md` 任务卡 S1–S16 + SUS 简表；自动化先跑 `src/selftest.html`（11 断言）与 `npm test`（177 断言），FAIL 按实测列复现。
 - **三层回归门禁**：Node 177 断言 → 浏览器回归页 11 断言 → 手工任务卡真机手感；`.github/workflows/deploy.yml` 测试门禁后 Pages 部署。
-- **飞书同步副本**（原地覆盖、链接不变；仓库为唯一事实源）：[DEV_GUIDE](https://my.feishu.cn/file/LpLEbKBceo0eXgxIQTccjHLS68e) · [HACKATHON_PLAN](https://my.feishu.cn/file/Wocqbk1oao3mwHxSjJBcFalJ6nR) · [ACCEPTANCE](https://my.feishu.cn/file/CTA3bA75qobzFgxiz1xcg2cX6Bg) · [PITCH_QA](https://my.feishu.cn/file/R2ngbIzjZoLwKSxp2YkcgZFs6Rh)。
+- **交接原文清单（全部已直接写入仓库文件，不依赖任何外部链接）**：`DEV_GUIDE.md`（开发指导/攻坚清单/Matter 坑/交接冻结清单）、`docs/HACKATHON_PLAN.md`（排期与里程碑）、`docs/ACCEPTANCE.md`（验收矩阵+已知限制）、`docs/PITCH_QA.md`（答辩 Q&A）、`docs/USER_TEST.md`（教师/学生任务卡+SUS）、`docs/DEMO_SCRIPT.md`（课堂演示脚本）、`docs/API.md`（开发者 API 契约）、`docs/OPTIMIZATION.md`（优化清单与状态）、`CHANGELOG.md`（全版本记录）、`mcp/README.md` 与 `mcp/mcp.config.example.json`（MCP 填配置即用）。飞书云盘如有镜像仅为可选副本，交接一律以仓库原文为准。
 - **外部阻塞项（交接后待输入）**：教师对静力学手动受力图的进一步意见；DeepSeek Key（浏览器直连 CORS 实测，当前无 Key 走本地兜底+MCP 旁路）；D 的 🔴 攻坚排期。
 - **冻结基线**：v3.21.2（交接审计版），14 预设 / 18 MCP tools / 177+11 断言全绿。
 
