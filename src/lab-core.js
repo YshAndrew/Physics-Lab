@@ -149,7 +149,9 @@
     }
     const vxMs = body.velocity.x * VEL_TO_MS, vyMs = body.velocity.y * VEL_TO_MS;
     if (opts.dragOn && opts.dragK > 0) {
-      const dx = -opts.dragK * vxMs, dy = -opts.dragK * vyMs;
+      let dx, dy;
+      if (opts.dragModel === 'quadratic') { const sp = Math.hypot(vxMs, vyMs); dx = -opts.dragK * sp * vxMs; dy = -opts.dragK * sp * vyMs; }
+      else { dx = -opts.dragK * vxMs; dy = -opts.dragK * vyMs; }
       if (Math.hypot(dx, dy) > 0.05) {
         forces.push({ type: 'airResistance', label: 'D', fx: dx, fy: dy, px: pos.x, py: pos.y, mag: Math.hypot(dx, dy) });
       }
@@ -239,10 +241,11 @@
       if (opts.dragOn) {
         const k = opts.dragPerMass ? opts.dragPerMass * b.mass : (opts.dragK || 0);
         if (k > 0) {
-          Body.applyForce(b, b.position, {
-            x: -k * b.velocity.x * VEL_TO_MS * FORCE_TO_MATTER,
-            y: -k * b.velocity.y * VEL_TO_MS * FORCE_TO_MATTER,
-          });
+          const vx = b.velocity.x * VEL_TO_MS, vy = b.velocity.y * VEL_TO_MS; // m/s
+          let fx, fy;
+          if (opts.dragModel === 'quadratic') { const sp = Math.hypot(vx, vy); fx = -k * sp * vx; fy = -k * sp * vy; }
+          else { fx = -k * vx; fy = -k * vy; }
+          Body.applyForce(b, b.position, { x: fx * FORCE_TO_MATTER, y: fy * FORCE_TO_MATTER });
         }
       }
     }

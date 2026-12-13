@@ -163,6 +163,8 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 .panel-header { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; cursor: grab; border-bottom: 1px solid hsl(215 25% 22%); touch-action: none; }
 .panel-header .panel-title { margin: 0; padding: 0; border: 0; }
 .collapse-btn { background: transparent; border: none; color: hsl(215 15% 50%); cursor: pointer; padding: 2px; width: 24px; height: 24px; }
+.collapse-btn.toggled { color: hsl(190 90% 60%); }
+#drag-group select { background: hsl(215 25% 14%); color: hsl(210 20% 85%); border: 1px solid hsl(215 20% 25%); border-radius: 6px; font-size: 11px; padding: 2px 4px; }
 .collapse-btn svg { width: 14px; height: 14px; transition: transform .25s; }
 
 /* 设置面板 */
@@ -360,6 +362,8 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
   <div id="prop-panel" class="panel hidden-panel">
     <div class="panel-header" id="prop-panel-header">
       <span class="panel-title">物体属性</span>
+      <button class="collapse-btn" id="btn-follow" title="镜头跟随锁定 (L)" aria-label="镜头跟随" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+      <button class="collapse-btn" id="btn-close-prop" title="关闭面板 (Esc)" aria-label="关闭属性面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       <button class="collapse-btn" id="collapse-prop" aria-label="折叠属性面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 15l-6-6-6 6"/></svg></button>
     </div>
     <div class="pbody" id="prop-panel-body">
@@ -405,6 +409,13 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
         <span class="label-sm">速度/加速度</span><button id="sw-vectors" class="switch" role="switch" aria-checked="false" aria-label="速度加速度矢量"></button>
         <span class="label-sm">标签</span><button id="sw-labels" class="switch" role="switch" aria-checked="false" aria-label="物体标签"></button>
         <span class="label-sm">抛掷释放</span><button id="sw-throw" class="switch" role="switch" aria-checked="false" aria-label="拖拽释放传递速度"></button>
+      </div>
+      <div class="sep-v"></div>
+      <div class="row gap-2" id="drag-group" title="空气阻力：默认关闭，适用于忽略阻力的理想化题目">
+        <span class="label-sm">空气阻力</span><button id="sw-drag" class="switch" role="switch" aria-checked="false" aria-label="空气阻力开关"></button>
+        <input type="range" id="drag-k" min="0" max="3" step="0.05" value="0.5" style="width:70px;" aria-label="阻力系数">
+        <span id="drag-k-val" class="value-mono" style="min-width:30px;">0.5</span>
+        <select id="drag-model" aria-label="阻力模型" title="阻力模型"><option value="linear">线性 F∝v</option><option value="quadratic">二次 F∝v²</option></select>
       </div>
       <div class="sep-v"></div>
       <div class="row gap-1">
@@ -538,10 +549,13 @@ const S = {
   tool: 'select',
   showForces: true, showGrid: true, showTrails: false, showVectors: false,
   showLabels: false, throwRelease: false,
-  forceFilters: { gravity: true, normal: true, friction: true, tension: true, spring: true, airResistance: false, applied: true },
+  // 空气阻力独立于"受力显示过滤"：默认关（理想化题目），可调系数与模型
+  airDrag: { on: false, k: 0.5, model: 'linear' },
+  follow: false, // 镜头跟随锁定选中物体
+  forceFilters: { gravity: true, normal: true, friction: true, tension: true, spring: true, airResistance: true, applied: true },
   selected: null, hover: null,
   drag: null, create: null,
-  pointers: new Map(), pinch: null, pan: null,
+  pointers: new Map(), pinch: null, pan: null, emptyTap: null,
   spaceHeld: false, spacePanned: false,
   longPress: { timer: null, triggered: false },
   fps: 60, frames: 0, lastFpsT: 0,
@@ -615,19 +629,23 @@ function init() {
   setupPanelDrag();
 
   // 场景：优先恢复上次保存，否则演示场景
-  let restored = false;
+  let restored = false, restoredData = null;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const data = JSON.parse(raw);
       if (data && data.version === LC.SCHEMA_VERSION && Array.isArray(data.bodies) && data.bodies.length) {
         LC.deserializeScene(window.Matter, S.engine, data);
-        restored = true;
+        restoredData = data; restored = true;
       }
     }
   } catch (e) { console.warn('恢复场景失败，使用演示场景', e); }
   if (!restored) loadPreset('demo', true);
-  else { S.sessionInitial = snapshot(); S.history.push(S.sessionInitial); resetView(); toast('已恢复上次保存的场景', 'success'); }
+  else {
+    if (restoredData.extra && restoredData.extra.airDrag) { S.airDrag = { on: !!restoredData.extra.airDrag.on, k: LC.num(restoredData.extra.airDrag.k, 0.5), model: restoredData.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear' }; }
+    syncDragUI();
+    S.sessionInitial = snapshot(); S.history.push(S.sessionInitial); resetView(); toast('已恢复上次保存的场景', 'success');
+  }
 
   updateCounts(); updateZoomDisplay(); syncPlaybackUI();
   S.running = true;
@@ -695,6 +713,11 @@ function focusBody(b) {
   S.camera.x = S.width / 2 - b.position.x * S.camera.zoom;
   S.camera.y = S.height / 2 - b.position.y * S.camera.zoom;
 }
+function setFollow(on) {
+  S.follow = !!on && !!S.selected;
+  const btn = $('btn-follow');
+  if (btn) { btn.classList.toggle('toggled', S.follow); btn.setAttribute('aria-pressed', S.follow); }
+}
 
 /* ---------------- 拾取 ---------------- */
 function bodyAt(wx, wy) {
@@ -755,11 +778,11 @@ function setupInput() {
         startDrag(body, wp);
         if (!isMouse) armLongPress(e, body);
       } else {
-        deselectBody();
-        if (!isMouse) {
-          S.pan = { start: sp, cam: { x: S.camera.x, y: S.camera.y } };
-          wrap.classList.add('panning');
-        }
+        // 空白：不立即取消选中。拖拽=平移（面板常驻），干净单击才取消选中
+        S.emptyTap = { start: sp, moved: false };
+        S.pan = { start: sp, cam: { x: S.camera.x, y: S.camera.y } };
+        wrap.classList.add('panning');
+        if (S.follow) setFollow(false);
       }
     } else if (S.tool === 'delete') {
       if (body) removeBody(body);
@@ -793,6 +816,7 @@ function setupInput() {
     if (S.pan) {
       S.camera.x = S.pan.cam.x + (sp.x - S.pan.start.x);
       S.camera.y = S.pan.cam.y + (sp.y - S.pan.start.y);
+      if (S.emptyTap && Math.hypot(sp.x - S.emptyTap.start.x, sp.y - S.emptyTap.start.y) > 4) S.emptyTap.moved = true;
       return;
     }
     // 拖拽物体
@@ -822,7 +846,12 @@ function setupInput() {
   function endPointer(e) {
     S.pointers.delete(e.pointerId);
     if (S.pinch) { if (S.pointers.size < 2) S.pinch = null; return; }
-    if (S.pan) { S.pan = null; wrap.classList.remove('panning'); return; }
+    if (S.pan) {
+      S.pan = null; wrap.classList.remove('panning');
+      if (S.emptyTap && !S.emptyTap.moved) deselectBody();
+      S.emptyTap = null;
+      return;
+    }
     if (S.longPress.triggered) {
       if (S.selected) showContextMenu(e.clientX, e.clientY);
       clearLongPress(); cancelDrag();
@@ -842,7 +871,7 @@ function setupInput() {
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', e => {
     S.pointers.delete(e.pointerId);
-    S.pinch = null; S.pan = null; wrap.classList.remove('panning');
+    S.pinch = null; S.pan = null; S.emptyTap = null; wrap.classList.remove('panning');
     clearLongPress(); cancelDrag(); S.create = null;
   });
 
@@ -1026,6 +1055,7 @@ function selectBody(body) {
 }
 function deselectBody() {
   S.selected = null;
+  setFollow(false);
   $('prop-panel').classList.add('hidden-panel');
   $('data-panel').classList.remove('show');
   if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'none';
@@ -1033,7 +1063,7 @@ function deselectBody() {
 
 /* ---------------- 历史 / 持久化 ---------------- */
 function snapshot() {
-  return LC.serializeScene(S.engine, { timeScale: S.timeScale, running: S.running });
+  return LC.serializeScene(S.engine, { timeScale: S.timeScale, running: S.running, airDrag: { ...S.airDrag } });
 }
 function pushHistory() {
   S.history.push(snapshot());
@@ -1050,7 +1080,14 @@ function restoreSnapshot(data) {
     $('timescale-slider').value = S.timeScale;
     $('timescale-val').textContent = S.timeScale.toFixed(1) + 'x';
   }
+  if (data.extra && data.extra.airDrag) { S.airDrag = { on: !!data.extra.airDrag.on, k: LC.num(data.extra.airDrag.k, 0.5), model: data.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear' }; syncDragUI(); }
   updateCounts(); updateUndoButtons(); scheduleAutosave();
+}
+function syncDragUI() {
+  $('sw-drag').setAttribute('aria-checked', S.airDrag.on);
+  $('drag-k').value = S.airDrag.k;
+  $('drag-k-val').textContent = (+S.airDrag.k).toFixed(2);
+  $('drag-model').value = S.airDrag.model;
 }
 function undo() {
   const s = S.history.undo();
@@ -1083,6 +1120,7 @@ function loadPreset(id, silent) {
   preset.build(window.Matter, S.engine);
   S.engine.gravity.y = 1;
   $('gravity-slider').value = 9.81; $('gravity-val').textContent = '9.81 m/s²';
+  S.airDrag.on = false; syncDragUI(); // 教学预设默认理想化（无空气阻力）
   S.trails.clear();
   if (id === 'projectile' || id === 'pendulum') { S.showTrails = true; syncSwitch('sw-trails', true); }
   S.sessionInitial = snapshot();
@@ -1204,6 +1242,24 @@ function setupUI() {
       if (key === 'showTrails' && !S[key]) S.trails.clear();
     });
   });
+
+  // 空气阻力独立控件
+  $('sw-drag').addEventListener('click', function () {
+    S.airDrag.on = !S.airDrag.on;
+    this.setAttribute('aria-checked', S.airDrag.on);
+    scheduleAutosave();
+  });
+  $('drag-k').addEventListener('input', e => {
+    S.airDrag.k = LC.clamp(LC.num(e.target.value, 0.5), 0, 3);
+    $('drag-k-val').textContent = S.airDrag.k.toFixed(2);
+    scheduleAutosave();
+  });
+  $('drag-model').addEventListener('change', e => { S.airDrag.model = e.target.value; scheduleAutosave(); });
+  syncDragUI();
+
+  // 镜头跟随 / 关闭面板
+  $('btn-follow').addEventListener('click', () => setFollow(!S.follow));
+  $('btn-close-prop').addEventListener('click', deselectBody);
 
   $('btn-undo').addEventListener('click', undo);
   $('btn-redo').addEventListener('click', redo);
@@ -1421,6 +1477,7 @@ function setupKeyboard() {
       case 'g': $('btn-grid').click(); break;
       case 't': $('sw-trails').click(); break;
       case 'f': focusBody(S.selected); break;
+      case 'l': setFollow(!S.follow); break;
       case '0': resetView(); break;
       case '+': case '=': zoomAt(1.2); break;
       case '-': zoomAt(0.8); break;
@@ -1679,10 +1736,10 @@ function drawForces(ctx) {
   bodies.forEach(body => {
     if (body.isStatic) return;
     if (body.plugin && body.plugin.showForces === false) return;
-    const dragK = 0.5 * body.mass;
+    const dragK = S.airDrag.k * body.mass;
     const forces = LC.analyzeForces(S.engine, body, {
       g, accel: body.plugin && body.plugin._accel,
-      dragOn: S.forceFilters.airResistance, dragK,
+      dragOn: S.airDrag.on, dragK, dragModel: S.airDrag.model,
     }).filter(f => S.forceFilters[f.type] !== false);
     // 同种力错开起点
     const counts = {}, idx = {};
@@ -1853,7 +1910,7 @@ function updateDataPanel() {
   }
   const k = LC.kinematics(b);
   const g = S.engine.gravity.y * LC.G0;
-  const forces = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.forceFilters.airResistance, dragK: 0.5 * b.mass });
+  const forces = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * b.mass, dragModel: S.airDrag.model });
   let fx = 0, fy = 0;
   forces.forEach(f => { fx += f.fx; fy += f.fy; });
   $('d-mass').textContent = b.mass.toFixed(2) + ' kg';
@@ -1870,7 +1927,7 @@ function updateCounts() {
 
 /* ---------------- 物理子步 / 主循环 ---------------- */
 function stepPhysics() {
-  LC.applyCustomForces(window.Matter, S.engine, { dragOn: S.forceFilters.airResistance, dragPerMass: 0.5 });
+  LC.applyCustomForces(window.Matter, S.engine, { dragOn: S.airDrag.on, dragPerMass: S.airDrag.k, dragModel: S.airDrag.model });
   window.Matter.Engine.update(S.engine, FIXED_DT);
   LC.trackAccel(window.Matter, S.engine, FIXED_DT / 1000);
   if (S.showTrails) {
@@ -1898,6 +1955,14 @@ function loop(now) {
     if (steps === 5) T.accumulator = 0; // 防螺旋
   }
   applyDrag();
+  // 镜头跟随：平滑锁定选中物体，飞走的物块保持在视野
+  if (S.follow && S.selected) {
+    const b = S.selected;
+    const tx = S.width / 2 - b.position.x * S.camera.zoom;
+    const ty = S.height / 2 - b.position.y * S.camera.zoom;
+    S.camera.x += (tx - S.camera.x) * 0.2;
+    S.camera.y += (ty - S.camera.y) * 0.2;
+  }
 
   S.frames++;
   if (now - S.lastFpsT >= 500) {

@@ -253,4 +253,40 @@ test('输入钳制: num/clamp 防御非法值', () => {
   assert.equal(LabCore.clamp(999, 0.1, 50), 50);
 });
 
+/* ---------- 空气阻力可控 ---------- */
+test('空气阻力默认关: 无阻力时匀速运动不衰减', () => {
+  const e = mkEngine(); e.gravity.y = 0;
+  const b = Bodies.circle(0, 0, 10, { frictionAir: 0 });
+  Composite.add(e.world, b);
+  Body.setVelocity(b, { x: 10 / LabCore.VEL_TO_MS, y: 0 });
+  stepWithForces(e, 60, { dragOn: false });
+  near(b.velocity.x * LabCore.VEL_TO_MS, 10, 0.05, '无阻力应保持 10 m/s');
+  const f = LabCore.analyzeForces(e, b, { g: 0, dragOn: false, dragK: 1 });
+  assert.ok(!f.some(x => x.type === 'airResistance'), '关闭时不应有阻力箭头');
+});
+test('线性阻力: 开启后减速且阻力方向与速度相反', () => {
+  const e = mkEngine(); e.gravity.y = 0;
+  const b = Bodies.circle(0, 0, 10, { frictionAir: 0 });
+  Composite.add(e.world, b);
+  Body.setVelocity(b, { x: 10 / LabCore.VEL_TO_MS, y: 0 });
+  const f = LabCore.analyzeForces(e, b, { g: 0, dragOn: true, dragK: 0.5 * b.mass, dragModel: 'linear' });
+  const d = f.find(x => x.type === 'airResistance');
+  assert.ok(d && d.fx < 0, '阻力应与 +x 速度反向');
+  stepWithForces(e, 60, { dragOn: true, dragPerMass: 0.5, dragModel: 'linear' });
+  const v = b.velocity.x * LabCore.VEL_TO_MS;
+  assert.ok(v < 9.5 && v > 0, `线性阻力应减速, 实际 ${v}`);
+});
+test('二次阻力: 阻力大小 ∝ v²', () => {
+  const e = mkEngine(); e.gravity.y = 0;
+  const b = Bodies.circle(0, 0, 10, { frictionAir: 0 });
+  Composite.add(e.world, b);
+  const magAt = v => {
+    Body.setVelocity(b, { x: v / LabCore.VEL_TO_MS, y: 0 });
+    const f = LabCore.analyzeForces(e, b, { g: 0, dragOn: true, dragK: 1, dragModel: 'quadratic' });
+    return f.find(x => x.type === 'airResistance').mag;
+  };
+  const m2 = magAt(2), m4 = magAt(4);
+  near(m4 / m2, 4, 0.05, '二次阻力 v 翻倍 → 力 ×4');
+});
+
 console.log(`\n${passed} 项全部通过`);
