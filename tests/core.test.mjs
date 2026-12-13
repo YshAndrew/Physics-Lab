@@ -289,4 +289,19 @@ test('二次阻力: 阻力大小 ∝ v²', () => {
   near(m4 / m2, 4, 0.05, '二次阻力 v 翻倍 → 力 ×4');
 });
 
+test('自由落体无阻力: 清零引擎内置 frictionAir 后加速度恒定=g', () => {
+  const e = mkEngine();
+  const b = Bodies.circle(0, -300, 20); // 默认 frictionAir=0.01（引擎内置阻尼）
+  Composite.add(e.world, b);
+  const aAt = [];
+  for (let i = 0; i < 180; i++) {
+    b.frictionAir = 0; // 应用层每步清零，空气阻力唯一由开关控制
+    LabCore.applyCustomForces(Matter, e, { dragOn: false });
+    Engine.update(e, STEP); LabCore.trackAccel(Matter, e, STEP / 1000);
+    if (i === 5 || i === 179) aAt.push(b.plugin._accel.y);
+  }
+  near(aAt[0], 9.81, 0.05, '早期 a=g');
+  near(aAt[1], 9.81, 0.05, '后期 a=g（不随速度衰减）');
+});
+
 console.log(`\n${passed} 项全部通过`);

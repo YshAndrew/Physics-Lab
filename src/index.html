@@ -1972,6 +1972,9 @@ function updateCounts() {
 
 /* ---------------- 物理子步 / 主循环 ---------------- */
 function stepPhysics() {
+  // 关闭引擎内置空气阻尼：空气阻力唯一由"空气阻力"开关控制（否则自由落体 a 会随速度衰减）
+  const all = window.Matter.Composite.allBodies(S.engine.world);
+  for (const b of all) if (b.frictionAir !== 0) b.frictionAir = 0;
   LC.applyCustomForces(window.Matter, S.engine, { dragOn: S.airDrag.on, dragPerMass: S.airDrag.k, dragModel: S.airDrag.model });
   window.Matter.Engine.update(S.engine, FIXED_DT);
   LC.trackAccel(window.Matter, S.engine, FIXED_DT / 1000);

@@ -1,4 +1,4 @@
-# Physics-Lab 开发指导（给开发 2 / GPT Plus 攻坚）
+# Physics-Lab 开发指导
 
 > 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
 > 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（28 断言）。
@@ -30,6 +30,7 @@
 5. **约束锚点要旋转**：渲染/计算世界锚点 = `position + rotate(pointA, body.angle − constraint.angleA)`，用 `anchorWorld`。
 6. **接触冲量约定**：`F_onB = n·ΣnormalImpulse + t·ΣtangentImpulse`（仅计 `contact.vertex` 存在的接触），`F_onA` 取反；×35.316 得牛顿。静摩擦天然包含，无需额外判定。
 7. **静态物体 mass=Infinity**：动能/动量会 NaN，UI 必须守卫（已做）。
+8. 🔴 **引擎内置 frictionAir 暗中阻尼**：Matter  body 默认 `frictionAir=0.01`，即使自定义阻力关闭，自由落体 a 仍随速度衰减（实测 9.33→5.37→1.62）。必须每步清零 `frictionAir`，让空气阻力唯一由开关控制（已修复，见 stepPhysics）。
 
 ## 2. 🔴 MCP server（集成进项目，填配置即用）—— D 主责
 
@@ -112,7 +113,7 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 
 ## 8. 🟢 已由 U 完成（D 不必重复）
 
-空气阻力可控（开关默认关+系数+线性/二次模型）、镜头跟随+面板常驻、能量条(Eₖ/Eₚ/总能量)、平衡状态提示、光滑无摩擦开关、28 项测试、CI 门禁。
+空气阻力可控（开关默认关+系数+线性/二次模型；**每步清零引擎内置 `frictionAir`，阻力唯一由开关控制**——否则自由落体 a 会随速度衰减，已修复并加回归）、镜头跟随+面板常驻、能量条(Eₖ/Eₚ/总能量)、平衡状态提示、光滑无摩擦开关、29 项测试、CI 门禁。
 
 ## 9. 🟡 平台扩展接口骨架（本期轻量）
 
