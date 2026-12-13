@@ -365,6 +365,7 @@
       bodies: bodies.map(b => {
         const pl = b.plugin || {};
         const base = {
+          id: b.id,
           label: b.label, x: b.position.x, y: b.position.y, angle: b.angle,
           vx: b.velocity.x, vy: b.velocity.y, av: b.angularVelocity,
           isStatic: b.isStatic, isSensor: !!b.isSensor,

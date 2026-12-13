@@ -2,7 +2,7 @@
 
 ![GitHub Pages](https://img.shields.io/badge/hosted%20on-GitHub%20Pages-blue)
 ![Matter.js](https://img.shields.io/badge/physics-Matter.js_0.20-amber)
-![Tests](https://img.shields.io/badge/tests-37_assertions-brightgreen)
+![Tests](https://img.shields.io/badge/tests-42_assertions-brightgreen)
 ![Offline](https://img.shields.io/badge/offline-ready-success)
 
 一个面向**高中力学学习**的交互式二维物理实验室，基于 [Matter.js](https://brm.io/matter-js/)，直接在浏览器中运行，无需安装、**完全离线可用**。
@@ -10,12 +10,14 @@
 🌐 **[在线体验](https://yshandrew.github.io/Physics-Lab/)**
 
 > 📌 **开发者 / 攻坚必读：[DEV_GUIDE.md](DEV_GUIDE.md)**（仓库根目录）——共享 lab-core 契约、已验证 Matter 坑、AI/MCP 方案、M2 攻坚清单（标难度 🔴🟡🟢）。
-> 🗓 排期见 [docs/HACKATHON_PLAN.md](docs/HACKATHON_PLAN.md)；优化清单见 [docs/OPTIMIZATION.md](docs/OPTIMIZATION.md)。
+> 🗓 排期见 [docs/HACKATHON_PLAN.md](docs/HACKATHON_PLAN.md)；优化清单见 [docs/OPTIMIZATION.md](docs/OPTIMIZATION.md)；MCP 集成见 [mcp/README.md](mcp/README.md)。
 
 ---
 
-## ✨ 2.1 核心特性
+## ✨ 2.2 核心特性
 
+- **AI 自学导师（M3）**：DeepSeek / OpenAI 兼容直连，baseURL/模型/Key 可配、Key 仅存浏览器本地；流式对话 + 分级提示（提示/思路/解答）；无 Key/断网/跨域自动本地规则兜底；自学任务单（观察什么/为什么/试一试）。
+- **内置 MCP server（M3）**：零依赖 stdio，复用 lab-core，14 个 tools，agent 填配置即用（见 [mcp/README.md](mcp/README.md)）。
 - **参数化题目模板**：斜面(m/θ/μ)、平抛(v₀/h)、单摆(L/m/θ₀) 填参数即生成场景，画布标注已知量，附题目文本与分步讲解（数值随参数重算）。
 - **教学作图（静力学手动受力图）**：拖拽画标准受力图、改名/删除，一键检查对照真实受力并给 ΣF 平衡判定；与仿真受力双模式不混淆。
 - **正交分解**：选中物体把力沿水平/竖直虚线分解标分量；**课堂投影模式**隐藏编辑 UI 放大数据。
@@ -60,9 +62,16 @@
 │   ├── index.html          ← 应用层（UI/渲染/输入，自写 CSS，零外部依赖）
 │   ├── lab-core.js         ← 纯逻辑核心（单位制/受力分析/序列化/撤销/场景预设）
 │   └── vendor/matter.min.js← 本地化物理引擎（离线可用，CDN 兜底）
+├── mcp/
+│   ├── server.mjs          ← 零依赖 MCP stdio server（复用 lab-core，14 tools）
+│   ├── mcp.config.example.json ← agent 填配置即用示例
+│   └── README.md           ← MCP 工具表/自检
 ├── tests/
 │   ├── physics-regression.test.mjs  ← 紧急 bug 回归（7 断言）
-│   └── core.test.mjs                ← 核心逻辑（18 断言）
+│   ├── core.test.mjs                ← 核心逻辑（22 断言）
+│   ├── m2.test.mjs                  ← 模板/分解/批改（8 断言）
+│   └── mcp.test.mjs                 ← MCP 端到端（5 断言）
+├── DEV_GUIDE.md            ← 开发指导（仓库根·显眼，标难度攻坚清单）
 ├── docs/OPTIMIZATION.md    ← 66 项优化清单与落地状态
 ├── .github/workflows/deploy.yml  ← 测试门禁 + Pages 部署
 ├── CHANGELOG.md
@@ -70,6 +79,17 @@
 ```
 
 无构建步骤。`lab-core.js` 为 UMD 模块，浏览器与 Node 共用同一份代码，物理正确性可单元测试。
+
+## 🤖 MCP 集成（agent 直连仿真）
+
+内置零依赖 MCP stdio server，复用 `lab-core`，把场景加载/步进/受力查询/施力/理想化开关暴露为 tools，供支持 MCP 的 agent（Claude Desktop/Code、Cursor 等）填配置即用：
+
+```jsonc
+// mcp/mcp.config.example.json
+{ "mcpServers": { "physics-lab": { "command": "node", "args": ["/abs/path/mcp/server.mjs"] } } }
+```
+
+14 tools：`list_presets / load_preset / list_templates / load_template / get_scene / export_scene / query_forces / get_kinematics / apply_force / set_velocity / step / run / set_air_drag / set_frictionless`。自检：`node tests/mcp.test.mjs`。详见 [mcp/README.md](mcp/README.md)。
 
 ## 🚀 本地运行与测试
 

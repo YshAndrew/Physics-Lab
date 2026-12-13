@@ -1,10 +1,10 @@
 {
   "name": "physics-lab",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "scripts": {
     "dev": "npx serve src",
-    "test": "node tests/physics-regression.test.mjs && node tests/core.test.mjs && node tests/m2.test.mjs",
+    "test": "node tests/physics-regression.test.mjs && node tests/core.test.mjs && node tests/m2.test.mjs && node tests/mcp.test.mjs",
     "build": "echo 'No build needed - src/index.html is the final artifact'"
   },
   "devDependencies": {

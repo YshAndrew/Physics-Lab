@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "physics-lab": {
+      "command": "node",
+      "args": ["/绝对路径/physics-lab/mcp/server.mjs"]
+    }
+  }
+}

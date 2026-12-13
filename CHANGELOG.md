@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.2.0 (2026-12-13)
+
+M3：AI 自学导师 + 内置 MCP server。开发指导增 §12 M3 攻坚清单（D）。
+
+### M3 AI + MCP
+- **AI 自学导师**：DeepSeek / OpenAI 兼容直连；baseURL/模型/Key 可配，Key 仅 localStorage；连接测试；SSE 流式对话；分级提示（提示/思路/解答，苏格拉底式）；无 Key/断网/跨域自动本地规则兜底。
+- **自学任务单**：按当前预设/模板给"观察什么/为什么/试一试"。
+- **内置 MCP server**（`mcp/server.mjs`）：零依赖 stdio JSON-RPC，复用 lab-core + headless Matter；14 tools（场景/模板/受力/运动学/施力/步进/理想化）；`mcp.config.example.json` 填配置即用；`tests/mcp.test.mjs` 端到端 5 断言。
+- 序列化补 `body.id`，供 MCP/AI 按 id 引用物体。
+- 修复 `hidden-panel` 全局生效（任务单/对话/讲解/约束行切换）；AI 输入框配色统一。
+
 ## 2.1.0 (2026-12-13)
 
 M1 收尾 + M2 教学核心。开发指导外置到仓库根 [DEV_GUIDE.md](DEV_GUIDE.md)。
