@@ -745,6 +745,46 @@
     },
   ];
 
+  /* ---------------- 扩展平台（M4）：注册 + 事件总线 ----------------
+   * 开发者可注册自定义预设/模板/力类型，并订阅生命周期事件。
+   * 注册即生效：应用层预设/模板弹窗每次打开重建列表。 */
+  const EVENTS = ['preset:load', 'template:load', 'scene:load', 'scene:export', 'select', 'step', 'force:change', 'register'];
+  const _listeners = {};
+  function on(evt, fn) {
+    if (EVENTS.indexOf(evt) < 0) throw new Error('未知事件: ' + evt + '（可用: ' + EVENTS.join(',') + '）');
+    (_listeners[evt] = _listeners[evt] || []).push(fn);
+    return () => off(evt, fn);
+  }
+  function off(evt, fn) {
+    const a = _listeners[evt]; if (!a) return;
+    const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1);
+  }
+  function emit(evt, payload) {
+    (_listeners[evt] || []).slice().forEach(fn => { try { fn(payload); } catch (e) { /* 插件异常不拖垮主程序 */ } });
+  }
+  function registerPreset(def) {
+    if (!def || !def.id || !def.name || typeof def.build !== 'function') throw new Error('registerPreset 需 {id,name,build}');
+    if (PRESETS.some(p => p.id === def.id)) throw new Error('预设 id 重复: ' + def.id);
+    PRESETS.push(Object.assign({ desc: '' }, def));
+    emit('register', { kind: 'preset', id: def.id });
+    return () => { const i = PRESETS.findIndex(p => p.id === def.id); if (i >= 0) PRESETS.splice(i, 1); };
+  }
+  function registerTemplate(def) {
+    if (!def || !def.id || !def.name || !def.params || typeof def.build !== 'function' || typeof def.problem !== 'function' || typeof def.steps !== 'function')
+      throw new Error('registerTemplate 需 {id,name,params,build,problem,steps}');
+    if (TEMPLATES.some(t => t.id === def.id)) throw new Error('模板 id 重复: ' + def.id);
+    TEMPLATES.push(def);
+    emit('register', { kind: 'template', id: def.id });
+    return () => { const i = TEMPLATES.findIndex(t => t.id === def.id); if (i >= 0) TEMPLATES.splice(i, 1); };
+  }
+  const FORCE_TYPES = ['gravity', 'normal', 'friction', 'tension', 'spring', 'drag', 'applied'];
+  function registerForceType(def) {
+    if (!def || !def.id || !def.label) throw new Error('registerForceType 需 {id,label}');
+    if (FORCE_TYPES.indexOf(def.id) < 0) FORCE_TYPES.push(def.id);
+    emit('register', { kind: 'force', id: def.id });
+    return def.id;
+  }
+
   return {
     G0, PX_PER_M, VEL_TO_MS, IMPULSE_TO_N, FORCE_TO_MATTER, SPRING_K_TO_MATTER,
     clamp, num, polygonCentroid, rampVertices, createRampBody, anchorWorld,
@@ -752,5 +792,6 @@
     localVertices, cloneBody, makeRope, serializeScene, deserializeScene,
     UndoStack, PRESETS, TEMPLATES, decomposeAlong, balanceOf, matchForces,
     bindMatter, SCHEMA_VERSION,
+    on, off, emit, EVENTS, registerPreset, registerTemplate, registerForceType, FORCE_TYPES,
   };
 });

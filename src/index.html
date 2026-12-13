@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=2.2.0"></script>
+<script src="lab-core.js?v=2.3.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -793,8 +793,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.3.0';
 const APP_CHANGELOG = {
+  '2.3.0': {
+    label: 'M4 开发者平台',
+    detail: '• 扩展注册：registerPreset/registerTemplate/registerForceType，注册即进场景库/模板弹窗\n• 事件总线 on/off/emit（preset/template/scene/select/step/force/register），插件异常隔离\n• 公共 facade window.PhysicsLab：加载/序列化/施力/初速/步进/理想化/查询，供插件与控制台驱动\n• docs/API.md 契约+examples 插件示例+scripts/mcp-demo.mjs 演示脚本\n• tests/m4.test.mjs 8 断言（合计50）',
+  },
   '2.2.0': {
     label: 'M3 AI 自学导师 + MCP',
     detail: '• AI自学导师：DeepSeek/OpenAI兼容直连，baseURL/模型/Key可配(Key仅本地)，连接测试+流式对话\n• 分级提示(提示/思路/解答)苏格拉底式；无Key/断网/跨域自动本地兜底\n• 自学任务单：观察什么/为什么/试一试\n• 内置MCP server(零依赖stdio,14tools)：agent填配置即用，复用lab-core\n• 序列化补body.id供MCP/AI引用物体；hidden-panel全局生效修复',
@@ -1382,6 +1386,7 @@ function selectBody(body) {
   if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'flex';
   updatePropertyPanel();
   renderManualList();
+  LC.emit('select', { body: body || null });
 }
 function selectConstraint(con) {
   S.selected = null; S.selectedConstraint = con;
@@ -1481,6 +1486,7 @@ function restoreSnapshot(data) {
   $('force-mode').value = S.forceMode;
   $('manual-rows').classList.toggle('hidden-panel', S.forceMode !== 'manual');
   updateCounts(); updateUndoButtons(); scheduleAutosave();
+  LC.emit('scene:load', { data });
 }
 function syncDragUI() {
   $('sw-drag').setAttribute('aria-checked', S.airDrag.on);
@@ -1531,6 +1537,7 @@ function loadPreset(id, silent) {
   S.running = true; syncPlaybackUI();
   updateCounts(); updateUndoButtons(); scheduleAutosave();
   if (!silent) toast('已加载场景：' + preset.name, 'success');
+  LC.emit('preset:load', { id });
 }
 function resetScene() {
   pushHistory();
@@ -1667,18 +1674,23 @@ function setupUI() {
   $('btn-undo').addEventListener('click', undo);
   $('btn-redo').addEventListener('click', redo);
 
-  // 场景库（独立弹窗）
-  const grid = $('preset-grid');
-  LC.PRESETS.forEach(p => {
-    const card = document.createElement('button');
-    card.className = 'preset-card';
-    card.innerHTML = '<div class="pc-name"></div><div class="pc-desc"></div>';
-    card.querySelector('.pc-name').textContent = p.name;
-    card.querySelector('.pc-desc').textContent = p.desc || '';
-    card.addEventListener('click', () => { $('preset-modal').classList.remove('show'); loadPreset(p.id); });
-    grid.appendChild(card);
-  });
-  $('btn-presets').addEventListener('click', () => $('preset-modal').classList.add('show'));
+  // 场景库（独立弹窗；打开时重建，注册扩展即生效）
+  function renderPresetGrid() {
+    const grid = $('preset-grid');
+    grid.innerHTML = '';
+    LC.PRESETS.forEach(p => {
+      const card = document.createElement('button');
+      card.className = 'preset-card';
+      card.innerHTML = '<div class="pc-name"></div><div class="pc-desc"></div>';
+      card.querySelector('.pc-name').textContent = p.name;
+      card.querySelector('.pc-desc').textContent = p.desc || '';
+      card.addEventListener('click', () => { $('preset-modal').classList.remove('show'); loadPreset(p.id); });
+      grid.appendChild(card);
+    });
+  }
+  renderPresetGrid();
+  LC.on('register', e => { if (e.kind === 'preset') renderPresetGrid(); });
+  $('btn-presets').addEventListener('click', () => { renderPresetGrid(); $('preset-modal').classList.add('show'); });
   $('btn-preset-close').addEventListener('click', () => $('preset-modal').classList.remove('show'));
   $('preset-modal').addEventListener('click', e => { if (e.target === $('preset-modal')) $('preset-modal').classList.remove('show'); });
 
@@ -1997,6 +2009,7 @@ function loadTemplate() {
   updateCounts(); updateUndoButtons(); scheduleAutosave();
   $('template-modal').classList.remove('show');
   toast('已加载题目：' + t.name, 'success');
+  LC.emit('template:load', { id: S.activeTemplate && S.activeTemplate.id });
 }
 function setForceMode(mode) {
   S.forceMode = mode;
@@ -2272,6 +2285,7 @@ function exportScene() {
   const data = snapshot();
   download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), 'physics-lab-scene.json');
   toast('场景已导出为 JSON', 'success');
+  LC.emit('scene:export', { data });
 }
 function importScene(e) {
   const file = e.target.files[0];
@@ -2830,6 +2844,7 @@ function stepPhysics() {
   LC.applyCustomForces(window.Matter, S.engine, { dragOn: S.airDrag.on, dragPerMass: S.airDrag.k, dragModel: S.airDrag.model });
   window.Matter.Engine.update(S.engine, FIXED_DT);
   LC.trackAccel(window.Matter, S.engine, FIXED_DT / 1000);
+  LC.emit('step', { t: S.simTime });
   if (S.showTrails) {
     const bodies = window.Matter.Composite.allBodies(S.engine.world);
     for (const b of bodies) {
@@ -2897,6 +2912,36 @@ function loop(now) {
     }
   }
 }
+
+/* ---------------- M4: 公共开发者 API（window.PhysicsLab） ----------------
+ * 外部脚本/插件/控制台可用此 facade 驱动实验室；与 MCP 共享 lab-core 契约。
+ * 例：PhysicsLab.registerPreset({id:'my',name:'我的场景',build(M,LC){return {bodies:[...]}}});
+ *     PhysicsLab.on('step', s=>console.log(s.t)); */
+function bodyById(idOrLabel) {
+  const all = window.Matter.Composite.allBodies(S.engine.world);
+  return all.find(b => b.id === idOrLabel) || all.find(b => b.label === idOrLabel) || null;
+}
+window.PhysicsLab = {
+  version: APP_VERSION,
+  core: LC,
+  on: LC.on, off: LC.off, emit: LC.emit, EVENTS: LC.EVENTS,
+  registerPreset: LC.registerPreset, registerTemplate: LC.registerTemplate, registerForceType: LC.registerForceType,
+  loadPreset: (id) => loadPreset(id),
+  loadTemplate: (id, params) => { selectTemplate(id); if (params) Object.assign(S.tplParams, params); loadTemplate(); },
+  getScene: snapshot, serialize: snapshot,
+  deserialize: (data) => { pushHistory(); restoreSnapshot(data); },
+  exportScene: exportScene,
+  bodies: () => window.Matter.Composite.allBodies(S.engine.world),
+  byId: bodyById,
+  select: (idOrBody) => { const b = typeof idOrBody === 'object' ? idOrBody : bodyById(idOrBody); if (b) selectBody(b); return b; },
+  applyForce: (idOrLabel, fx, fy) => { const b = bodyById(idOrLabel); if (!b) return false; (b.plugin || (b.plugin = {})).fx = fx; b.plugin.fy = fy; LC.emit('force:change', { body: b }); return true; },
+  setVelocity: (idOrLabel, vx, vy) => { const b = bodyById(idOrLabel); if (!b) return false; window.Matter.Body.setVelocity(b, { x: vx / LC.VEL_TO_MS, y: vy / LC.VEL_TO_MS }); return true; },
+  step: () => stepPhysics(),
+  play: () => { if (!S.running) togglePlay(); },
+  pause: () => { if (S.running) togglePlay(); },
+  setAirDrag: (on, k, model) => { S.airDrag.on = !!on; if (k != null) S.airDrag.k = k; if (model) S.airDrag.model = model; },
+  setFrictionless: (on) => { S.frictionless = !!on; },
+};
 
 /* ---------------- 启动 ---------------- */
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

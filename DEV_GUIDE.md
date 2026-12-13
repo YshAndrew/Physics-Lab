@@ -182,3 +182,22 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 
 ### 12.5 🟡 隐私 / 未成年人护栏
 - key 仅本地、不上传、无账号、不收集数据（U 已做）。D 需：明示隐私说明 UI、提示分级避免直接给答案的护栏复核、断网完全可用复核。
+
+## 13. 🟢 M4 开发者平台（U 已落地骨架+契约，D 可深化）
+
+> U 已完成：lab-core `registerPreset/registerTemplate/registerForceType`（校验+id 去重+返回卸载函数）、事件总线 `on/off/emit`（8 事件、插件异常隔离）、浏览器 facade `window.PhysicsLab`（加载/序列化/施力/初速/步进/理想化/查询）；场景库/模板弹窗打开时重建→注册即生效；`docs/API.md` 契约、`examples/plugin-example.mjs`+`examples/plugin-browser.js`、`scripts/mcp-demo.mjs`、`tests/m4.test.mjs` 8 断言。
+
+### 13.1 🟡 自定义物体/约束渲染钩子
+- 现状：注册预设/模板可加任意 Matter body/constraint，但**渲染**走通用 drawBodies（圆/多边形/矩形+绳杆弹簧）。D 需：`registerRenderer(type, fn)` 钩子让插件画自定义外观（如滑轮轮槽、小车），与插值变换兼容。
+- 验收：插件注册的自定义外观在跟随/插值/投影模式下均正确。
+
+### 13.2 🟡 自定义力类型接入受力分析
+- 现状：`registerForceType` 仅登记 id/label；`analyzeForces` 仍只算内置 7 类。D 需：力计算器注册表 `registerForceCalculator(id, fn(body,ctx)=>{type,mag,dir})`，并入 analyzeForces/概念卡/序列化。
+- 验收：浮力/电场力等自定义力出现在箭头+数据+概念卡。
+
+### 13.3 🟢 插件打包 / 加载器
+- 现状：drop-in script 或控制台粘贴。D 需：可选 `plugins/` 目录+manifest 自动加载、沙箱（iframe/worker）隔离第三方插件、版本兼容检查（schema v2）。
+- 验收：第三方插件包放目录即加载，崩溃不影响主程序。
+
+### 13.4 🟢 API 文档站 / TS 类型
+- 现状：docs/API.md 手写。D 需：JSDoc→d.ts 生成、文档站（可选）、更多示例（连接体/滑轮/圆周）。

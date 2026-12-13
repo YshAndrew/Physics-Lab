@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.3.0 (2026-12-13)
+
+M4 开发者平台：扩展注册 + 事件总线 + 公共 facade + API 文档/示例/演示脚本。
+
+- **注册扩展**：`registerPreset / registerTemplate / registerForceType`（校验+id 去重+返回卸载函数）；场景库/模板弹窗打开时重建，注册即生效。
+- **事件总线**：`on/off/emit`，8 事件（preset/template/scene load/export、select、step、force:change、register）；插件回调异常隔离不拖垮主程序。
+- **公共 facade** `window.PhysicsLab`：loadPreset/loadTemplate/getScene/serialize/deserialize/exportScene/bodies/byId/select/applyForce/setVelocity/step/play/pause/setAirDrag/setFrictionless + core/on/off/emit/register*。
+- **文档/示例**：`docs/API.md`（三层复用/单位/注册/事件/facade/schema 契约）、`examples/plugin-example.mjs`（Node）、`examples/plugin-browser.js`（drop-in）、`scripts/mcp-demo.mjs`（MCP 苏格拉底演示）。
+- **测试**：`tests/m4.test.mjs` 8 断言（合计 50）。
+- DEV_GUIDE §13 M4 深化清单（D：渲染钩子/力计算器/插件加载器/TS 类型）。
+
 ## 2.2.0 (2026-12-13)
 
 M3：AI 自学导师 + 内置 MCP server。开发指导增 §12 M3 攻坚清单（D）。
