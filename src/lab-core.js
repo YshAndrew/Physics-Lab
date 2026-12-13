@@ -501,8 +501,18 @@
       const j = joints[mi];
       if (!j) return;
       Matter.Composite.remove(engine.world, j);
+      // 断裂后下游链节/关节独立成新绳（各自 ropeId + 碰撞 group），上游阈值清零
+      const newId = 'rope_' + (_ropeSeq++);
+      const newGroup = -(_ropeGroupSeq++);
       links.forEach(l => { if (l.plugin && l.plugin.rope) l.plugin.rope.break = 0; });
-      broken.push({ ropeId: rid, T: t.maxT, threshold: thr });
+      links.slice(mi).forEach(l => {
+        if (!l.plugin) return;
+        l.plugin.ropeId = newId;
+        l.plugin.rope = Object.assign({}, l.plugin.rope, { ropeId: newId, break: 0 });
+        if (l.plugin.rope.mode === 'solid') l.collisionFilter = { group: newGroup, category: 1, mask: 0xFFFFFFFF };
+      });
+      joints.slice(mi + 1).forEach(jj => { jj.plugin = Object.assign({}, jj.plugin, { ropeId: newId }); });
+      broken.push({ ropeId: rid, newRopeId: newId, T: t.maxT, threshold: thr });
     });
     return broken;
   }
@@ -530,7 +540,8 @@
   const SCHEMA_VERSION = 2;
 
   function serializeScene(engine, extra) {
-    const bodies = Matter_allBodies(engine);
+    // 与 deserialize 同口径过滤非法坐标，保证 constraints/pulleys 索引对齐（修索引漂移）
+    const bodies = Matter_allBodies(engine).filter(b => Number.isFinite(b.position.x) && Number.isFinite(b.position.y));
     const constraints = Matter_allConstraints(engine);
     const idx = new Map();
     bodies.forEach((b, i) => idx.set(b, i));
@@ -811,6 +822,17 @@
         const m2 = setMass(Matter, box(Matter, pul.position.x, 170, 40, 40, { friction: 0.1, label: 'm=2kg' }), 2);
         Matter.Composite.add(engine.world, [g, ramp, block, pul, m2]);
         makePulley(Matter, engine, pul, block, m2, { tA: { x: -Math.cos(th), y: -Math.sin(th) }, tB: { x: 0, y: -1 } });
+      },
+    },
+    {
+      id: 'atwood-g', name: '阿特伍德测 g', desc: '已知 m₁=3kg/m₂=1kg，读加速度 a 反推 g=a(m₁+m₂)/(m₁−m₂)=9.81——实验测重力加速度',
+      build(Matter, engine) {
+        const g = ground(Matter, 2400);
+        const pulley = Matter.Bodies.circle(0, -200, 30, { isStatic: true, label: 'pulley', friction: 0.02 });
+        const m1 = setMass(Matter, box(Matter, -30, -80, 40, 40, { friction: 0.1, label: 'm=3kg' }), 3);
+        const m2 = setMass(Matter, box(Matter, 30, -80, 40, 40, { friction: 0.1, label: 'm=1kg' }), 1);
+        Matter.Composite.add(engine.world, [g, pulley, m1, m2]);
+        makePulley(Matter, engine, pulley, m1, m2, { tA: { x: 0, y: -1 }, tB: { x: 0, y: -1 } });
       },
     },
   ];

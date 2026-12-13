@@ -29,5 +29,13 @@
   });
 
   PL.on('preset:load', e => console.log('[plugin] 加载预设', e.id));
-  console.log('[plugin] 已注册 plugin-connected，打开场景库可见');
+
+  // M10/M11 扩展：贡献一条关系曲线 + 一个绳材质（立即进函数图线下拉/绳面板材质下拉）
+  PL.registerRelation({
+    id: 'plugin-rel', name: '插件 y=√x', formula: 'y = √x',
+    x: { key: 'x', label: 'x', unit: '', min: 0, max: 9 },
+    y: { label: 'y', unit: '' }, params: [], fn: (p, x) => Math.sqrt(x),
+  });
+  PL.registerRopePreset({ id: 'plugin-rope', name: '插件弹力绳', patch: { stiffness: 0.3, density: 0.25 } });
+  console.log('[plugin] 已注册 plugin-connected / plugin-rel / plugin-rope，打开场景库·函数图线·绳面板可见');
 })();

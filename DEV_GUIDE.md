@@ -1,7 +1,7 @@
 # Physics-Lab 开发指导
 
 > 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
-> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（123 断言）。
+> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（132 断言）。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
 
 ## 0. 共享底层契约（先读，所有模块都依赖）
@@ -230,7 +230,7 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 本地：`cd src && python3 -m http.server 8765` → http://localhost:8765/index.html（无构建）。
 - 测试：`npm test`。MCP 自检：`node tests/mcp.test.mjs`；演示：`node scripts/mcp-demo.mjs`；Node 插件示例：`node examples/plugin-example.mjs`。
 - 部署：push main 触发 Pages（workflow scope 已授权）。远程 `YshAndrew/Physics-Lab`。
-- 浏览器缓存：改 lab-core 后 bump `?v=`（当前 3.7.0）或硬 reload。
+- 浏览器缓存：改 lab-core 后 bump `?v=`（当前 3.8.0）或硬 reload。
 
 ### 15.3 已知限制 / 未决（交给 D/T）
 - 🔴 DeepSeek 浏览器直连 CORS 未实测；受限靠可配 baseURL 中转或本地兜底（§12.1）。
@@ -353,5 +353,19 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 🔴 **动滑轮**：轮随物体移动，约束 2·s轮=sA+sB，T=W/2；需动态切向+轮运动学，预设「动滑轮提重物」。
 - 🟡 **绳质量效应**：重绳两侧张力不等（差=绳重），理想约束与链节模型混合并给「轻绳近似」误差提示。
 - 🟡 **capstan 摩擦**：T₂=T₁e^{μθ}，可滑/不打滑切换。
-- 🟡 **断裂后两段独立**：目前断 joint 后两段仍共享 ropeId（面板/受力按整绳）；应拆成两个 ropeId 各自管理。
-- 🟢 **连接体预设扩充**：双斜面滑轮、斜面+摩擦+滑轮（判断滑动方向）、阿特伍德测 g。
+- 🟡 **断裂后两段独立**：✅ v3.8 下游链归新 ropeId（自然断裂在顶端→整绳下落；中段剪断需 cutRope API，留 D）。
+- 🟢 **连接体预设扩充**：✅ 阿特伍德测 g 已交付；剩余双斜面滑轮、斜面+摩擦+滑轮（判断滑动方向）。
+
+## 23. M12 鲁棒 + 自学闭环（v3.8.0）
+已交付：
+- **索引对齐**：serializeScene 先按 `Number.isFinite(position)` 过滤 bodies 再建 idx，与 deserialize 同口径 → constraints/pulleys 索引不漂移。
+- **断裂独立成绳**：checkRopeBreak 断 joints[mi] 后，links.slice(mi) 与 joints.slice(mi+1) 归新 ropeId（`_ropeSeq++`），实体绳另分配负 group（`_ropeGroupSeq++`）；上游阈值清零。自然断裂发生在张力最大的顶端 joint → 整条下游链归新绳、旧绳无链节（符合物理，断言按此语义）。
+- **测 g 预设 atwood-g**：m₁=3/m₂=1，a=4.905，反推 g=9.81（实测精确）。
+- **示例**：plugin-example.mjs / plugin-browser.js 增 registerRelation(y=3x²/√x) + registerRopePreset(麻绳/弹力绳) 演示与卸载。
+- tests/m12 9 断言（合计 132）。
+
+### 23.1 给 D 的攻坚点
+- 🟡 **cutRope API + 面板「剪断」按钮**：在指定链节处剪断成两段（中段剪断才能看到"两段各自运动"），复用 checkRopeBreak 的拆分逻辑。
+- 🟡 **断裂后受力面板**：新绳自动进绳面板下拉/选中；旧绳无链节时面板应提示"已断"。
+- 🟢 **测 g 实验报告**：atwood-g 预设报告自动附 g 反推计算与误差。
+- 🟢 **摩擦斜面滑轮预设**：μ≠0 判断滑动方向（m₂g vs m₁g sinθ±f），含静摩擦临界讨论。

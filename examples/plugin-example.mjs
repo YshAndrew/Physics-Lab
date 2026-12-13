@@ -49,5 +49,17 @@ console.log('[run] A 位置(m):', (a.position.x / LC.PX_PER_M).toFixed(2), (a.po
 const tpl = LC.TEMPLATES.find(t => t.id === 'example-tpl');
 console.log('[tpl]', tpl.problem({ h: 5 }), '→', tpl.steps({ h: 5 })[0]);
 
-offStep(); un1(); un2();
-console.log('[cleanup] 卸载后预设数:', LC.PRESETS.length, '模板数:', LC.TEMPLATES.length);
+// 6) M10/M11 扩展：自定义关系曲线 + 绳材质预设
+const unRel = LC.registerRelation({
+  id: 'example-rel', name: '示例 y=3x²', formula: 'y = 3 x²',
+  x: { key: 'x', label: 'x', unit: '', min: 0, max: 3 },
+  y: { label: 'y', unit: '' }, params: [],
+  fn: (p, x) => 3 * x * x,
+});
+const curve = LC.relationCurve('example-rel', {}, 3);
+console.log('[rel] 自定义关系末点 y=', curve.points[curve.points.length - 1].y);
+const unRope = LC.registerRopePreset({ id: 'example-rope', name: '示例麻绳', patch: { stiffness: 0.7, density: 0.4, segLen: 0.2 } });
+console.log('[rope] 材质预设数:', LC.ROPE_PRESETS.length);
+
+offStep(); un1(); un2(); unRel(); unRope();
+console.log('[cleanup] 卸载后预设数:', LC.PRESETS.length, '模板数:', LC.TEMPLATES.length, '关系数:', LC.RELATIONS.length, '材质数:', LC.ROPE_PRESETS.length);

@@ -10,7 +10,7 @@ const mk = () => { const e = Matter.Engine.create(); e.gravity.y = 1; e.position
 const runP = (e, steps) => { for (let i = 0; i < steps; i++) { LabCore.applyCustomForces(Matter, e, { dragOn: false, dragK: 0.002, dragModel: 'linear' }); Matter.Engine.update(e, 1000 / 60); LabCore.solvePulleys(Matter, e, 1 / 60); trackAccel(Matter, e, 1 / 60); } };
 
 // 1) 斜面+滑轮连接体：a=(m2−m1 sinθ)g/(m1+m2)=4.905，T=m2(g−a)=9.81
-ok(PRESETS.length === 10 && PRESETS.some(p => p.id === 'ramp-pulley'), '预设10个含斜面滑轮');
+ok(PRESETS.length === 11 && PRESETS.some(p => p.id === 'ramp-pulley'), '预设11个含斜面滑轮');
 const e1 = mk();
 PRESETS.find(p => p.id === 'ramp-pulley').build(Matter, e1);
 const m2 = Matter.Composite.allBodies(e1.world).find(b => b.label === 'm=2kg');
@@ -49,8 +49,10 @@ for (let i = 0; i < 400 && !broke; i++) {
   if (b.length) broke = b[0];
 }
 ok(broke && broke.T > 5, '超阈值断裂 (T=' + (broke ? broke.T.toFixed(1) : '-') + ')');
-ok(ropeParts(e3, r3.ropeId).joints.length === jBefore - 1, '断一个 joint');
-ok(ropeParts(e3, r3.ropeId).links.every(l => !l.plugin.rope.break), '断后阈值清零');
+const totalJ = ropeParts(e3, r3.ropeId).joints.length + (broke.newRopeId ? ropeParts(e3, broke.newRopeId).joints.length : 0);
+ok(totalJ === jBefore - 1, '断一个 joint（两段合计）');
+const allLinks = Matter.Composite.allBodies(e3.world).filter(b => b.plugin && b.plugin.ropeId);
+ok(allLinks.every(l => !l.plugin.rope.break), '断后阈值清零');
 // 4) 断裂阈值进序列化往返
 const e4 = mk();
 const a4 = Matter.Bodies.rectangle(0, 0, 40, 40, { isStatic: true });

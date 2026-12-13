@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.8.0 (2026-12-13)
+
+M12 鲁棒 + 自学闭环。
+
+- **序列化索引对齐**：serialize 与 deserialize 同口径过滤非法坐标，constraints/pulleys 索引不再因 NaN body 漂移。
+- **断裂后独立成绳**：断 joint 后下游链节/关节归新 ropeId（实体绳另分配碰撞 group），各自面板/受力管理；序列化往返保留。
+- **阿特伍德测 g 预设**：m₁=3/m₂=1，读 a 反推 g=a(m₁+m₂)/(m₁−m₂)=9.81（实验测重力加速度）。
+- **扩展示例**：examples/plugin-example.mjs 与 plugin-browser.js 补 registerRelation/registerRopePreset 演示。
+- 预设增至 11 个；tests/m12 9 断言，合计 132。
+
 ## 3.7.0 (2026-12-13)
 
 M11 连接体经典 + 绳材质预设 + 断裂模型。
