@@ -791,6 +791,9 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
           <button class="ctrl-btn small ai-hint" data-level="1">💡 提示</button>
           <button class="ctrl-btn small ai-hint" data-level="2">🧭 思路</button>
           <button class="ctrl-btn small ai-hint" data-level="3">✅ 解答</button>
+          <button class="ctrl-btn small ai-quick" data-q="explain">🎓 讲解场景</button>
+          <button class="ctrl-btn small ai-quick" data-q="quiz">📝 出同类题</button>
+          <button class="ctrl-btn small ai-quick" data-q="check">✏️ 纠错受力图</button>
         </div>
         <div class="row gap-1">
           <input id="ai-input" type="text" placeholder="问关于当前场景的问题…" style="flex:1;" aria-label="提问输入">
@@ -2189,6 +2192,7 @@ function setupUI() {
   $('btn-ai-send').addEventListener('click', () => { const v = $('ai-input').value.trim(); if (!v) return; $('ai-input').value = ''; setAiTab('chat'); aiSend(v, 0); });
   $('ai-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('btn-ai-send').click(); } });
   document.querySelectorAll('.ai-hint').forEach(b => b.addEventListener('click', () => { setAiTab('chat'); aiSend('', +b.dataset.level); }));
+  document.querySelectorAll('.ai-quick').forEach(b => b.addEventListener('click', () => { setAiTab('chat'); aiSend(AI_QUICK_Q[b.dataset.q], 0); }));
 
   // M5: 自学辅助 + 通用关闭 + 焦点陷阱
   $('btn-quiz').addEventListener('click', openQuiz);
@@ -2730,12 +2734,71 @@ function aiContext() {
       forces: LC.analyzeForces(S.engine, sel, { g, accel: sel.plugin && sel.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * sel.mass, dragModel: S.airDrag.model }).map(f => ({ label: f.label, mag: +f.mag.toFixed(2) })),
     } : null,
     airDrag: S.airDrag, frictionless: S.frictionless,
+    constraints: (sc.constraints || []).map(c => ({ label: c.label, type: c.type, length: c.length, stiffness: c.stiffness })),
+    manual: sel && sel.plugin && sel.plugin.manualForces ? sel.plugin.manualForces.map(f => ({ label: f.label, mag: +Math.hypot(f.fx, f.fy).toFixed(2), dirDeg: +((Math.atan2(f.fy, f.fx) * 180 / Math.PI + 360) % 360).toFixed(0) })) : [],
   });
+}
+const AI_QUICK_Q = {
+  explain: '讲解当前场景：物理过程、各物体受力与运动量的关系，指出观察要点。',
+  quiz: '根据当前场景出一道同考点的高中力学题：给已知量、两问、附答案与解析。',
+  check: '对照真实受力，检查我画的手动受力图：指出遗漏、多余、方向或大小错误，并给修改建议。',
+};
+function aiQuickKind(q) {
+  if (!q) return null;
+  if (q.indexOf('讲解当前场景') === 0) return 'explain';
+  if (q.indexOf('出一道同考点') >= 0) return 'quiz';
+  if (q.indexOf('检查我画的手动受力图') >= 0) return 'check';
+  return null;
+}
+function aiQuickFallback(kind, sel, tpl) {
+  const g = S.engine.gravity.y * LC.G0;
+  const opts = { g, accel: sel && sel.plugin && sel.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * (sel ? sel.mass : 1), dragModel: S.airDrag.model };
+  if (kind === 'check') {
+    if (!sel) return '先选中一个物体，再在暂停态拖拽画受力箭头，然后点「纠错受力图」。';
+    const student = (sel.plugin && sel.plugin.manualForces) || [];
+    if (!student.length) return '你还没画受力箭头：暂停后在 ' + sel.label + ' 上拖拽即可画力，再点检查。';
+    const truth = LC.analyzeForces(S.engine, sel, opts).filter(f => f.mag > 0.5);
+    const res = LC.matchForces(student, truth);
+    if (res.correct) return '✓ 受力图正确：' + student.map(f => f.label).join('、') + ' 与真实受力一致。保持！';
+    const parts = [];
+    if (res.missing.length) parts.push('遗漏：' + res.missing.map(f => f.label + '(' + f.mag.toFixed(1) + 'N)').join('、'));
+    if (res.extra.length) parts.push('多余或大小/方向不符：' + res.extra.map(f => f.label).join('、'));
+    return '✗ ' + parts.join('；') + '。建议：先画重力，再按接触逐个补支持力/摩擦力/张力，最后用 ΣF=ma 自检方向。';
+  }
+  if (kind === 'quiz') {
+    const bank = {
+      freefall: '题：同一高度同时释放 1kg 与 5kg 两球（忽略阻力）。(1) 谁先落地？(2) 落地速度各多少（h=5m）？答：(1) 同时；(2) v=√(2gh)≈9.9m/s，与质量无关。',
+      ramp: '题：m=2kg 滑块沿 θ=30° 斜面下滑，μ=0.2。求 a 与 2s 末速度。答：a=g(sinθ-μcosθ)≈3.20m/s²；v=at≈6.4m/s。',
+      pendulum: '题：摆长 L=1m 单摆小角摆动。求周期与最低点张力（m=0.5kg、摆角 10° 释放）。答：T≈2π√(L/g)≈2.0s；最低点 T=mg+mv²/L，v 由能量守恒求得。',
+      spring: '题：k=20N/m 弹簧振子 m=1kg，拉长 0.1m 释放。求最大加速度与周期。答：a_max=kA/m=2m/s²；T=2π√(m/k)≈1.4s。',
+      collision: '题：m₁=1kg 以 4m/s 碰静止 m₂=2kg（弹性）。求碰后速度。答：v₁=(m₁-m₂)v/(m₁+m₂)≈-1.33m/s；v₂=2m₁v/(m₁+m₂)≈2.67m/s。',
+      atwood: '题：阿特伍德机 m₁=1kg、m₂=2kg。求 a 与绳张力。答：a=(m₂-m₁)g/(m₁+m₂)≈3.27m/s²；T=2m₁m₂g/(m₁+m₂)≈13.1N。',
+    };
+    const key = S.lastPreset && bank[S.lastPreset] ? S.lastPreset : 'ramp';
+    return (tpl ? '结合当前题目模板的考点：' : '') + bank[key] + ' 可在本仿真中改参数验证你的答案。';
+  }
+  const lines = [];
+  const preset = S.lastPreset ? (LC.PRESETS.find(p => p.id === S.lastPreset) || {}).name : null;
+  lines.push('当前场景：' + (preset || '自定义') + '。g=' + g.toFixed(2) + ' m/s²，空气阻力' + (S.airDrag.on ? '开(' + S.airDrag.model + ')' : '关') + '。');
+  if (sel) {
+    const k = LC.kinematics(sel);
+    const fs = LC.analyzeForces(S.engine, sel, opts);
+    const bal = LC.balanceOf(fs);
+    lines.push('选中 ' + sel.label + '：受 ' + (fs.map(f => f.label + '=' + f.mag.toFixed(1) + 'N').join('、') || '无（静态或自由）') + '；ΣF=' + bal.mag.toFixed(1) + 'N → ' + (bal.balanced ? '平衡' : '非平衡') + '。');
+    lines.push('运动量：v=' + k.speed.toFixed(2) + ' m/s、a=' + k.aMag.toFixed(2) + ' m/s²。观察要点：合力方向与加速度方向一致；平衡时速度不变。');
+  } else {
+    lines.push('选中任一物体可查看其受力与运动量；面板自由体图把形状固定、箭头实时画出。');
+  }
+  const cs = (snapshot().constraints || []);
+  if (cs.length) lines.push('约束：' + cs.map(c => (c.label || c.type) + (c.length != null ? '(长' + (+c.length / LC.PX_PER_M).toFixed(2) + 'm)' : '')).join('、') + '；绳/杆传张力，弹簧按 F=kx。');
+  return lines.join('\n');
 }
 const AI_SYS = '你是高中物理苏格拉底式导师。基于给定的仿真场景上下文(JSON)回答：先引导观察与提问，再给思路，最后才给完整解答；用中文、简洁、单位用国际单位；不要编造场景里没有的数据。';
 function aiFallback(level, question) {
   const sel = S.selected;
   const tpl = S.activeTemplate ? tplById(S.activeTemplate.id) : null;
+  const quick = aiQuickKind(question);
+  if (quick) return aiQuickFallback(quick, sel, tpl);
   const lines = [];
   if (tpl) {
     const steps = tpl.steps(S.activeTemplate.params);
