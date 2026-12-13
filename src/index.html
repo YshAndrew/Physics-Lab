@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.9.0"></script>
+<script src="lab-core.js?v=3.10.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -1012,7 +1012,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.9.0';
+const APP_VERSION = '3.10.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -3706,8 +3706,24 @@ const QUIZZES = {
     { q: '斜面静止滑块摩擦力方向？', o: ['沿斜面向下', '沿斜面向上', '竖直向上', '水平'], a: 1, e: '阻碍下滑趋势，沿斜面向上，f=mg·sinθ。' },
     { q: '单摆摆动中机械能（忽略阻力）？', o: ['不断减小', '守恒', '不断增大', '只在最低点守恒'], a: 1, e: '只有重力做功，机械能守恒（动能/势能互转）。' },
   ],
+  pulley: [
+    { q: '理想定滑轮两侧绳张力关系？', o: ['重侧大', '轻侧大', '处处相等', '无法比较'], a: 2, e: '理想滑轮只改方向不省力，轻绳张力处处相等。' },
+    { q: '阿特伍德 m₁>m₂ 加速度 a=？', o: ['g', '(m₁−m₂)g/(m₁+m₂)', '(m₁+m₂)g/(m₁−m₂)', 'm₂g/m₁'], a: 1, e: '整体法 a=(m₁−m₂)g/(m₁+m₂)，小于 g。' },
+  ],
+  'ramp-pulley': [
+    { q: '光滑斜面 m₁ 经滑轮连悬挂 m₂，a=？', o: ['(m₂−m₁)g/(m₁+m₂)', '(m₂−m₁sinθ)g/(m₁+m₂)', 'm₂g/m₁', 'g·sinθ'], a: 1, e: '沿绳方向：m₂g−m₁g·sinθ=(m₁+m₂)a。' },
+    { q: '斜面块沿绳方向加速度与悬挂块？', o: ['更大', '更小', '大小相等', '方向相同'], a: 2, e: '绳不可伸长 → 沿绳方向加速度大小相等。' },
+  ],
+  'ramp-pulley-eq': [
+    { q: 'm₂g=m₁g·sinθ 时系统？', o: ['加速下滑', '加速上滑', '平衡(a=0)', '无法判断'], a: 2, e: '沿绳方向合力为零 → 平衡（静止或匀速）。' },
+    { q: '平衡时绳张力 T=？', o: ['m₁g', 'm₂g', 'm₁g·sinθ', 'm₂g 与 m₁g·sinθ 相等'], a: 3, e: '两侧隔离：T=m₂g 且 T=m₁g·sinθ，平衡条件即二者相等。' },
+  ],
+  'atwood-g': [
+    { q: '已知 m₁/m₂ 测得 a，反推 g=？', o: ['a(m₁+m₂)/(m₁−m₂)', 'a(m₁−m₂)/(m₁+m₂)', 'a·m₁/m₂', 'a/g'], a: 0, e: '由 a=(m₁−m₂)g/(m₁+m₂) 解出 g=a(m₁+m₂)/(m₁−m₂)。' },
+    { q: '该实验 g 测量值与 m₁/m₂ 选取关系？', o: ['质量越大越准', '无关(理想)', '质量越小越准', '必须相等'], a: 1, e: '理想情况下反推 g 与质量选取无关（实际误差另论）。' },
+  ],
 };
-const PATH_ORDER = ['freefall', 'projectile', 'newton2', 'ramp', 'pendulum', 'spring', 'collision', 'demo'];
+const PATH_ORDER = ['freefall', 'projectile', 'newton2', 'ramp', 'pendulum', 'spring', 'collision', 'pulley', 'ramp-pulley', 'ramp-pulley-eq', 'atwood-g', 'demo'];
 const PATH_STORE = 'physics-lab-path';
 function pathDone() { try { return JSON.parse(localStorage.getItem(PATH_STORE) || '[]'); } catch (e) { return []; } }
 function markPath(id) { const d = pathDone(); if (d.indexOf(id) < 0) { d.push(id); try { localStorage.setItem(PATH_STORE, JSON.stringify(d)); } catch (e) {} } }
@@ -3816,6 +3832,21 @@ function buildReport() {
     lines.push('- 动能 Eₖ=' + k.ke.toFixed(2) + ' J；动量 p=' + (sel.mass * k.speed).toFixed(2) + ' kg·m/s');
     lines.push('- 受力：' + fs.map(f => f.label + '=' + f.mag.toFixed(2) + 'N').join('、'));
     lines.push('- 合力 ΣF=' + bal.mag.toFixed(2) + 'N → ' + (bal.balanced ? '平衡' : '非平衡'));
+  }
+  const pls = LC.listPulleys(S.engine);
+  if (pls.length) {
+    lines.push('');
+    lines.push('## 滑轮/连接体');
+    pls.forEach(p => lines.push('- 绳张力 T=' + p.T.toFixed(2) + ' N（理想滑轮两侧相等）'));
+    if (S.lastPreset === 'atwood-g') {
+      const bs = window.Matter.Composite.allBodies(S.engine.world);
+      const m1 = bs.find(b => b.label === 'm=3kg'), m2 = bs.find(b => b.label === 'm=1kg');
+      if (m1 && m1.plugin._accel) {
+        const a = m1.plugin._accel.y;
+        const gBack = a * (m1.mass + m2.mass) / (m1.mass - m2.mass);
+        lines.push('- 测 g：读 a=' + a.toFixed(2) + ' m/s² → g=a(m₁+m₂)/(m₁−m₂)=' + gBack.toFixed(2) + ' m/s²（标准 9.81）');
+      }
+    }
   }
   lines.push('');
   lines.push('## 结论提示');

@@ -230,7 +230,7 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 本地：`cd src && python3 -m http.server 8765` → http://localhost:8765/index.html（无构建）。
 - 测试：`npm test`。MCP 自检：`node tests/mcp.test.mjs`；演示：`node scripts/mcp-demo.mjs`；Node 插件示例：`node examples/plugin-example.mjs`。
 - 部署：push main 触发 Pages（workflow scope 已授权）。远程 `YshAndrew/Physics-Lab`。
-- 浏览器缓存：改 lab-core 后 bump `?v=`（当前 3.9.0）或硬 reload。
+- 浏览器缓存：改 lab-core 后 bump `?v=`（当前 3.10.0）或硬 reload。
 
 ### 15.3 已知限制 / 未决（交给 D/T）
 - 🔴 DeepSeek 浏览器直连 CORS 未实测；受限靠可配 baseURL 中转或本地兜底（§12.1）。
@@ -388,3 +388,11 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 🟡 **剪断位置可选**：面板让用户点选链节指定剪断处（当前固定中点）。
 - 🟡 **断裂/剪断后受力面板**：两段各自受力列表；旧绳提示"已断"。
 - 🟢 **平衡条件探究**：改 m₂ 滑块观察 a 从 0 起跳，配合函数图线 a–m₂。
+
+## 25. M14 自学闭环扩展（v3.10.0）
+已交付：QUIZZES 增 pulley/ramp-pulley/ramp-pulley-eq/atwood-g 各 2 题；PATH_ORDER 扩至 12 节点（名称自动取 PRESETS.name）；buildReport 增「滑轮/连接体」段（listPulleys 的 T）+ atwood-g 的 g 反推（a(m₁+m₂)/(m₁−m₂)）。
+注意：QUIZZES/PATH_ORDER/buildReport 在应用层 index.html（非 lab-core），Node 测试不覆盖，改动后需浏览器实证（报告预览文本/路径节点数）。
+### 25.1 给 D 的攻坚点
+- 🟡 **自测题库扩充**：连接体/滑轮更多变式（摩擦判断、动滑轮），支持 registerQuiz 插件贡献。
+- 🟡 **报告导出增强**：g 反推误差百分比、多次测量平均；图线页进报告。
+- 🟢 **学习路径徽章**：完成连接体章节给"连接体小达人"徽章，激励自学。
