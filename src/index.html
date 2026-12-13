@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.11.0"></script>
+<script src="lab-core.js?v=3.11.1"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -209,6 +209,7 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
   background: hsl(215 40% 6% / 0.9); cursor: pointer; z-index: 8;
 }
 #minimap canvas { display: block; width: 100%; height: 100%; }
+#mm-zoom button { width: 20px; height: 20px; font-size: 12px; padding: 0; }
 
 /* 右键菜单 */
 #context-menu { position: fixed; z-index: 1000; min-width: 160px; display: none; padding: 4px; }
@@ -354,6 +355,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 }
 @media (max-width: 768px) {
   #minimap { width: 88px; height: 60px; }
+  #mm-zoom button { width: 16px; height: 16px; font-size: 10px; }
   #data-panel { display: none !important; }
   .kbd-grid { grid-template-columns: 1fr; }
   #help-modal .panel { padding: 16px; }
@@ -668,7 +670,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
   <input type="file" id="import-file" accept=".json,application/json" style="display:none;" aria-hidden="true">
 
   <!-- 小地图 -->
-  <div id="minimap" title="小地图：点击跳转，滚轮/按钮缩放"><canvas id="minimap-canvas"></canvas><div id="mm-zoom" style="position:absolute;right:3px;top:3px;display:flex;flex-direction:column;gap:2px;"><button id="mm-in" class="ctrl-btn icon-only small" title="放大小地图" aria-label="放大小地图" style="width:20px;height:20px;font-size:12px;">+</button><button id="mm-out" class="ctrl-btn icon-only small" title="缩小小地图" aria-label="缩小小地图" style="width:20px;height:20px;font-size:12px;">−</button></div></div>
+  <div id="minimap" title="小地图：点击跳转，滚轮/按钮缩放"><canvas id="minimap-canvas"></canvas><div id="mm-zoom" style="position:absolute;right:3px;top:3px;display:flex;flex-direction:column;gap:2px;"><button id="mm-in" class="ctrl-btn icon-only small" title="放大小地图" aria-label="放大小地图">+</button><button id="mm-out" class="ctrl-btn icon-only small" title="缩小小地图" aria-label="缩小小地图">−</button></div></div>
 
   <!-- 右键菜单 -->
   <div id="context-menu" class="panel" role="menu">
@@ -753,7 +755,8 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div class="onboard-tip"><span class="ob-ico">✋</span><span><b>移动画布</b>：移动端<b>双指拖动</b>（选了创建工具时双指照样平移/缩放）；桌面用<b>中键</b>或<b>空格+拖拽</b>。平移不会取消选中。</span></div>
       <div class="onboard-tip"><span class="ob-ico">🎯</span><span><b>视角跟踪</b>：选中物体按 <b>L</b>（或面板准星）镜头锁定跟随，物体飞走也自动居中；右上<b>回正</b>一键回到原点视角。</span></div>
       <div class="onboard-tip"><span class="ob-ico">📐</span><span><b>看受力</b>：底部开关受力类型，播放即显示真实牛顿力箭头；右侧数据面板含<b>能量条</b>。空气阻力默认<b>关</b>（理想化）。</span></div>
-      <div class="onboard-tip"><span class="ob-ico">📚</span><span><b>场景库</b>：左上「场景库」一键加载 8 个教学实验；左上还有<b>撤销/重做</b>。详细说明书点左上 <b>?</b>。</span></div>
+      <div class="onboard-tip"><span class="ob-ico">🕹️</span><span><b>摇杆/吸附</b>：属性面板拖<b>圆摇杆</b>直接设初速度；点<b>磁铁</b>把面板吸附到物体上跟着走；<b>空格</b>或 <b>.</b> 暂停；右下<b>小地图</b>可缩放/点击跳转。</span></div>
+      <div class="onboard-tip"><span class="ob-ico">📚</span><span><b>场景库</b>：左上「场景库」一键加载 12 个教学实验；左上还有<b>撤销/重做</b>。详细说明书点左上 <b>?</b>。</span></div>
       <div class="row" style="justify-content:flex-end;margin-top:14px;gap:8px;">
         <button id="btn-onboard-help" class="ctrl-btn small">看完整说明书</button>
         <button id="btn-onboard-start" class="ctrl-btn primary">开始探索</button>
@@ -1020,7 +1023,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.11.0';
+const APP_VERSION = '3.11.1';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
