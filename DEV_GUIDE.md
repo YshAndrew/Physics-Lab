@@ -471,3 +471,11 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 主页面启动会**恢复 localStorage 存档**：验证预设改动须点场景库重新加载或用 facade `loadPreset`，否则看到的是旧存档。
 ### 31.1 给 D 的攻坚点（不变）
 🔴 约束-接触同环求解（根治蠕滑，§24.1）；🔴 动滑轮省力2倍；🟡 仿真扫描图；🟡 绳质量/capstan；🟢 报告 html 真渲染。
+
+## 32. M23 AI 教学上下文 + 一键三键（v3.16.0，U 已交付）
+- aiContext()：在原有 preset/template/bodies/selected/airDrag 基础上加 constraints（serializeScene 的约束摘要）与 manual（选中物体 plugin.manualForces 的 label/mag/dirDeg）。
+- AI_QUICK_Q + aiQuickKind() + aiQuickFallback()：三键问题文本以固定前缀识别（讲解当前场景 / 出一道同考点 / 检查我画的手动受力图），直连走正常流式；无 Key/失败走本地兜底。题库 bank 按 S.lastPreset 选考点，未命中回退 ramp。
+- 纠错复用 LC.matchForces(student, truth)（truth 过滤 mag>0.5），与「检查受力图」按钮同源，保证口径一致。
+- 坑：python heredoc 里三引号开闭必须同种，且正文不要再出现同种三引号（混用/内嵌会 SyntaxError 静默不写文件）；改完务必 node --check 内联脚本并核对 git status。
+### 32.1 给 D 的攻坚点（不变）
+🔴 约束-接触同环求解；🔴 动滑轮省力2倍；🟡 仿真扫描图；🟡 绳质量/capstan；🟢 报告 html 真渲染。

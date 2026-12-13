@@ -971,6 +971,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <h3>🤖 AI 自学导师 / MCP</h3>
       <ul>
         <li><b>AI 自学导师</b>（右上 🤖）：填 Base URL/模型/Key（默认 DeepSeek，OpenAI 兼容；Key 仅存浏览器本地）。<b>连接测试</b>验证；对话流式输出；<b>提示/思路/解答</b>三档分级（苏格拉底式，先引导后给答案）。</li>
+        <li><b>一键教学三键</b>：🎓 讲解场景（自动带上当前物体受力/运动量/约束）、📝 出同类题（按预设考点出题附答案）、✏️ 纠错受力图（对照真实受力指出遗漏/多余/方向错误）。无 Key 时本地兜底同样可用。</li>
         <li><b>任务单</b>标签：按当前场景给"观察什么/为什么/试一试"，自学不迷路。</li>
         <li><b>无 Key/断网/跨域</b>时自动用本地规则提示兜底，功能不中断。</li>
         <li><b>MCP</b>：仓库 <code>mcp/server.mjs</code> 为零依赖 stdio server，支持 MCP 的 agent 填 <code>mcp/mcp.config.example.json</code> 即可加载场景/查受力/施力/步进（见 mcp/README.md）。</li>
@@ -1036,7 +1037,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.15.1';
+const APP_VERSION = '3.16.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
