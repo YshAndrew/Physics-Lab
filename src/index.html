@@ -165,6 +165,7 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 .collapse-btn { background: transparent; border: none; color: hsl(215 15% 50%); cursor: pointer; padding: 2px; width: 24px; height: 24px; }
 .collapse-btn.toggled { color: hsl(190 90% 60%); }
 #drag-group select { background: hsl(215 25% 14%); color: hsl(210 20% 85%); border: 1px solid hsl(215 20% 25%); border-radius: 6px; font-size: 11px; padding: 2px 4px; }
+#drag-group { flex-wrap: wrap; }
 .collapse-btn svg { width: 14px; height: 14px; transition: transform .25s; }
 
 /* 设置面板 */
@@ -1722,41 +1723,51 @@ function drawTrails(ctx) {
   ctx.restore();
 }
 
+// 渲染插值：在上一物理步与当前步之间按 alpha 平滑（暂停/静态/拖拽中的物体画精确状态）
+function interpBody(b) {
+  const pl = b.plugin;
+  if (!S.running || b.isStatic || (S.drag && S.drag.body === b) || !pl || pl._px == null)
+    return { position: b.position, angle: b.angle };
+  const a = S.alpha;
+  return {
+    position: { x: pl._px + (b.position.x - pl._px) * a, y: pl._py + (b.position.y - pl._py) * a },
+    angle: pl._pa + (b.angle - pl._pa) * a,
+  };
+}
 function drawBodies(ctx) {
   const bodies = window.Matter.Composite.allBodies(S.engine.world);
   bodies.forEach(body => {
     const sel = body === S.selected, hov = body === S.hover;
     const stroke = sel ? COLORS.selectedStroke : hov ? COLORS.hoverStroke : body.isStatic ? COLORS.staticStroke : COLORS.bodyStroke;
     const fill = body.isStatic ? COLORS.staticFill : COLORS.bodyFill;
-    // 性能：仅选中/悬停使用阴影
     if (sel || hov) { ctx.shadowColor = sel ? 'hsla(45,90%,60%,0.5)' : 'hsla(205,90%,75%,0.4)'; ctx.shadowBlur = 14; }
     else ctx.shadowBlur = 0;
     ctx.strokeStyle = stroke; ctx.fillStyle = fill;
     ctx.lineWidth = (sel ? 2.5 : 2) / S.camera.zoom;
+    const it = interpBody(body);
+    ctx.save();
+    ctx.translate(it.position.x, it.position.y);
+    ctx.rotate(it.angle);
     if (body.circleRadius) {
-      ctx.beginPath();
-      ctx.arc(body.position.x, body.position.y, body.circleRadius, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
+      const r = body.circleRadius;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.shadowBlur = 0;
       ctx.strokeStyle = body.isStatic ? 'hsla(215,20%,55%,0.3)' : 'hsla(205,80%,60%,0.25)';
       ctx.lineWidth = 1 / S.camera.zoom;
-      ctx.beginPath();
-      ctx.arc(body.position.x, body.position.y, body.circleRadius * 0.6, 0, Math.PI * 2);
-      ctx.stroke();
-      // 半径线：显示旋转
-      ctx.beginPath();
-      ctx.moveTo(body.position.x, body.position.y);
-      ctx.lineTo(body.position.x + Math.cos(body.angle) * body.circleRadius, body.position.y + Math.sin(body.angle) * body.circleRadius);
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.6, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(r, 0); ctx.stroke(); // 本地 +x 指示旋转
     } else {
-      const v = body.vertices;
+      const v = body.vertices, ca = Math.cos(body.angle), sa = Math.sin(body.angle);
       ctx.beginPath();
-      ctx.moveTo(v[0].x, v[0].y);
-      for (let i = 1; i < v.length; i++) ctx.lineTo(v[i].x, v[i].y);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
+      for (let i = 0; i < v.length; i++) {
+        const dx = v[i].x - body.position.x, dy = v[i].y - body.position.y;
+        const lx = dx * ca + dy * sa, ly = -dx * sa + dy * ca; // 反旋转到本地坐标
+        if (i === 0) ctx.moveTo(lx, ly); else ctx.lineTo(lx, ly);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.shadowBlur = 0;
     }
+    ctx.restore();
   });
   ctx.shadowBlur = 0;
 }
@@ -1783,8 +1794,8 @@ function drawConstraints(ctx) {
   const lw = 1.5 / S.camera.zoom;
   cons.forEach(c => {
     if (!c.bodyA || !c.bodyB) return;
-    const p1 = LC.anchorWorld(c.bodyA, c.pointA, c.angleA);
-    const p2 = LC.anchorWorld(c.bodyB, c.pointB, c.angleB);
+    const p1 = LC.anchorWorld(interpBody(c.bodyA), c.pointA, c.angleA);
+    const p2 = LC.anchorWorld(interpBody(c.bodyB), c.pointB, c.angleB);
     ctx.save();
     if (c.label === 'spring') {
       ctx.strokeStyle = COLORS.spring; ctx.lineWidth = lw;
@@ -2032,7 +2043,12 @@ function updateCounts() {
 function stepPhysics() {
   // 关闭引擎内置空气阻尼：空气阻力唯一由"空气阻力"开关控制（否则自由落体 a 会随速度衰减）
   const all = window.Matter.Composite.allBodies(S.engine.world);
-  for (const b of all) if (b.frictionAir !== 0) b.frictionAir = 0;
+  for (const b of all) {
+    if (b.frictionAir !== 0) b.frictionAir = 0;
+    // 记录步进前状态，供渲染插值（低倍速下平滑运动，物理步长仍 60Hz 保持单位标定）
+    b.plugin = b.plugin || {};
+    b.plugin._px = b.position.x; b.plugin._py = b.position.y; b.plugin._pa = b.angle;
+  }
   LC.applyCustomForces(window.Matter, S.engine, { dragOn: S.airDrag.on, dragPerMass: S.airDrag.k, dragModel: S.airDrag.model });
   window.Matter.Engine.update(S.engine, FIXED_DT);
   LC.trackAccel(window.Matter, S.engine, FIXED_DT / 1000);
@@ -2060,6 +2076,8 @@ function loop(now) {
     while (T.accumulator >= FIXED_DT && steps < 5) { stepPhysics(); T.accumulator -= FIXED_DT; steps++; }
     if (steps === 5) T.accumulator = 0; // 防螺旋
   }
+  // 渲染插值因子：剩余 accumulator 占一个物理步的比例（暂停/拖拽时=1，画精确状态）
+  S.alpha = S.running ? LC.clamp(T.accumulator / FIXED_DT, 0, 1) : 1;
   applyDrag();
   // 镜头跟随：平滑锁定选中物体，飞走的物块保持在视野
   if (S.follow && S.selected) {
