@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.20.0"></script>
+<script src="lab-core.js?v=3.20.1"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -1070,7 +1070,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.20.0';
+const APP_VERSION = '3.20.1';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -1340,7 +1340,22 @@ function frameScene() {
   const availW = Math.max(S.width - padL - padR, 100), availH = Math.max(S.height - padT - padB, 100);
   const zoom = LC.clamp(Math.min(availW / bw, availH / bh), 0.2, 2);
   S.camera.zoom = zoom;
-  const cxWorld = (minX + maxX) / 2, cyWorld = (minY + maxY) / 2;
+  // 居中用非地面体 bbox（地面横贯全屏会把内容中心拉偏，测试反馈"不在正中间"）
+  let cMinX = Infinity, cMinY = Infinity, cMaxX = -Infinity, cMaxY = -Infinity;
+  bodies.forEach(b => {
+    if (b.label === 'ground' || b.label === 'wall') return; // 地面/背景墙不参与居中；运动主体+教具(斜面/托盘/滑轮)参与
+    cMinX = Math.min(cMinX, b.bounds.min.x); cMaxX = Math.max(cMaxX, b.bounds.max.x);
+    cMinY = Math.min(cMinY, b.bounds.min.y); cMaxY = Math.max(cMaxY, b.bounds.max.y);
+  });
+  if (cMinX === Infinity) {
+    bodies.forEach(b => {
+      if (b.label === 'ground') return;
+      cMinX = Math.min(cMinX, b.bounds.min.x); cMaxX = Math.max(cMaxX, b.bounds.max.x);
+      cMinY = Math.min(cMinY, b.bounds.min.y); cMaxY = Math.max(cMaxY, b.bounds.max.y);
+    });
+  }
+  if (cMinX === Infinity) { cMinX = minX; cMaxX = maxX; cMinY = minY; cMaxY = maxY; }
+  const cxWorld = (cMinX + cMaxX) / 2, cyWorld = (cMinY + cMaxY) / 2;
   S.camera.x = padL + availW / 2 - cxWorld * zoom;
   S.camera.y = padT + availH / 2 - cyWorld * zoom;
   updateZoomDisplay();
@@ -2164,7 +2179,7 @@ function setupUI() {
   $('ov-hint-follow').addEventListener('click', () => { if (S._ovBody) { selectBody(S._ovBody); setFollow(true); } $('ov-hint').classList.remove('show'); });
   $('ov-hint-reset').addEventListener('click', () => { resetView(); $('ov-hint').classList.remove('show'); });
   $('ov-hint-off').addEventListener('click', () => setGuidesOff(true));
-  $('btn-close-prop').addEventListener('click', () => { S.panelSnap = null; syncSnapBtn(); $('prop-panel').classList.add('hidden-panel'); if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'none'; });
+  $('btn-close-prop').addEventListener('click', () => { S.panelSnap = null; syncSnapBtn(); deselectBody(); /* 清选择，移动端小地图/数据面板恢复 */ if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'none'; });
   $('btn-snap').addEventListener('click', () => setPanelSnap(S.panelSnap ? null : S.selected));
 
   $('btn-undo').addEventListener('click', undo);
@@ -3402,7 +3417,7 @@ function drawConstraints(ctx) {
       const dx = p2.x - p1.x, dy = p2.y - p1.y;
       const len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
       ctx.translate(p1.x, p1.y); ctx.rotate(ang);
-      const coils = Math.max(6, Math.floor(len / 15)), amp = 6;
+      const coils = Math.max(6, Math.floor(len / 15)), amp = 4; // 线圈幅值收敛（测试反馈弹簧偏高）
       ctx.beginPath();
       ctx.moveTo(0, 0); ctx.lineTo(8, 0);
       for (let i = 0; i < coils; i++) {

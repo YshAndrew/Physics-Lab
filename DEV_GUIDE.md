@@ -555,3 +555,15 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 🟡 **松弛绳自然垂坠/盘绕渲染**：当前理想绳松弛时链节保持旧弯折（live）或压缩直线（拖拽随动），物理上松弛绳应垂坠/盘绕。思路：松弛态恢复链节动力学（joint stiffness 小值+阻尼）或 Catmull-Rom 垂坠曲线渲染层（不改物理）；注意与 enforceRopes 的接管边界（taut/slack 切换滞回防抖）。
 - 🟡 **绳质量分布定量化**：理想求解器视链节无质量，张力读数用下游 Σm(g−a) 反推（静/准静态精确）；重绳（线密度大）加速态张力沿绳梯度需分布质量积分，现有读数会偏。验收口径：重绳阿特伍德与解析解误差 <5%。
 - 🟡 **capstan/缠绕摩擦**（延续 §24.1）：实体绳搭滑轮绕物体时绕角摩擦 e^{μθ} 未建模；solid 模式链节碰撞已可搭绕，缺绕角统计与张力比修正。
+
+## 38. M30 移动全模态矩阵/小地图恢复/取景居中（v3.20.1，U 已交付）
+
+**矩阵结论（390×844 iframe 实测）**：9 模态（preset/template/quiz/path/report/sweep/ai/help/onboard）+ settings-panel 全部 fit、无横溢；quiz/path/report/sweep 的关闭钮走 `data-close` 属性（**不是 id*=close**，自动化别只查 id）；属性面板动态/静态/绳/曲面四态与 plot-panel 均 fit。比例尺是 canvas 绘制（无 DOM id），小地图 id=minimap。
+
+**🔴 小地图永久消失根因**：`syncMobileHud` 以 `S.selection.length>0` 判 selOpen；btn-close-prop 旧实现只 hidden-panel 不清选择 → 移动端小地图/数据面板一直让位。修复：关闭面板即 `deselectBody()`。data-panel 无选择时隐藏是**正常**（.show 类控制），别误修。
+
+**取景居中**：frameScene 的 zoom fit 全体 bbox，但**居中 bbox 排除 ground/wall**（地面横贯 ±1200、弹簧背景墙偏高，都会把中心拉偏——测试反馈"不在正中间"）。保留斜面/托盘/滑轮等教具参与居中，否则曲面托盘会偏出视口。实证：弹簧块=可用区中心 (1060,457)、曲面托盘 891–1229 全在视口。
+
+**弹簧线圈**：drawConstraints 内 amp 6→4（测试反馈"弹簧搞高了"）；coils=len/15 不变。
+
+**验证**：177 断言；移动矩阵全 fit；小地图 none→block；三预设居中数值实证。
