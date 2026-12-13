@@ -1,6 +1,8 @@
 // 浏览器 drop-in 插件示例。
-// 用法：在 src/index.html 的 </body> 前加 <script src="../examples/plugin-browser.js"></script>，
-//       或直接把本文件内容粘贴进控制台（页面已加载后）。
+// 用法 A：从【仓库根目录】起静态服务（python3 -m http.server），打开 /src/index.html，
+//         在其 </body> 前加 <script src="../examples/plugin-browser.js"></script>。
+//         （若只把 src/ 当服务根，../examples 会 404，请改用用法 B。）
+// 用法 B：页面加载后直接把本文件内容粘贴进控制台。
 // 依赖：window.PhysicsLab（M4 facade）。
 (function () {
   const PL = window.PhysicsLab;

@@ -83,7 +83,7 @@ LabCore.registerTemplate({
 ## 6. 示例
 
 - [examples/plugin-example.mjs](../examples/plugin-example.mjs)：Node 端注册自定义预设+模板+订阅事件（headless）。
-- [examples/plugin-browser.js](../examples/plugin-browser.js)：浏览器 drop-in 插件（在 index.html 末尾加 `<script src="examples/plugin-browser.js">` 或控制台粘贴），注册"连接体"预设并监听 step。
+- [examples/plugin-browser.js](../examples/plugin-browser.js)：浏览器 drop-in 插件。从**仓库根**起静态服务后在 `src/index.html` 加 `<script src="../examples/plugin-browser.js">`；或页面加载后粘贴进控制台。注册"连接体"预设并监听 step。
 - [scripts/mcp-demo.mjs](../scripts/mcp-demo.mjs)：MCP 演示脚本（spawn server→握手→加载斜面→查受力→步进→打印苏格拉底式问答素材）。
 
 ## 7. 开发约定 / 坑（详见 DEV_GUIDE §1）
