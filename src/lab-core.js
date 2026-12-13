@@ -440,6 +440,13 @@
       const ta = pulleyTangent(p, p.a), tb = pulleyTangent(p, p.b);
       const uA = p.a.velocity.x * ta.x + p.a.velocity.y * ta.y;
       const uB = p.b.velocity.x * tb.x + p.b.velocity.y * tb.y;
+      // 静摩擦锁定：绳速差极小时跳过投影，交给接触摩擦锁住（避免理想投影与静摩擦打架产生蠕滑）
+      if (Math.abs(uA + uB) < 0.3) {
+        const accB0 = p.b.plugin && p.b.plugin._accel;
+        const aTb0 = accB0 ? accB0.x * tb.x + accB0.y * tb.y : 0;
+        p.T = Math.max(0, mb * (aTb0 - g * tb.y));
+        return;
+      }
       const inv = 1 / ma + 1 / mb;
       const lambda = -(uA + uB) / inv;
       Matter.Body.setVelocity(p.a, { x: p.a.velocity.x + lambda * ta.x / ma, y: p.a.velocity.y + lambda * ta.y / ma });
@@ -449,9 +456,9 @@
       const c = (sA + sB) - p.sum0;
       Matter.Body.setPosition(p.a, { x: p.a.position.x - c / 2 * ta.x, y: p.a.position.y - c / 2 * ta.y });
       Matter.Body.setPosition(p.b, { x: p.b.position.x - c / 2 * tb.x, y: p.b.position.y - c / 2 * tb.y });
-      const acc = p.a.plugin && p.a.plugin._accel;
-      const aT = acc ? acc.x * ta.x + acc.y * ta.y : 0;
-      p.T = Math.max(0, ma * (aT - g * ta.y));
+      const accB = p.b.plugin && p.b.plugin._accel;
+      const aTb = accB ? accB.x * tb.x + accB.y * tb.y : 0;
+      p.T = Math.max(0, mb * (aTb - g * tb.y));
     });
   }
   // 绳张力估算：joint 张力 ≈ 下游链 Σ m(g−a) 沿 joint 方向投影（静/准静态精确，动态近似；忽略接触项）
@@ -484,6 +491,28 @@
     };
   }
   // M11 绳断裂：meta.break>0 时，若最大 joint 张力超阈值则删该 joint（一次断裂后阈值清零防连断）
+  // 在 joints[mi] 处拆分绳：下游链节/关节归新 ropeId（实体绳另分配碰撞 group）
+  function splitRopeAt(Matter, engine, ropeId, mi, clearBreak) {
+    const { links, joints } = ropeParts(engine, ropeId);
+    const j = joints[mi];
+    if (!j) return null;
+    Matter.Composite.remove(engine.world, j);
+    const newId = 'rope_' + (_ropeSeq++);
+    const newGroup = -(_ropeGroupSeq++);
+    if (clearBreak) links.forEach(l => { if (l.plugin && l.plugin.rope) l.plugin.rope.break = 0; });
+    links.slice(mi).forEach(l => {
+      if (!l.plugin) return;
+      l.plugin.ropeId = newId;
+      l.plugin.rope = Object.assign({}, l.plugin.rope, { ropeId: newId, break: 0 });
+      if (l.plugin.rope.mode === 'solid') l.collisionFilter = { group: newGroup, category: 1, mask: 0xFFFFFFFF };
+    });
+    joints.slice(mi + 1).forEach(jj => { jj.plugin = Object.assign({}, jj.plugin, { ropeId: newId }); });
+    return newId;
+  }
+  function cutRope(Matter, engine, ropeId, idx) {
+    const newId = splitRopeAt(Matter, engine, ropeId, idx, false);
+    return newId ? { ropeId, newRopeId: newId } : null;
+  }
   function checkRopeBreak(Matter, engine) {
     const broken = [];
     const metas = new Map();
@@ -495,24 +524,12 @@
       if (!(thr > 0)) return;
       const t = ropeTensions(engine, rid);
       if (!t || t.maxT <= thr) return;
-      const { links, joints } = ropeParts(engine, rid);
+      const { joints } = ropeParts(engine, rid);
       let mi = 0;
       t.tensions.forEach((x, i) => { if (x.T > t.tensions[mi].T) mi = i; });
-      const j = joints[mi];
-      if (!j) return;
-      Matter.Composite.remove(engine.world, j);
-      // 断裂后下游链节/关节独立成新绳（各自 ropeId + 碰撞 group），上游阈值清零
-      const newId = 'rope_' + (_ropeSeq++);
-      const newGroup = -(_ropeGroupSeq++);
-      links.forEach(l => { if (l.plugin && l.plugin.rope) l.plugin.rope.break = 0; });
-      links.slice(mi).forEach(l => {
-        if (!l.plugin) return;
-        l.plugin.ropeId = newId;
-        l.plugin.rope = Object.assign({}, l.plugin.rope, { ropeId: newId, break: 0 });
-        if (l.plugin.rope.mode === 'solid') l.collisionFilter = { group: newGroup, category: 1, mask: 0xFFFFFFFF };
-      });
-      joints.slice(mi + 1).forEach(jj => { jj.plugin = Object.assign({}, jj.plugin, { ropeId: newId }); });
-      broken.push({ ropeId: rid, newRopeId: newId, T: t.maxT, threshold: thr });
+      if (!joints[mi]) return;
+      const newId = splitRopeAt(Matter, engine, rid, mi, true);
+      if (newId) broken.push({ ropeId: rid, newRopeId: newId, T: t.maxT, threshold: thr });
     });
     return broken;
   }
@@ -835,6 +852,20 @@
         makePulley(Matter, engine, pulley, m1, m2, { tA: { x: 0, y: -1 }, tB: { x: 0, y: -1 } });
       },
     },
+    {
+      id: 'ramp-pulley-eq', name: '斜面滑轮·平衡条件', desc: '光滑斜面 m₂=1kg：m₂g=m₁g·sinθ=9.8N → 沿绳合力为零，系统平衡（连接体平衡条件；含摩擦场景请用实体绳搭滑轮）',
+      build(Matter, engine) {
+        const th = Math.PI / 6, w = 360, h = w * Math.tan(th);
+        const g = ground(Matter, 2400);
+        const ramp = createRampBody(Matter, 0, 200, w, h, true, { friction: 0, frictionStatic: 0 });
+        const bx = -60 + Math.sin(th) * 12.5, by = 200 + Math.tan(th) * -60 - Math.cos(th) * 12.5;
+        const block = setMass(Matter, box(Matter, bx, by, 60, 24, { friction: 0, frictionStatic: 0, angle: th, label: 'm=2kg' }), 2);
+        const pul = Matter.Bodies.circle(bx - Math.cos(th) * 160, by - Math.sin(th) * 160, 24, { isStatic: true, label: 'pulley', friction: 0.02 });
+        const m2 = setMass(Matter, box(Matter, pul.position.x, 170, 40, 40, { friction: 0.1, label: 'm=1kg' }), 1);
+        Matter.Composite.add(engine.world, [g, ramp, block, pul, m2]);
+        makePulley(Matter, engine, pul, block, m2, { tA: { x: -Math.cos(th), y: -Math.sin(th) }, tB: { x: 0, y: -1 } });
+      },
+    },
   ];
 
   /* ---------------- M2: 正交分解 / 平衡 / 受力匹配 ---------------- */
@@ -1101,7 +1132,7 @@
     bindMatter, SCHEMA_VERSION,
     on, off, emit, EVENTS, registerPreset, registerTemplate, registerForceType, registerRelation, FORCE_TYPES,
     QUANTITIES, RELATIONS, relationCurve, sampleQuantity,
-    ROPE_DEFAULTS, ROPE_PRESETS, registerRopePreset, ropeParts, ropeInfo, setRopeTuning, rebuildRope, ropeTensions, checkRopeBreak,
+    ROPE_DEFAULTS, ROPE_PRESETS, registerRopePreset, ropeParts, ropeInfo, setRopeTuning, rebuildRope, ropeTensions, checkRopeBreak, cutRope,
     makePulley, listPulleys, solvePulleys,
   };
 });

@@ -1,7 +1,7 @@
 # Physics-Lab 开发指导
 
 > 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
-> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（132 断言）。
+> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（140 断言）。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
 
 ## 0. 共享底层契约（先读，所有模块都依赖）
@@ -230,7 +230,7 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 本地：`cd src && python3 -m http.server 8765` → http://localhost:8765/index.html（无构建）。
 - 测试：`npm test`。MCP 自检：`node tests/mcp.test.mjs`；演示：`node scripts/mcp-demo.mjs`；Node 插件示例：`node examples/plugin-example.mjs`。
 - 部署：push main 触发 Pages（workflow scope 已授权）。远程 `YshAndrew/Physics-Lab`。
-- 浏览器缓存：改 lab-core 后 bump `?v=`（当前 3.8.0）或硬 reload。
+- 浏览器缓存：改 lab-core 后 bump `?v=`（当前 3.9.0）或硬 reload。
 
 ### 15.3 已知限制 / 未决（交给 D/T）
 - 🔴 DeepSeek 浏览器直连 CORS 未实测；受限靠可配 baseURL 中转或本地兜底（§12.1）。
@@ -365,7 +365,26 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - tests/m12 9 断言（合计 132）。
 
 ### 23.1 给 D 的攻坚点
-- 🟡 **cutRope API + 面板「剪断」按钮**：在指定链节处剪断成两段（中段剪断才能看到"两段各自运动"），复用 checkRopeBreak 的拆分逻辑。
+- 🟡 **cutRope API + 面板「剪断」按钮**：✅ v3.9 已交付（splitRopeAt/cutRope + 面板按钮）。
 - 🟡 **断裂后受力面板**：新绳自动进绳面板下拉/选中；旧绳无链节时面板应提示"已断"。
 - 🟢 **测 g 实验报告**：atwood-g 预设报告自动附 g 反推计算与误差。
-- 🟢 **摩擦斜面滑轮预设**：μ≠0 判断滑动方向（m₂g vs m₁g sinθ±f），含静摩擦临界讨论。
+- 🟢 **摩擦斜面滑轮预设**：μ≠0 判断滑动方向——理想投影与静摩擦冲突（§24.1），需用实体绳搭滑轮或约束-接触同环求解。
+
+## 24. M13 探究闭环（v3.9.0）
+已交付：
+- **splitRopeAt(Matter,engine,ropeId,mi,clearBreak)**：删 joints[mi]，links.slice(mi)/joints.slice(mi+1) 归新 ropeId（实体绳另分配负 group）；`cutRope` 封装供面板/facade；checkRopeBreak 复用。
+- **面板「剪断成两段」**：#btn-cut-rope 在中点 joint 剪断 → 两段各自独立，选中上游链节；facade `cutRope(id,idx)`。
+- **平衡预设 ramp-pulley-eq**：光滑斜面 m₁=2/m₂=1，m₂g=m₁g sinθ → a=0、T=m₂g=9.81。
+- **张力自由侧读数**：solvePulleys 的 T 改由 b 侧反推 `mb*(aB·tB − g·tB.y)`，平衡/摩擦场景正确（a 侧含摩擦会低估）。
+- tests/m13 8 断言（合计 140）。
+
+### 24.1 重要限制：理想投影 vs 静摩擦（给 D 的 🔴）
+理想滑轮的速度投影在 Engine.update 之后单独做，会与接触摩擦**重复计入重力分量**：静摩擦已在 update 内抵消斜面块重力分量，投影再施加绳张力冲量 →  surplus 驱动蠕滑（实测 μ=0.4 平衡场景匀速 0.12m/s 不静止）。静摩擦锁定阈值（|uA+uB|<0.3 跳过投影）只能缓解不能根治。
+正解方向：① 把滑轮约束并入 Matter 约束求解环（Constraint 绕过切点 + 迭代），与接触同环收敛；② 或用实体绳（makeRope solid）搭滑轮，碰撞摩擦天然正确（静态场景稳，动态阿特伍德脆，见 §20.1）。含摩擦连接体教学暂用实体绳。
+另：无摩擦中性平衡 a=0 但初速会保留（牛顿第一律），预设落放间隙要小（offset=半高+0.5）避免初始瞬态。
+
+### 24.2 给 D 的攻坚点
+- 🔴 **约束-接触同环求解**：理想滑轮并入迭代求解器，根治静摩擦蠕滑；回归断言 μ≠0 平衡场景 v→0。
+- 🟡 **剪断位置可选**：面板让用户点选链节指定剪断处（当前固定中点）。
+- 🟡 **断裂/剪断后受力面板**：两段各自受力列表；旧绳提示"已断"。
+- 🟢 **平衡条件探究**：改 m₂ 滑块观察 a 从 0 起跳，配合函数图线 a–m₂。

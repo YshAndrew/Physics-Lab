@@ -43,7 +43,7 @@ const e4 = mk();
 deserializeScene(Matter, e4, d3);
 ok(ropeParts(e4, broke.newRopeId).links.length === downLinks.length, '序列化往返保留新绳链节');
 // 4) 测g预设：a=(3−1)g/4=4.905，反推 g=9.81
-ok(PRESETS.length === 11 && PRESETS.some(p => p.id === 'atwood-g'), '预设11个含测g');
+ok(PRESETS.length === 12 && PRESETS.some(p => p.id === 'atwood-g'), '预设12个含测g');
 const e5 = mk();
 PRESETS.find(p => p.id === 'atwood-g').build(Matter, e5);
 const m1 = Matter.Composite.allBodies(e5.world).find(b => b.label === 'm=3kg');

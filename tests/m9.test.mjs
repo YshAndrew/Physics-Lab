@@ -48,5 +48,5 @@ const idealT = 2 * 2 * 1 * G0 / (2 + 1);
 ok(Math.abs(pl.T - idealT) < 0.4, '张力=13.08N (实测 ' + pl.T.toFixed(2) + ')');
 // 5) 未知绳返回 null；预设含 pulley 共 9 个
 ok(ropeTensions(e3, 'nope') === null, '未知绳 null');
-ok(PRESETS.length === 11 && PRESETS.some(p => p.id === 'pulley'), '预设11个含滑轮');
+ok(PRESETS.length === 12 && PRESETS.some(p => p.id === 'pulley'), '预设12个含滑轮');
 console.log(`m9: ${n} 项全部通过`);
