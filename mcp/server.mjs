@@ -55,6 +55,8 @@ const TOOLS = [
   { name: 'run', description: '推进 ms 毫秒仿真', inputSchema: { type: 'object', properties: { ms: { type: 'number' } } } },
   { name: 'set_air_drag', description: '设置空气阻力(on/k/model)', inputSchema: { type: 'object', properties: { on: { type: 'boolean' }, k: { type: 'number' }, model: { type: 'string' } } } },
   { name: 'set_frictionless', description: '光滑无摩擦开关', inputSchema: { type: 'object', properties: { on: { type: 'boolean' } }, required: ['on'] } },
+  { name: 'list_relations', description: '列出高中力学关系函数库(a–F、v–t、F–Δx、T–L等)，供"一个量变另一个量怎么变"出图', inputSchema: { type: 'object', properties: {} } },
+  { name: 'relation_curve', description: '计算关系函数曲线点列(函数图线数据)', inputSchema: { type: 'object', properties: { id: { type: 'string' }, params: { type: 'object' }, n: { type: 'number' } }, required: ['id'] } },
 ];
 
 function callTool(name, a) {
@@ -87,6 +89,12 @@ function callTool(name, a) {
     case 'run': step(Math.max(1, Math.round((a.ms || 1000) / STEP))); return text(scene());
     case 'set_air_drag': airDrag = { on: !!a.on, k: a.k != null ? a.k : 0.5, model: a.model === 'quadratic' ? 'quadratic' : 'linear' }; return text({ airDrag });
     case 'set_frictionless': setFrictionless(!!a.on); return text({ frictionless });
+    case 'list_relations': return text(LabCore.RELATIONS.map(r => ({ id: r.id, name: r.name, formula: r.formula, x: r.x, params: r.params })));
+    case 'relation_curve': {
+      const c = LabCore.relationCurve(a.id, a.params || {}, a.n || 120);
+      if (!c) throw new Error('未知关系: ' + a.id);
+      return text({ id: c.rel.id, formula: c.rel.formula, params: c.params, points: c.points });
+    }
     default: throw new Error('未知工具: ' + name);
   }
 }
@@ -101,7 +109,7 @@ rl.on('line', line => {
   const { id, method, params } = msg;
   try {
     if (method === 'initialize') {
-      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.2.1' } });
+      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.3.0' } });
     } else if (method === 'notifications/initialized' || method === 'initialized') { /* no response */ }
     else if (method === 'ping') respond(id, {});
     else if (method === 'tools/list') respond(id, { tools: TOOLS });

@@ -787,6 +787,65 @@
     return def.id;
   }
 
+  /* ---------------- M7 关系图线：物理量目录 + 关系函数库 ---------------- */
+  // 实时图采样目录。ctx = { t, x0, y0, groundY, forces }；竖直方向一律"向上为正"
+  function forceMag(forces, type) { const f = (forces || []).find(f => f.type === type); return f ? f.mag : 0; }
+  const QUANTITIES = [
+    { key: 't', label: '时间 t', unit: 's', get: (b, c) => c.t },
+    { key: 'x', label: '水平位移 x', unit: 'm', get: (b, c) => (b.position.x - c.x0) / PX_PER_M },
+    { key: 'y', label: '竖直位移 y(上+)', unit: 'm', get: (b, c) => (c.y0 - b.position.y) / PX_PER_M },
+    { key: 'h', label: '离地高度 h', unit: 'm', get: (b, c) => Math.max(0, (c.groundY - b.position.y) / PX_PER_M) },
+    { key: 'vx', label: '水平速度 vx', unit: 'm/s', get: b => b.velocity.x * VEL_TO_MS },
+    { key: 'vy', label: '竖直速度 vy(上+)', unit: 'm/s', get: b => -b.velocity.y * VEL_TO_MS },
+    { key: 'v', label: '速率 v', unit: 'm/s', get: b => kinematics(b).speed },
+    { key: 'a', label: '加速度 a', unit: 'm/s²', get: b => kinematics(b).aMag },
+    { key: 'Ek', label: '动能 Ek', unit: 'J', get: b => kinematics(b).ke },
+    { key: 'Ep', label: '重力势能 Ep', unit: 'J', get: (b, c) => b.mass * G0 * Math.max(0, (c.groundY - b.position.y) / PX_PER_M) },
+    { key: 'E', label: '机械能 E', unit: 'J', get: (b, c) => kinematics(b).ke + b.mass * G0 * Math.max(0, (c.groundY - b.position.y) / PX_PER_M) },
+    { key: 'p', label: '动量 p', unit: 'kg·m/s', get: b => b.mass * kinematics(b).speed },
+    { key: 'N', label: '支持力 N', unit: 'N', get: (b, c) => forceMag(c.forces, 'normal') },
+    { key: 'f', label: '摩擦力 f', unit: 'N', get: (b, c) => forceMag(c.forces, 'friction') },
+    { key: 'T', label: '张力 T', unit: 'N', get: (b, c) => forceMag(c.forces, 'tension') },
+    { key: 'Fnet', label: '合力 F合', unit: 'N', get: (b, c) => balanceOf(c.forces).mag },
+    { key: 'theta', label: '转角 θ', unit: '°', get: b => b.angle * 180 / Math.PI },
+  ];
+  function sampleQuantity(key, body, ctx) { const q = QUANTITIES.find(q => q.key === key); return q ? q.get(body, ctx) : NaN; }
+
+  function rel(id, name, formula, x, y, params, fn) { return { id, name, formula, x, y, params, fn }; }
+  const RAD = Math.PI / 180;
+  // 关系函数库："一个量变，另一个量怎么变"。x 为自变量扫描区间，params 为可调常量
+  const RELATIONS = [
+    rel('n2-aF', '牛二 a–F（m 一定）', 'a = F / m', { key: 'F', label: '合力 F', unit: 'N', min: 0, max: 20 }, { label: '加速度 a', unit: 'm/s²' }, [{ key: 'm', label: '质量 m', unit: 'kg', min: 0.5, max: 10, step: 0.5, def: 2 }], (p, x) => x / p.m),
+    rel('n2-am', '牛二 a–m（F 一定）', 'a = F / m', { key: 'm', label: '质量 m', unit: 'kg', min: 0.5, max: 10 }, { label: '加速度 a', unit: 'm/s²' }, [{ key: 'F', label: '合力 F', unit: 'N', min: 1, max: 20, step: 1, def: 10 }], (p, x) => p.F / x),
+    rel('ff-vt', '自由落体 v–t', 'v = g t', { key: 't', label: '时间 t', unit: 's', min: 0, max: 5 }, { label: '速度 v', unit: 'm/s' }, [], (p, x) => G0 * x),
+    rel('ff-ht', '自由落体 h–t', 'h = ½ g t²', { key: 't', label: '时间 t', unit: 's', min: 0, max: 5 }, { label: '下落高度 h', unit: 'm' }, [], (p, x) => 0.5 * G0 * x * x),
+    rel('ff-vh', '自由落体 v–h', 'v = √(2 g h)', { key: 'h', label: '下落高度 h', unit: 'm', min: 0, max: 20 }, { label: '速度 v', unit: 'm/s' }, [], (p, x) => Math.sqrt(2 * G0 * x)),
+    rel('ua-vt', '匀变速 v–t', 'v = v₀ + a t', { key: 't', label: '时间 t', unit: 's', min: 0, max: 5 }, { label: '速度 v', unit: 'm/s' }, [{ key: 'v0', label: '初速 v₀', unit: 'm/s', min: -10, max: 10, step: 1, def: 0 }, { key: 'a', label: '加速度 a', unit: 'm/s²', min: -10, max: 10, step: 0.5, def: 2 }], (p, x) => p.v0 + p.a * x),
+    rel('ua-st', '匀变速 s–t', 's = v₀ t + ½ a t²', { key: 't', label: '时间 t', unit: 's', min: 0, max: 5 }, { label: '位移 s', unit: 'm' }, [{ key: 'v0', label: '初速 v₀', unit: 'm/s', min: -10, max: 10, step: 1, def: 0 }, { key: 'a', label: '加速度 a', unit: 'm/s²', min: -10, max: 10, step: 0.5, def: 2 }], (p, x) => p.v0 * x + 0.5 * p.a * x * x),
+    rel('spr-Fx', '胡克 F–Δx', 'F = k Δx', { key: 'dx', label: '形变量 Δx', unit: 'm', min: 0, max: 0.5 }, { label: '弹力 F', unit: 'N' }, [{ key: 'k', label: '劲度 k', unit: 'N/m', min: 10, max: 200, step: 10, def: 50 }], (p, x) => p.k * x),
+    rel('pend-TL', '单摆 T–L', 'T = 2π√(L/g)', { key: 'L', label: '摆长 L', unit: 'm', min: 0.1, max: 2 }, { label: '周期 T', unit: 's' }, [], (p, x) => 2 * Math.PI * Math.sqrt(x / G0)),
+    rel('proj-Rθ', '平抛/斜抛射程 R–θ', 'R = v₀² sin2θ / g', { key: 'th', label: '抛射角 θ', unit: '°', min: 0, max: 90 }, { label: '射程 R', unit: 'm' }, [{ key: 'v0', label: '初速 v₀', unit: 'm/s', min: 2, max: 20, step: 1, def: 10 }], (p, x) => p.v0 * p.v0 * Math.sin(2 * x * RAD) / G0),
+    rel('proj-Hθ', '斜抛射高 H–θ', 'H = v₀² sin²θ / (2g)', { key: 'th', label: '抛射角 θ', unit: '°', min: 0, max: 90 }, { label: '射高 H', unit: 'm' }, [{ key: 'v0', label: '初速 v₀', unit: 'm/s', min: 2, max: 20, step: 1, def: 10 }], (p, x) => p.v0 * p.v0 * Math.pow(Math.sin(x * RAD), 2) / (2 * G0)),
+    rel('fric-fN', '滑动摩擦 f–N', 'f = μ N', { key: 'N', label: '正压力 N', unit: 'N', min: 0, max: 100 }, { label: '摩擦力 f', unit: 'N' }, [{ key: 'mu', label: '摩擦因数 μ', unit: '', min: 0, max: 1, step: 0.05, def: 0.3 }], (p, x) => p.mu * x),
+    rel('ramp-aθ', '斜面下滑 a–θ', 'a = g(sinθ − μcosθ)', { key: 'th', label: '倾角 θ', unit: '°', min: 0, max: 90 }, { label: '加速度 a', unit: 'm/s²' }, [{ key: 'mu', label: '摩擦因数 μ', unit: '', min: 0, max: 1, step: 0.05, def: 0.2 }], (p, x) => Math.max(0, G0 * (Math.sin(x * RAD) - p.mu * Math.cos(x * RAD)))),
+    rel('ek-v', '动能 Ek–v', 'Ek = ½ m v²', { key: 'v', label: '速率 v', unit: 'm/s', min: 0, max: 10 }, { label: '动能 Ek', unit: 'J' }, [{ key: 'm', label: '质量 m', unit: 'kg', min: 0.5, max: 10, step: 0.5, def: 1 }], (p, x) => 0.5 * p.m * x * x),
+    rel('p-v', '动量 p–v', 'p = m v', { key: 'v', label: '速率 v', unit: 'm/s', min: 0, max: 10 }, { label: '动量 p', unit: 'kg·m/s' }, [{ key: 'm', label: '质量 m', unit: 'kg', min: 0.5, max: 10, step: 0.5, def: 1 }], (p, x) => p.m * x),
+    rel('cent-Fv', '向心力 F–v', 'F = m v² / r', { key: 'v', label: '速率 v', unit: 'm/s', min: 0, max: 10 }, { label: '向心力 F', unit: 'N' }, [{ key: 'm', label: '质量 m', unit: 'kg', min: 0.5, max: 10, step: 0.5, def: 1 }, { key: 'r', label: '半径 r', unit: 'm', min: 0.5, max: 5, step: 0.5, def: 2 }], (p, x) => p.m * x * x / p.r),
+  ];
+  function relationCurve(id, params, n) {
+    const r = RELATIONS.find(r => r.id === id);
+    if (!r) return null;
+    const p = {};
+    r.params.forEach(q => { p[q.key] = params && params[q.key] != null ? params[q.key] : q.def; });
+    const N = n || 120, pts = [];
+    for (let i = 0; i <= N; i++) {
+      const x = r.x.min + (r.x.max - r.x.min) * i / N;
+      const y = r.fn(p, x);
+      if (isFinite(y)) pts.push({ x, y });
+    }
+    return { rel: r, params: p, points: pts };
+  }
+
   return {
     G0, PX_PER_M, VEL_TO_MS, IMPULSE_TO_N, FORCE_TO_MATTER, SPRING_K_TO_MATTER,
     clamp, num, polygonCentroid, rampVertices, createRampBody, anchorWorld,
@@ -795,5 +854,6 @@
     UndoStack, PRESETS, TEMPLATES, decomposeAlong, balanceOf, matchForces,
     bindMatter, SCHEMA_VERSION,
     on, off, emit, EVENTS, registerPreset, registerTemplate, registerForceType, FORCE_TYPES,
+    QUANTITIES, RELATIONS, relationCurve, sampleQuantity,
   };
 });

@@ -278,3 +278,13 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 
 ### 17.1 移动端无遮挡实证（v3.2.1）
 审计法：同源 iframe 设目标宽高→主世界注入脚本用 elementFromPoint/矩形相交判定→含 safe-area 34px 模拟。覆盖 320x568…428x926 与横屏 844x390/667x375。规则：<=480px 视图组第二行+隐藏 zoom-val+徽标 top116；<=520px 高隐藏 data-panel；选中/开设置时 syncMobileHud 隐藏小地图与数据面板。复跑：改布局后必须重跑该审计（tests 之外的人工/脚本门禁）。
+
+## 18. M7 关系图线（v3.3.0，教师反馈"两个量的关系直接出函数图线"）
+已交付：lab-core `QUANTITIES`(17 量目录,竖直向上为正) + `RELATIONS`(16 条关系函数) + `relationCurve(id,params,n)` + `sampleQuantity`；应用层实时 X-Y 面板(G/底栏图线,1500 点环缓冲,跟随选中物体,暂停记录/清空) + 函数图弹窗(滑块改常量时上一条曲线浅色虚线 ghost 对比)；MCP 新增 `list_relations`/`relation_curve`；facade 新增 `getPlot/openPlot/openSweep/QUANTITIES/RELATIONS/relationCurve`；tests/m7 26 断言。
+布局：桌面底部居中 440px；移动底栏上方(bottom=78+safe)，开图线时小地图/数据/属性让位(syncMobileHud)，比例尺偏移计入图线高(computeBottomInset)；横屏矮屏 canvas 90px+隐藏对象行。canvas 高度一律 CSS 控制(内联 height 会压过媒体查询——已踩坑)。
+### 18.1 给 D 的攻坚点
+- 🔴 **仿真扫描图**：用 headless Matter 批量跑 N 组参数(μ/θ/v0/m)，把"测得量"(射程/落地速度/周期)对参数描点，与解析曲线叠画对照——验证解析公式与仿真一致，是探究课杀手功能。注意复用 lab-core 且每跑完重置 engine，控制总步数防卡顿(建议 Web Worker)。
+- 🔴 **多曲线/多物体叠画**：同一 X 下叠 2+ 物体或 2+ 参数组曲线+图例；环缓冲改按系列分组。
+- 🟡 **图线导出**：PNG/SVG 导出进实验报告(buildReport 已含 canvas 截图，可加图线页)。
+- 🟡 **坐标轴交互**：框选缩放/双击复位/对数轴；当前 drawXY 为自动量程，改量程时保持 ghost 可比。
+- 🟢 **关系库扩充**：registerRelation(def) 注册接口(照 registerPreset 模式校验+去重+卸载)，让插件贡献关系曲线。

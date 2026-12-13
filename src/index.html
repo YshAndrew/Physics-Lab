@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.0.0"></script>
+<script src="lab-core.js?v=3.3.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -154,6 +154,21 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 #data-panel .drow .v { font-family: var(--mono); color: hsl(205 80% 75%); }
 
 /* 属性面板 */
+/* M7 图线面板通用样式 */
+.phead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.pbody { padding: 10px 12px; }
+.srow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.srow label { font-size: 12px; color: hsl(210 20% 72%); }
+.mini-btn { font-size: 11px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border); background: hsl(215 30% 18%); color: hsl(210 25% 85%); cursor: pointer; }
+.mini-btn.toggled { background: hsl(205 70% 30%); }
+.icon-btn { background: none; border: 0; color: hsl(210 20% 70%); cursor: pointer; font-size: 14px; padding: 2px 6px; }
+.muted { color: hsl(210 15% 62%); }
+#plot-panel { position: absolute; left: 50%; transform: translateX(-50%); bottom: 16px; width: 440px; z-index: 12; }
+#plot-canvas { height: 170px; }
+#sweep-canvas { height: 260px; }
+#plot-panel select { flex: 1; min-width: 0; max-width: none; }
+#sweep-modal select { max-width: none; }
+#sweep-params .srow { margin: 6px 0; }
 #prop-panel { position: absolute; right: 16px; bottom: 150px; width: 264px; z-index: 10; overflow: hidden; transition: opacity .2s, transform .2s; }
 #prop-panel.hidden-panel { display: block; opacity: 0; pointer-events: none; transform: translateX(10px); }
 .hidden-panel { display: none; }
@@ -322,11 +337,17 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
   #toast-wrap { bottom: calc(130px + env(safe-area-inset-bottom, 0px)); }
   #learn-pop .ctrl-btn { width: 100%; justify-content: flex-start; }
   #learn-pop .ctrl-btn span { display: inline; }
+  #plot-panel { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); width: min(94vw, 440px); }
+  #plot-canvas { height: 140px; }
 }
 /* 横屏矮屏：屏幕太矮，数据面板让位（受力/运动量仍在属性面板与报告里） */
 @media (max-width: 1366px) and (max-height: 520px) {
   #data-panel { display: none; }
   #prop-panel .pbody { max-height: 34vh; }
+  #plot-canvas { height: 90px; }
+  #plot-body { display: none; }
+  #plot-panel .pbody { padding: 6px 10px; }
+  #plot-panel .phead { padding: 6px 10px; }
 }
 @media (max-width: 768px) {
   #minimap { width: 88px; height: 60px; }
@@ -400,6 +421,8 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     <button id="btn-forces" class="ctrl-btn icon-only toggled" title="受力箭头" aria-label="切换受力箭头" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/><line x1="5" y1="19" x2="19" y2="19"/></svg></button>
     <button id="btn-decomp" class="ctrl-btn icon-only" title="正交分解（选中物体）" aria-label="切换正交分解" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V4"/><path d="M4 20h16"/><path d="M4 20L18 6" stroke-dasharray="3"/><path d="M18 6v14" stroke-dasharray="3"/><path d="M18 6H4" stroke-dasharray="3"/></svg></button>
     <button id="btn-projection" class="ctrl-btn icon-only" title="课堂投影模式（隐藏编辑UI/放大）" aria-label="切换投影模式" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></button>
+    <button id="btn-plot" class="ctrl-btn icon-only" title="实时关系图线 (G)" aria-label="开关实时关系图线" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M6 15l4-6 4 3 5-8"/></svg></button>
+    <button id="btn-sweep" class="ctrl-btn icon-only" title="函数图线：一个量变另一个量怎么变" aria-label="打开函数图线"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M6 16c3 0 3-9 6-9s3 9 6 9"/></svg></button>
     <button id="btn-ai" class="ctrl-btn icon-only" title="AI 自学导师" aria-label="开关AI自学面板" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></button>
     <div class="sep-v"></div>
     <button id="btn-settings" class="ctrl-btn icon-only toggled" title="全局设置面板" aria-label="开关设置面板" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
@@ -409,6 +432,15 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
   </div>
 
   <!-- 数据面板 -->
+  <div id="plot-panel" class="panel" role="region" aria-label="实时关系图线" style="display:none">
+    <div class="phead"><strong>实时关系图线</strong><button id="plot-close" class="icon-btn" aria-label="关闭图线">✕</button></div>
+    <div class="pbody">
+      <div class="srow"><label for="plot-x">X</label><select id="plot-x"></select><label for="plot-y">Y</label><select id="plot-y"></select></div>
+      <div id="plot-body" class="muted" style="font-size:11px;margin:2px 0 6px"></div>
+      <canvas id="plot-canvas" width="400" height="170" style="width:100%;display:block"></canvas>
+      <div class="srow" style="margin-top:6px"><span id="plot-read" class="muted" style="font-size:11px;flex:1"></span><button id="plot-hold" class="mini-btn">暂停记录</button><button id="plot-clear" class="mini-btn">清空</button></div>
+    </div>
+  </div>
   <div id="data-panel" class="panel" aria-live="off">
     <div class="panel-title">实时数据</div>
     <div class="drow"><span class="k">质量 m</span><span class="v" id="d-mass">—</span></div>
@@ -620,6 +652,8 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     <div class="sep"></div>
     <button class="mobile-tool-btn" data-tool="delete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0l-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg><span>删除</span></button>
     <div class="sep"></div>
+    <button id="m-btn-plot" class="mobile-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M6 15l4-6 4 3 5-8"/></svg><span>图线</span></button>
+    <button id="m-btn-sweep" class="mobile-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M6 16c3 0 3-9 6-9s3 9 6 9"/></svg><span>函数</span></button>
     <button id="m-btn-settings" class="mobile-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>设置</span></button>
     <button id="m-btn-prop" class="mobile-tool-btn" style="display:none;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg><span>属性</span></button>
   </div>
@@ -721,6 +755,16 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div id="concept-formula" style="font-family:var(--mono);font-size:16px;color:hsl(45 90% 65%);margin:10px 0;"></div>
       <div id="concept-desc" style="font-size:13px;line-height:1.7;color:hsl(210 15% 85%);"></div>
       <div id="concept-mis" style="font-size:12px;line-height:1.6;color:hsl(0 70% 70%);margin-top:10px;background:hsl(0 40% 18%);border-radius:8px;padding:8px;"></div>
+    </div>
+  </div>
+  <div id="sweep-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="函数图线">
+    <div class="panel">
+      <div class="phead"><strong>函数图线 · 一个量变，另一个量怎么变</strong><button class="icon-btn" data-close="sweep-modal" aria-label="关闭">✕</button></div>
+      <div class="srow"><label for="sweep-rel">关系</label><select id="sweep-rel" style="flex:1"></select></div>
+      <div id="sweep-params"></div>
+      <div id="sweep-formula" class="muted" style="font-size:12px;margin:6px 0"></div>
+      <canvas id="sweep-canvas" width="560" height="260" style="width:100%;display:block"></canvas>
+      <div class="muted" style="font-size:11px;margin-top:6px">拖动滑块时，上一条曲线以浅色保留作对比（ghost），直观看出"参数变了曲线怎么变"。</div>
     </div>
   </div>
   <div id="quiz-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="自测题">
@@ -825,6 +869,13 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <li><b>能量条</b>：蓝=动能、绿=势能，直观看能量转化（下落时绿转蓝）。</li>
         <li><b>状态</b>：合力≈0 且静止=平衡(静止)；合力≈0 但运动=平衡(匀速)；否则非平衡。</li>
       </ul>
+      <h3>📈 关系图线（G）与函数图线</h3>
+      <ul>
+        <li><b>实时关系图线</b>：顶栏折线图标或按 <b>G</b>（移动端底栏「图线」）。任选两个物理量作 X/Y（t、x、y、h、vx、vy、v、a、Ek、Ep、E、p、N、f、T、F合、θ），播放即自动描点，如 v–t 看匀变速直线、Ek–h 看能量转化。</li>
+        <li>图线跟随<b>选中物体</b>；未选中时取首个可动物体。换物体/换坐标自动重新记录；「暂停记录」可冻结曲线观察。</li>
+        <li><b>函数图线</b>：顶栏曲线图标（移动端底栏「函数」）。16 条高中力学关系（a–F、a–m、v–t、h–t、v–h、F–Δx、T–L、R–θ、H–θ、f–N、a–θ、Ek–v、p–v、F–v…），拖滑块改变常量时<b>上一条曲线以浅色虚线保留</b>，直接回答"一个量变了另一个量怎么变"。</li>
+        <li>投影模式下两图均可用，适合课堂边讲边画。</li>
+      </ul>
       <h3>🌬️ 理想化设置（重要）</h3>
       <ul>
         <li><b>空气阻力默认关闭</b>：高中题目多忽略阻力，默认即理想化。需要时打开开关，可调系数与模型（线性 F∝v / 二次 F∝v²）。</li>
@@ -913,7 +964,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.2.1';
+const APP_VERSION = '3.3.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -952,6 +1003,10 @@ const S = {
   width: 0, height: 0, dpr: 1,
   camera: { x: 0, y: 0, zoom: 1 },
   running: true, timeScale: 1,
+  simTime: 0,
+  // M7 关系图线：实时 X-Y 采样 + 关系函数扫描
+  plot: { open: false, x: 't', y: 'v', buf: [], max: 1500, hold: false, origin: null },
+  sweep: { rel: 'n2-aF', params: {}, ghost: null },
   tool: 'select',
   showForces: true, showGrid: true, showTrails: false, showVectors: false,
   showLabels: false, throwRelease: false,
@@ -1078,15 +1133,21 @@ function computeBottomInset() {
   if (window.innerWidth > 1366) return 16;
   const mb = $('mobile-bar');
   // 实测底栏高度（含 safe-area），避免比例尺/小地图被遮
-  return (mb ? mb.getBoundingClientRect().height : 56) + 10;
+  let h = (mb ? mb.getBoundingClientRect().height : 56) + 10;
+  const pp = $('plot-panel');
+  if (pp && pp.style.display !== 'none' && !$('settings-panel').classList.contains('show')) h += pp.getBoundingClientRect().height + 8;
+  return h;
 }
 function syncMobileHud() {
-  // 移动端：选中物体或开设置时，小地图/数据面板让位，避免右下面板叠遮
+  // 移动端：选中/开设置/开图线时，小地图、数据面板、属性面板按优先级让位，避免叠遮
   const mobile = window.innerWidth <= 1366;
   const selOpen = S.selection.length > 0;
   const setOpen = $('settings-panel').classList.contains('show');
-  $('minimap').style.display = (mobile && (selOpen || setOpen)) ? 'none' : '';
-  $('data-panel').style.display = (mobile && selOpen) ? 'none' : '';
+  const plotOpen = S.plot.open;
+  $('minimap').style.display = (mobile && (selOpen || setOpen || plotOpen)) ? 'none' : '';
+  $('data-panel').style.display = (mobile && (selOpen || plotOpen)) ? 'none' : '';
+  $('prop-panel').style.display = (mobile && (plotOpen || setOpen)) ? 'none' : '';
+  $('plot-panel').style.display = (mobile && setOpen) ? 'none' : (plotOpen ? 'block' : 'none');
 }
 function resizeCanvas() {
   const wrap = $('canvas-wrap');
@@ -1621,6 +1682,7 @@ function toggleSelect(body) {
 }
 function setSelection(list) {
   S.selection = list.slice(); S.selected = list[0] || null; S.selectedConstraint = null;
+  plotReset();
   if (!list.length) { deselectBody(); return; }
   $('prop-body-rows').classList.remove('hidden-panel');
   $('prop-constraint-rows').classList.add('hidden-panel');
@@ -1750,6 +1812,7 @@ function saveLocal() {
   } catch (e) { console.warn('自动保存失败', e); }
 }
 function loadPreset(id, silent) {
+  S.simTime = 0; plotReset();
   const preset = LC.PRESETS.find(p => p.id === id);
   if (!preset) return;
   if (!silent) pushHistory();
@@ -1774,6 +1837,7 @@ function loadPreset(id, silent) {
 function resetScene() {
   pushHistory();
   restoreSnapshot(S.sessionInitial);
+  S.simTime = 0; plotReset();
   S.running = true; syncPlaybackUI();
   toast('已重置到场景初始状态');
 }
@@ -1973,6 +2037,22 @@ function setupUI() {
   $('m-btn-reset').addEventListener('click', resetScene);
   $('m-btn-undo').addEventListener('click', undo);
   $('m-btn-redo').addEventListener('click', redo);
+  // M7 关系图线：实时 X-Y + 函数扫描
+  const fillPlotSel = (sel, key) => {
+    LC.QUANTITIES.forEach(q => { const o = document.createElement('option'); o.value = q.key; o.textContent = q.label + ' (' + q.unit + ')'; sel.appendChild(o); });
+    sel.value = S.plot[key];
+    sel.addEventListener('change', () => { S.plot[key] = sel.value; plotReset(); drawPlot(); });
+  };
+  fillPlotSel($('plot-x'), 'x'); fillPlotSel($('plot-y'), 'y');
+  $('btn-plot').addEventListener('click', () => togglePlot());
+  $('m-btn-plot').addEventListener('click', () => togglePlot());
+  $('plot-close').addEventListener('click', () => togglePlot(false));
+  $('plot-clear').addEventListener('click', () => { plotReset(); drawPlot(); });
+  $('plot-hold').addEventListener('click', () => { S.plot.hold = !S.plot.hold; $('plot-hold').textContent = S.plot.hold ? '继续记录' : '暂停记录'; $('plot-hold').classList.toggle('toggled', S.plot.hold); });
+  LC.RELATIONS.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; $('sweep-rel').appendChild(o); });
+  $('sweep-rel').addEventListener('change', e => { S.sweep.rel = e.target.value; S.sweep.params = {}; S.sweep.ghost = null; sweepBuildParams(); sweepDraw(); });
+  $('btn-sweep').addEventListener('click', openSweep);
+  $('m-btn-sweep').addEventListener('click', openSweep);
 
   // M3: AI 自学导师
   const openAi = () => {
@@ -2597,7 +2677,7 @@ function setupKeyboard() {
       $('preset-modal').classList.remove('show');
       $('template-modal').classList.remove('show');
       $('ai-panel').classList.remove('show');
-      ['concept-modal', 'quiz-modal', 'path-modal', 'report-modal'].forEach(id => $(id).classList.remove('show'));
+      ['concept-modal', 'quiz-modal', 'path-modal', 'report-modal', 'sweep-modal'].forEach(id => $(id).classList.remove('show'));
       setLearn(false);
       if (S.projection) setProjection(false);
       if ($('onboard-modal').classList.contains('show')) { $('onboard-modal').classList.remove('show'); try { localStorage.setItem('physics-lab-onboarded', '1'); } catch (err) {} }
@@ -2634,6 +2714,7 @@ function setupKeyboard() {
       case 't': $('sw-trails').click(); break;
       case 'f': focusBody(S.selected); break;
       case 'l': setFollow(!S.follow); break;
+      case 'g': togglePlot(); break;
       case '0': resetView(); break;
       case '+': case '=': zoomAt(1.2); break;
       case '-': zoomAt(0.8); break;
@@ -3184,6 +3265,129 @@ function updateCounts() {
 }
 
 /* ---------------- 物理子步 / 主循环 ---------------- */
+/* ---------------- M7 关系图线 ---------------- */
+function groundTop() {
+  let best = null;
+  for (const b of window.Matter.Composite.allBodies(S.engine.world))
+    if (b.isStatic && (!best || b.bounds.max.y > best.bounds.max.y)) best = b;
+  return best ? best.bounds.min.y : 0;
+}
+function plotBody() {
+  if (S.selected && !S.selected.isStatic) return S.selected;
+  return window.Matter.Composite.allBodies(S.engine.world).find(b => !b.isStatic && !b.isSensor) || null;
+}
+function plotReset() { S.plot.buf.length = 0; S.plot.origin = null; }
+function plotSample() {
+  const P = S.plot;
+  if (!P.open || P.hold) return;
+  const b = plotBody(); if (!b) return;
+  if (!P.origin || P.origin.id !== b.id) { P.origin = { id: b.id, x: b.position.x, y: b.position.y }; P.buf.length = 0; }
+  const g = S.engine.gravity.y * LC.G0;
+  const forces = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * b.mass, dragModel: S.airDrag.model });
+  const ctx = { t: S.simTime, x0: P.origin.x, y0: P.origin.y, groundY: groundTop(), forces };
+  const x = LC.sampleQuantity(P.x, b, ctx), y = LC.sampleQuantity(P.y, b, ctx);
+  if (isFinite(x) && isFinite(y)) { P.buf.push({ x, y }); if (P.buf.length > P.max) P.buf.shift(); }
+}
+const fmtN = v => Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
+function drawXY(cv, series, opts) {
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth || 400, H = cv.clientHeight || 170;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const L = 42, R = 10, T = 10, B = 26;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  series.forEach(s => s.pts.forEach(p => { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }));
+  if (!isFinite(x0)) { x0 = 0; x1 = 1; y0 = 0; y1 = 1; }
+  if (opts.zero) { x0 = Math.min(0, x0); y0 = Math.min(0, y0); }
+  if (x1 - x0 < 1e-9) x1 = x0 + 1;
+  if (y1 - y0 < 1e-9) y1 = y0 + 1;
+  const px = (x1 - x0) * 0.06, py = (y1 - y0) * 0.08;
+  x0 -= px; x1 += px; y0 -= py; y1 += py;
+  const X = v => L + (v - x0) / (x1 - x0) * (W - L - R);
+  const Y = v => H - B - (v - y0) / (y1 - y0) * (H - T - B);
+  ctx.strokeStyle = 'hsla(210,30%,60%,0.14)'; ctx.fillStyle = 'hsl(210,15%,60%)';
+  ctx.lineWidth = 1; ctx.font = '10px system-ui'; ctx.textAlign = 'center';
+  for (let i = 0; i <= 4; i++) {
+    const gx = L + (W - L - R) * i / 4, gy = T + (H - T - B) * i / 4;
+    ctx.beginPath(); ctx.moveTo(gx, T); ctx.lineTo(gx, H - B); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(L, gy); ctx.lineTo(W - R, gy); ctx.stroke();
+    ctx.fillText(fmtN(x0 + (x1 - x0) * i / 4), gx, H - B + 12);
+    ctx.textAlign = 'right'; ctx.fillText(fmtN(y1 - (y1 - y0) * i / 4), L - 4, gy + 3); ctx.textAlign = 'center';
+  }
+  ctx.strokeStyle = 'hsla(210,30%,70%,0.5)';
+  ctx.beginPath(); ctx.moveTo(L, T); ctx.lineTo(L, H - B); ctx.lineTo(W - R, H - B); ctx.stroke();
+  ctx.fillStyle = 'hsl(210,25%,75%)'; ctx.font = '10px system-ui';
+  ctx.textAlign = 'right'; ctx.fillText(opts.xLabel, W - R, H - 6);
+  ctx.textAlign = 'left'; ctx.fillText(opts.yLabel, L + 2, T + 2);
+  series.forEach(s => {
+    if (s.pts.length < 2) return;
+    ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.6;
+    ctx.setLineDash(s.dash || []);
+    ctx.beginPath();
+    s.pts.forEach((p, i) => { const sx = X(p.x), sy = Y(p.y); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+    ctx.stroke(); ctx.setLineDash([]);
+  });
+  if (opts.marker) {
+    ctx.fillStyle = opts.marker.color || '#ffd166';
+    ctx.beginPath(); ctx.arc(X(opts.marker.x), Y(opts.marker.y), 3.2, 0, 7); ctx.fill();
+  }
+}
+function drawPlot() {
+  const P = S.plot;
+  if (!P.open) return;
+  const qx = LC.QUANTITIES.find(q => q.key === P.x), qy = LC.QUANTITIES.find(q => q.key === P.y);
+  const last = P.buf[P.buf.length - 1];
+  drawXY($('plot-canvas'), [{ pts: P.buf, color: 'hsl(205 90% 62%)' }], {
+    zero: true, marker: last, xLabel: qx.label + ' / ' + qx.unit, yLabel: qy.label + ' / ' + qy.unit,
+  });
+  const b = plotBody();
+  $('plot-body').textContent = '对象：' + (b ? (b.label || ('物体' + b.id)) : '无可动物体') + (S.selected ? '（选中）' : '（默认首个可动物体）');
+  $('plot-read').textContent = last ? ('x=' + fmtN(last.x) + ' ' + qx.unit + '　y=' + fmtN(last.y) + ' ' + qy.unit + '　(' + P.buf.length + ' 点)') : '播放后开始记录';
+}
+function sweepBuildParams() {
+  const r = LC.RELATIONS.find(r => r.id === S.sweep.rel);
+  const box = $('sweep-params'); box.innerHTML = '';
+  r.params.forEach(p => {
+    const row = document.createElement('div'); row.className = 'srow';
+    const val = S.sweep.params[p.key] != null ? S.sweep.params[p.key] : p.def;
+    row.innerHTML = '<label style="min-width:76px">' + p.label + '</label><input type="range" min="' + p.min + '" max="' + p.max + '" step="' + p.step + '" value="' + val + '" style="flex:1"><span class="value-mono" style="min-width:64px;text-align:right;font-size:11px">' + fmtN(val) + ' ' + p.unit + '</span>';
+    const input = row.querySelector('input'), span = row.querySelector('span');
+    input.addEventListener('input', () => {
+      const prev = LC.relationCurve(S.sweep.rel, S.sweep.params);
+      S.sweep.ghost = prev ? prev.points : null; // 保留上一条曲线作对比
+      S.sweep.params[p.key] = LC.num(input.value, p.def);
+      span.textContent = fmtN(S.sweep.params[p.key]) + ' ' + p.unit;
+      sweepDraw();
+    });
+    box.appendChild(row);
+  });
+}
+function sweepDraw() {
+  const cur = LC.relationCurve(S.sweep.rel, S.sweep.params);
+  if (!cur) return;
+  const series = [];
+  if (S.sweep.ghost) series.push({ pts: S.sweep.ghost, color: 'hsla(205,60%,60%,0.35)', width: 1.2, dash: [4, 3] });
+  series.push({ pts: cur.points, color: 'hsl(150 70% 55%)', width: 2 });
+  drawXY($('sweep-canvas'), series, { zero: true, xLabel: cur.rel.x.label + ' / ' + cur.rel.x.unit, yLabel: cur.rel.y.label + ' / ' + cur.rel.y.unit });
+  const ps = cur.rel.params.map(p => p.key + '=' + fmtN(cur.params[p.key])).join('，');
+  $('sweep-formula').textContent = cur.rel.formula + (ps ? '　（' + ps + '）' : '');
+}
+function togglePlot(on) {
+  S.plot.open = on == null ? !S.plot.open : on;
+  $('plot-panel').style.display = S.plot.open ? 'block' : 'none';
+  ['btn-plot', 'm-btn-plot'].forEach(id => { $(id).classList.toggle('toggled', S.plot.open); $(id).classList.toggle('active', S.plot.open); $(id).setAttribute('aria-pressed', S.plot.open); });
+  if (S.plot.open) { plotReset(); drawPlot(); }
+  syncMobileHud();
+}
+function openSweep() {
+  $('sweep-rel').value = S.sweep.rel;
+  S.sweep.ghost = null;
+  sweepBuildParams(); sweepDraw();
+  $('sweep-modal').classList.add('show');
+  trapFocus($('sweep-modal'));
+}
 function stepPhysics() {
   // 关闭引擎内置空气阻尼：空气阻力唯一由"空气阻力"开关控制（否则自由落体 a 会随速度衰减）
   const all = window.Matter.Composite.allBodies(S.engine.world);
@@ -3196,6 +3400,8 @@ function stepPhysics() {
   LC.applyCustomForces(window.Matter, S.engine, { dragOn: S.airDrag.on, dragPerMass: S.airDrag.k, dragModel: S.airDrag.model });
   window.Matter.Engine.update(S.engine, FIXED_DT);
   LC.trackAccel(window.Matter, S.engine, FIXED_DT / 1000);
+  S.simTime += FIXED_DT / 1000;
+  plotSample();
   LC.emit('step', { t: S.simTime });
   if (S.showTrails) {
     const bodies = window.Matter.Composite.allBodies(S.engine.world);
@@ -3248,6 +3454,7 @@ function loop(now) {
     renderMinimap();
     updateDataPanel();
     updateForceAnalysis();
+    drawPlot();
     S._bottomInset = computeBottomInset();
     if (S.forceScale.mode === 'auto') $('force-scale-val').textContent = (S._pxPerN || 2.2).toFixed(1) + ' px/N';
     if (S.selected && document.activeElement.tagName !== 'INPUT') updatePropertyPanel();
@@ -3463,6 +3670,9 @@ function bodyById(idOrLabel) {
 window.PhysicsLab = {
   version: APP_VERSION,
   core: LC,
+  QUANTITIES: LC.QUANTITIES, RELATIONS: LC.RELATIONS, relationCurve: LC.relationCurve,
+  getPlot: () => ({ x: S.plot.x, y: S.plot.y, t: S.simTime, points: S.plot.buf.slice() }),
+  openPlot: on => togglePlot(on), openSweep: () => openSweep(),
   on: LC.on, off: LC.off, emit: LC.emit, EVENTS: LC.EVENTS,
   registerPreset: LC.registerPreset, registerTemplate: LC.registerTemplate, registerForceType: LC.registerForceType,
   loadPreset: (id) => loadPreset(id),
