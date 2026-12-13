@@ -325,9 +325,16 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
     <div class="drow"><span class="k">速度 v</span><span class="v" id="d-vel">—</span></div>
     <div class="drow"><span class="k">加速度 a</span><span class="v" id="d-acc">—</span></div>
     <div class="drow"><span class="k">动能 Eₖ</span><span class="v" id="d-ke">—</span></div>
+    <div class="drow"><span class="k">势能 Eₚ</span><span class="v" id="d-pe">—</span></div>
     <div class="drow"><span class="k">动量 p</span><span class="v" id="d-p">—</span></div>
     <div class="drow"><span class="k">合力 F</span><span class="v" id="d-fnet">—</span></div>
     <div class="drow"><span class="k">高度 h</span><span class="v" id="d-h">—</span></div>
+    <div class="drow"><span class="k">机械能 E</span><span class="v" id="d-etotal">—</span></div>
+    <div id="energy-bar" title="能量转化：蓝=动能 Eₖ，绿=势能 Eₚ" style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:hsl(215 25% 18%);margin:4px 0 2px;">
+      <div id="eb-ke" style="width:0%;background:hsl(190 90% 60%);transition:width .1s;"></div>
+      <div id="eb-pe" style="width:0%;background:hsl(140 70% 55%);transition:width .1s;"></div>
+    </div>
+    <div class="drow"><span class="k">状态</span><span class="v" id="d-equil">—</span></div>
   </div>
 
   <!-- 左下：创建工具栏 -->
@@ -416,6 +423,9 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
         <input type="range" id="drag-k" min="0" max="3" step="0.05" value="0.5" style="width:70px;" aria-label="阻力系数">
         <span id="drag-k-val" class="value-mono" style="min-width:30px;">0.5</span>
         <select id="drag-model" aria-label="阻力模型" title="阻力模型"><option value="linear">线性 F∝v</option><option value="quadratic">二次 F∝v²</option></select>
+      </div>
+      <div class="row gap-2" title="光滑理想化：一键将所有接触摩擦设为 0">
+        <span class="label-sm">光滑无摩擦</span><button id="sw-frictionless" class="switch" role="switch" aria-checked="false" aria-label="光滑无摩擦"></button>
       </div>
       <div class="sep-v"></div>
       <div class="row gap-1">
@@ -551,6 +561,7 @@ const S = {
   showLabels: false, throwRelease: false,
   // 空气阻力独立于"受力显示过滤"：默认关（理想化题目），可调系数与模型
   airDrag: { on: false, k: 0.5, model: 'linear' },
+  frictionless: false, // 光滑理想化：所有接触摩擦置 0
   follow: false, // 镜头跟随锁定选中物体
   forceFilters: { gravity: true, normal: true, friction: true, tension: true, spring: true, airResistance: true, applied: true },
   selected: null, hover: null,
@@ -643,6 +654,7 @@ function init() {
   if (!restored) loadPreset('demo', true);
   else {
     if (restoredData.extra && restoredData.extra.airDrag) { S.airDrag = { on: !!restoredData.extra.airDrag.on, k: LC.num(restoredData.extra.airDrag.k, 0.5), model: restoredData.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear' }; }
+    S.frictionless = !!(restoredData.extra && restoredData.extra.frictionless); $('sw-frictionless').setAttribute('aria-checked', S.frictionless);
     syncDragUI();
     S.sessionInitial = snapshot(); S.history.push(S.sessionInitial); resetView(); toast('已恢复上次保存的场景', 'success');
   }
@@ -717,6 +729,21 @@ function setFollow(on) {
   S.follow = !!on && !!S.selected;
   const btn = $('btn-follow');
   if (btn) { btn.classList.toggle('toggled', S.follow); btn.setAttribute('aria-pressed', S.follow); }
+}
+// 光滑理想化：批量置零/恢复摩擦（原值存 plugin._fric）
+function setFrictionless(on) {
+  S.frictionless = !!on;
+  window.Matter.Composite.allBodies(S.engine.world).forEach(b => {
+    b.plugin = b.plugin || {};
+    if (S.frictionless) {
+      if (!b.plugin._fric) b.plugin._fric = { f: b.friction, fs: b.frictionStatic };
+      b.friction = 0; b.frictionStatic = 0;
+    } else if (b.plugin._fric) {
+      b.friction = b.plugin._fric.f; b.frictionStatic = b.plugin._fric.fs; delete b.plugin._fric;
+    }
+  });
+  $('sw-frictionless').setAttribute('aria-checked', S.frictionless);
+  scheduleAutosave();
 }
 
 /* ---------------- 拾取 ---------------- */
@@ -984,6 +1011,7 @@ function finishCreate(wp) {
     }
     if (body) {
       M.Composite.add(S.engine.world, body);
+      if (S.frictionless) { body.plugin = body.plugin || {}; body.plugin._fric = { f: body.friction, fs: body.frictionStatic }; body.friction = 0; body.frictionStatic = 0; }
       selectBody(body); pushHistory(); updateCounts();
     }
   } else if (c.type === 'spring' || c.type === 'rod') {
@@ -1063,7 +1091,7 @@ function deselectBody() {
 
 /* ---------------- 历史 / 持久化 ---------------- */
 function snapshot() {
-  return LC.serializeScene(S.engine, { timeScale: S.timeScale, running: S.running, airDrag: { ...S.airDrag } });
+  return LC.serializeScene(S.engine, { timeScale: S.timeScale, running: S.running, airDrag: { ...S.airDrag }, frictionless: S.frictionless });
 }
 function pushHistory() {
   S.history.push(snapshot());
@@ -1081,6 +1109,7 @@ function restoreSnapshot(data) {
     $('timescale-val').textContent = S.timeScale.toFixed(1) + 'x';
   }
   if (data.extra && data.extra.airDrag) { S.airDrag = { on: !!data.extra.airDrag.on, k: LC.num(data.extra.airDrag.k, 0.5), model: data.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear' }; syncDragUI(); }
+  S.frictionless = !!(data.extra && data.extra.frictionless); $('sw-frictionless').setAttribute('aria-checked', S.frictionless);
   updateCounts(); updateUndoButtons(); scheduleAutosave();
 }
 function syncDragUI() {
@@ -1121,6 +1150,7 @@ function loadPreset(id, silent) {
   S.engine.gravity.y = 1;
   $('gravity-slider').value = 9.81; $('gravity-val').textContent = '9.81 m/s²';
   S.airDrag.on = false; syncDragUI(); // 教学预设默认理想化（无空气阻力）
+  S.frictionless = false; $('sw-frictionless').setAttribute('aria-checked', false);
   S.trails.clear();
   if (id === 'projectile' || id === 'pendulum') { S.showTrails = true; syncSwitch('sw-trails', true); }
   S.sessionInitial = snapshot();
@@ -1256,6 +1286,7 @@ function setupUI() {
   });
   $('drag-model').addEventListener('change', e => { S.airDrag.model = e.target.value; scheduleAutosave(); });
   syncDragUI();
+  $('sw-frictionless').addEventListener('click', () => setFrictionless(!S.frictionless));
 
   // 镜头跟随 / 关闭面板
   $('btn-follow').addEventListener('click', () => setFollow(!S.follow));
@@ -1903,9 +1934,11 @@ function updateDataPanel() {
     $('d-mass').textContent = '∞（静态）';
     $('d-vel').textContent = '0.00 m/s';
     $('d-acc').textContent = '0.00 m/s²';
-    $('d-ke').textContent = '—';
+    $('d-ke').textContent = '—'; $('d-pe').textContent = '—'; $('d-etotal').textContent = '—';
     $('d-p').textContent = '—';
     $('d-fnet').textContent = '0.00 N';
+    $('d-equil').textContent = '静止';
+    $('eb-ke').style.width = '0%'; $('eb-pe').style.width = '0%';
     return;
   }
   const k = LC.kinematics(b);
@@ -1913,12 +1946,24 @@ function updateDataPanel() {
   const forces = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * b.mass, dragModel: S.airDrag.model });
   let fx = 0, fy = 0;
   forces.forEach(f => { fx += f.fx; fy += f.fy; });
+  const pe = b.mass * g * h;
+  const etotal = k.ke + pe;
   $('d-mass').textContent = b.mass.toFixed(2) + ' kg';
   $('d-vel').textContent = k.speed.toFixed(2) + ' m/s';
   $('d-acc').textContent = k.aMag.toFixed(2) + ' m/s²';
   $('d-ke').textContent = k.ke.toFixed(2) + ' J';
+  $('d-pe').textContent = pe.toFixed(2) + ' J';
   $('d-p').textContent = Math.hypot(k.px, k.py).toFixed(2) + ' kg·m/s';
   $('d-fnet').textContent = Math.hypot(fx, fy).toFixed(2) + ' N';
+  $('d-etotal').textContent = etotal.toFixed(2) + ' J';
+  // 能量条：动能/势能占比（总能量为 0 时不显示）
+  if (etotal > 1e-6) {
+    $('eb-ke').style.width = (k.ke / etotal * 100).toFixed(1) + '%';
+    $('eb-pe').style.width = (pe / etotal * 100).toFixed(1) + '%';
+  } else { $('eb-ke').style.width = '0%'; $('eb-pe').style.width = '0%'; }
+  // 平衡状态：合力≈0 且静止=平衡；合力≈0 但运动=匀速直线(平衡)；否则非平衡
+  const fNet = Math.hypot(fx, fy);
+  $('d-equil').textContent = fNet < 0.1 ? (k.speed < 0.05 ? '平衡(静止)' : '平衡(匀速)') : '非平衡';
 }
 
 function updateCounts() {
