@@ -726,9 +726,13 @@
       id: 'demo', name: '综合演示', desc: '斜面、滑块、单摆与地面的综合场景',
       build(Matter, engine) {
         const g = ground(Matter);
-        const ramp = createRampBody(Matter, -300, 240, 300, 160, true);
-        const b = ball(Matter, -400, 50, 25, { density: 0.002 });
-        const bx = box(Matter, 100, 300, 50, 50);
+        engine.enableSleeping = true; // 压制 Matter 静摩擦蠕滑：近静止滑块休眠（根治见 DEV_GUIDE §24.1 留 D）
+        const ramp = createRampBody(Matter, -300, 240, 300, 160, true, { friction: 1.2, frictionStatic: 1.5 });
+        const b = ball(Matter, -600, 50, 25, { density: 0.002 }); // 落在斜面左侧地面，避免滚出地面边缘飞走
+        // 滑块沿斜面外法线轻放于坡面中段（世界 x=-300；坡面 x∈[-450,-150]），μ=0.8>tanθ≈0.53 应静止
+        const th = Math.atan2(160, 300);
+        const bx = box(Matter, -300 + Math.sin(th) * 25.5, 160 + Math.tan(th) * 150 - Math.cos(th) * 25.5, 50, 50,
+          { friction: 1.2, frictionStatic: 1.5, angle: th, label: '滑块' });
         const pivot = Matter.Bodies.circle(400, 50, 8, { isStatic: true, label: 'pivot' });
         const bob = Matter.Bodies.circle(520, 230, 22, { density: 0.003, friction: 0.01, label: 'pendulum' });
         const rope = Matter.Constraint.create({ bodyA: pivot, bodyB: bob, length: 200, stiffness: 0.95, damping: 0.02, label: 'rod' });
@@ -739,8 +743,8 @@
       id: 'freefall', name: '自由落体', desc: '不同质量两球同时下落——重力加速度与质量无关',
       build(Matter, engine) {
         const g = ground(Matter);
-        const b1 = setMass(Matter, ball(Matter, -120, -150, 22, { restitution: 0.3, label: '轻球 1kg' }), 1);
-        const b2 = setMass(Matter, ball(Matter, 120, -150, 34, { restitution: 0.3, label: '重球 5kg' }), 5);
+        const b1 = setMass(Matter, ball(Matter, -120, -150, 22, { restitution: 0, label: '轻球 1kg' }), 1);
+        const b2 = setMass(Matter, ball(Matter, 120, -150, 34, { restitution: 0, label: '重球 5kg' }), 5);
         Matter.Composite.add(engine.world, [g, b1, b2]);
       },
     },

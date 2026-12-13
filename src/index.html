@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.15.0"></script>
+<script src="lab-core.js?v=3.15.1"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -505,6 +505,11 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     <div class="pbody" id="prop-panel-body">
       <div id="prop-body-rows">
       <div class="prop-row"><span class="label-sm">类型</span><span id="prop-type" class="value-mono">—</span></div>
+      <div class="sep-v" style="width:auto;height:1px;margin:2px 0;"></div>
+      <div class="prop-row" style="margin-bottom:2px;"><span class="label-sm">自由体图</span><span class="muted" style="font-size:10px;">形状固定 · 箭头实时</span></div>
+      <canvas id="prop-fbd" style="width:100%;height:150px;display:block;background:hsl(215 30% 10%);border-radius:8px;" aria-label="选中物体自由体图"></canvas>
+      <div class="prop-row"><span class="label-sm">受力分析</span><span id="prop-force-sum" class="value-mono">—</span></div>
+      <div id="prop-forces" class="col gap-1" style="font-size:11px;line-height:1.5;"></div>
       <div class="prop-row"><span class="label-sm">位置 x (m)</span><input type="number" id="prop-x" step="0.1" aria-label="水平位置"></div>
       <div class="prop-row"><span class="label-sm" title="竖直位置，向下为正">位置 y (m)</span><input type="number" id="prop-y" step="0.1" aria-label="竖直位置"></div>
       <div class="prop-row"><span class="label-sm">角度 (°)</span><input type="number" id="prop-angle" step="5" aria-label="旋转角度"></div>
@@ -530,11 +535,6 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       </div>
       <div class="prop-row"><span class="label-sm">静态物体</span><button id="prop-static" class="switch" role="switch" aria-checked="false" aria-label="静态物体"></button></div>
       <div class="prop-row"><span class="label-sm">显示受力</span><button id="prop-show-forces" class="switch" role="switch" aria-checked="true" aria-label="显示受力"></button></div>
-      <div class="sep-v" style="width:auto;height:1px;margin:2px 0;"></div>
-      <div class="prop-row" style="margin-bottom:2px;"><span class="label-sm">自由体图</span><span class="muted" style="font-size:10px;">形状固定 · 箭头实时</span></div>
-      <canvas id="prop-fbd" style="width:100%;height:150px;display:block;background:hsl(215 30% 10%);border-radius:8px;" aria-label="选中物体自由体图"></canvas>
-      <div class="prop-row"><span class="label-sm">受力分析</span><span id="prop-force-sum" class="value-mono">—</span></div>
-      <div id="prop-forces" class="col gap-1" style="font-size:11px;line-height:1.5;"></div>
       <div id="manual-rows" class="hidden-panel">
         <div class="sep-v" style="width:auto;height:1px;margin:2px 0;"></div>
         <p style="font-size:11px;color:hsl(45 90% 65%);line-height:1.5;margin:2px 0;">教学作图：在选中物体上<b>拖拽</b>画力箭头（暂停时）。下方可改名/删除，点检查对照真实受力。</p>
@@ -1033,7 +1033,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.15.0';
+const APP_VERSION = '3.15.1';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
