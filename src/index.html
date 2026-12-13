@@ -239,7 +239,7 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 body.projection #panel-create, body.projection #settings-panel, body.projection #prop-panel,
 body.projection #minimap, body.projection #mobile-bar { display: none !important; }
 body.projection #btn-presets, body.projection #btn-templates, body.projection #btn-quiz,
-body.projection #btn-path, body.projection #btn-report, body.projection #btn-undo, body.projection #btn-redo, body.projection #btn-multiselect { display: none !important; }
+body.projection #btn-path, body.projection #btn-report, body.projection #btn-undo, body.projection #btn-redo, body.projection #btn-multiselect, body.projection #btn-learn { display: none !important; }
 body.projection #data-panel { font-size: 15px; }
 body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 /* 手动受力列表 / 题目讲解 */
@@ -288,6 +288,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 .mobile-tool-btn svg { width: 20px; height: 20px; }
 .mobile-tool-btn.active { color: hsl(205 90% 75%); background: var(--primary-soft); border-color: hsl(205 90% 58% / 0.3); }
 .mobile-tool-btn:active { transform: scale(0.92); }
+.mobile-tool-btn:disabled { opacity: .35; cursor: default; }
 #mobile-bar .sep { width: 1px; height: 24px; background: hsl(215 25% 22%); flex-shrink: 0; }
 
 /* 滚动条 */
@@ -299,22 +300,28 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 @media (max-width: 1366px) {
   #panel-create { display: none !important; }
   #mobile-bar { display: flex; }
+  /* 播放/历史/多选已下沉到拇指底栏，顶栏去重 */
+  #btn-play, #btn-step, #btn-reset, #btn-undo, #btn-redo, #btn-multiselect { display: none !important; }
+  /* 设置入口底栏已有，顶栏齿轮去重 */
+  #btn-settings { display: none !important; }
   .abs-tl { top: 10px; left: 10px; padding: 6px 8px; }
   .abs-tl .ctrl-btn span { display: none; }
   .abs-tl .ctrl-btn { padding: 6px; width: 32px; height: 32px; }
   .abs-tr { top: 10px; right: 10px; padding: 4px; gap: 2px; }
   .abs-tr .ctrl-btn { padding: 4px; width: 28px; height: 28px; }
   .abs-tr .ctrl-btn svg { width: 14px; height: 14px; }
-  #settings-panel { display: none; position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); max-height: 52vh; overflow-y: auto; width: min(94vw, 420px); }
+  #settings-panel { display: none; position: fixed; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); max-height: 52vh; overflow-y: auto; width: min(94vw, 420px); }
   #settings-panel.show { display: block; }
   #settings-panel .srow { flex-direction: column; align-items: stretch; gap: 10px; }
   #settings-panel .slider-group input[type="range"] { flex: 1; width: auto; }
-  #prop-panel { right: 10px; bottom: 70px; width: min(86vw, 260px); }
+  #prop-panel { right: 10px; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); width: min(86vw, 260px); }
   #prop-panel .pbody { max-height: 44vh; }
   #data-panel { top: 60px; bottom: auto; right: 10px; width: 180px; }
-  #minimap { width: 110px; height: 74px; right: 10px; bottom: 64px; }
+  #minimap { width: 110px; height: 74px; right: 10px; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
   #pause-badge { top: 54px; font-size: 11px; padding: 4px 10px; }
-  #toast-wrap { bottom: 130px; }
+  #toast-wrap { bottom: calc(130px + env(safe-area-inset-bottom, 0px)); }
+  #learn-pop .ctrl-btn { width: 100%; justify-content: flex-start; }
+  #learn-pop .ctrl-btn span { display: inline; }
 }
 @media (max-width: 768px) {
   #minimap { width: 88px; height: 60px; }
@@ -355,13 +362,15 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     <button id="btn-redo" class="ctrl-btn icon-only" title="重做 (Ctrl+Y)" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
     <button id="btn-presets" class="ctrl-btn" title="教学场景库" aria-label="打开教学场景库"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>场景库</span></button>
     <button id="btn-templates" class="ctrl-btn" title="参数化题目模板" aria-label="打开题目模板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg><span>题目</span></button>
-    <button id="btn-quiz" class="ctrl-btn" title="当前场景自测题" aria-label="打开自测题"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>自测</span></button>
-    <button id="btn-path" class="ctrl-btn" title="学习路径" aria-label="打开学习路径"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 8l-2.5 5.5L8 16l2.5-5.5z"/></svg><span>路径</span></button>
-    <button id="btn-report" class="ctrl-btn" title="导出实验报告" aria-label="导出实验报告"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg><span>报告</span></button>
+    <div style="position:relative;">
+      <button id="btn-learn" class="ctrl-btn" title="自学：自测/学习路径/实验报告" aria-label="打开自学菜单" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg><span>学习</span></button>
+      <div id="learn-pop" class="panel col gap-1" style="display:none;position:absolute;top:calc(100% + 6px);left:0;z-index:70;padding:6px;min-width:120px;">
+        <button id="btn-quiz" class="ctrl-btn" title="当前场景自测题" aria-label="打开自测题"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>自测</span></button>
+        <button id="btn-path" class="ctrl-btn" title="学习路径" aria-label="打开学习路径"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 8l-2.5 5.5L8 16l2.5-5.5z"/></svg><span>路径</span></button>
+        <button id="btn-report" class="ctrl-btn" title="导出实验报告" aria-label="导出实验报告"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg><span>报告</span></button>
+      </div>
+    </div>
     <button id="btn-multiselect" class="ctrl-btn icon-only" title="多选模式：点选叠加/空白拖拽框选 (或 Shift)" aria-label="多选模式" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><path d="M13 7h8M7 13v8"/></svg></button>
-    <button id="btn-help" class="ctrl-btn icon-only" title="帮助 (?)" aria-label="打开帮助">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-    </button>
   </div>
 
   <div id="pause-badge" class="panel">⏸ 已暂停 · 可继续编辑</div>
@@ -380,6 +389,9 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     <button id="btn-ai" class="ctrl-btn icon-only" title="AI 自学导师" aria-label="开关AI自学面板" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></button>
     <div class="sep-v"></div>
     <button id="btn-settings" class="ctrl-btn icon-only toggled" title="全局设置面板" aria-label="开关设置面板" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button id="btn-help" class="ctrl-btn icon-only" title="帮助 (?)" aria-label="打开帮助">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    </button>
   </div>
 
   <!-- 数据面板 -->
@@ -575,6 +587,13 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 
   <!-- 移动端底部工具栏 -->
   <div id="mobile-bar" role="toolbar" aria-label="移动端工具栏">
+    <button id="m-btn-play" class="mobile-tool-btn" aria-label="播放或暂停"><svg id="m-icon-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><svg id="m-icon-pause" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg><span id="m-play-label">播放</span></button>
+    <button id="m-btn-step" class="mobile-tool-btn" aria-label="单步前进"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5v14l8-7zM16 5h2v14h-2z"/></svg><span>单步</span></button>
+    <button id="m-btn-reset" class="mobile-tool-btn" aria-label="重置场景"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>重置</span></button>
+    <button id="m-btn-undo" class="mobile-tool-btn" aria-label="撤销"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>撤销</span></button>
+    <button id="m-btn-redo" class="mobile-tool-btn" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg><span>重做</span></button>
+    <button id="m-btn-multi" class="mobile-tool-btn" aria-label="多选模式" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><path d="M13 7h8M7 13v8"/></svg><span>多选</span></button>
+    <div class="sep"></div>
     <button class="mobile-tool-btn active" data-tool="select"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4L11 20L13 13L20 11L4 4Z"/></svg><span>选择</span></button>
     <button class="mobile-tool-btn" data-tool="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/></svg><span>方块</span></button>
     <button class="mobile-tool-btn" data-tool="circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg><span>圆球</span></button>
@@ -880,7 +899,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.1.0';
+const APP_VERSION = '3.2.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -1041,6 +1060,12 @@ function init() {
   });
 }
 
+function computeBottomInset() {
+  if (window.innerWidth > 1366) return 16;
+  const mb = $('mobile-bar');
+  // 实测底栏高度（含 safe-area），避免比例尺/小地图被遮
+  return (mb ? mb.getBoundingClientRect().height : 56) + 10;
+}
 function resizeCanvas() {
   const wrap = $('canvas-wrap');
   S.dpr = window.devicePixelRatio || 1;
@@ -1052,6 +1077,7 @@ function resizeCanvas() {
   S.mmCanvas.width = mm.clientWidth * S.dpr; S.mmCanvas.height = mm.clientHeight * S.dpr;
   S.mmCtx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
   S.bgGrad = null; // 渐变缓存失效
+  S._bottomInset = computeBottomInset();
 }
 
 /* ---------------- 相机 / 坐标 ---------------- */
@@ -1689,6 +1715,8 @@ function redo() {
 function updateUndoButtons() {
   $('btn-undo').disabled = !S.history.canUndo();
   $('btn-redo').disabled = !S.history.canRedo();
+  $('m-btn-undo').disabled = !S.history.canUndo();
+  $('m-btn-redo').disabled = !S.history.canRedo();
 }
 function scheduleAutosave() {
   clearTimeout(S.autosaveTimer);
@@ -1766,7 +1794,15 @@ function syncPlaybackUI() {
   $('icon-play').style.display = S.running ? 'none' : '';
   $('icon-pause').style.display = S.running ? '' : 'none';
   $('play-label').textContent = S.running ? '暂停' : '播放';
+  $('m-icon-play').style.display = S.running ? 'none' : '';
+  $('m-icon-pause').style.display = S.running ? '' : 'none';
+  $('m-play-label').textContent = S.running ? '暂停' : '播放';
   $('pause-badge').classList.toggle('show', !S.running);
+}
+function setMultiMode(on) {
+  S.multiMode = on;
+  ['btn-multiselect', 'm-btn-multi'].forEach(id => { $(id).classList.toggle('toggled', on); $(id).classList.toggle('active', on); $(id).setAttribute('aria-pressed', on); });
+  toast(on ? '多选模式：点选叠加、空白拖拽框选' : '已退出多选模式', 'info');
 }
 function togglePlay() { S.running = !S.running; if (S.running) { S._loopTiming.lastTime = performance.now(); S._loopTiming.accumulator = 0; } syncPlaybackUI(); }
 function singleStep() { if (!S.running) { stepPhysics(); } }
@@ -1901,12 +1937,20 @@ function setupUI() {
   $('force-scale-mode').addEventListener('change', e => { S.forceScale.mode = e.target.value; syncForceScaleUI(); });
   $('force-scale').addEventListener('input', e => { S.forceScale.pxPerN = +e.target.value; S.forceScale.mode = 'manual'; syncForceScaleUI(); });
   syncForceScaleUI();
-  $('btn-multiselect').addEventListener('click', () => {
-    S.multiMode = !S.multiMode;
-    $('btn-multiselect').classList.toggle('toggled', S.multiMode);
-    $('btn-multiselect').setAttribute('aria-pressed', S.multiMode);
-    toast(S.multiMode ? '多选模式：点选叠加、空白拖拽框选' : '已退出多选模式', 'info');
-  });
+  $('btn-multiselect').addEventListener('click', () => setMultiMode(!S.multiMode));
+  $('m-btn-multi').addEventListener('click', () => setMultiMode(!S.multiMode));
+  // 学习菜单（自测/路径/报告 收进 popover，顶栏更简洁）
+  const learnPop = $('learn-pop');
+  const setLearn = on => { learnPop.style.display = on ? 'flex' : 'none'; $('btn-learn').setAttribute('aria-expanded', on); };
+  $('btn-learn').addEventListener('click', e => { e.stopPropagation(); setLearn(learnPop.style.display === 'none'); });
+  learnPop.addEventListener('click', e => { e.stopPropagation(); setLearn(false); });
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('#learn-pop') && !e.target.closest('#btn-learn')) setLearn(false); });
+  // 移动端底栏：播放/单步/重置/撤销/重做（拇指可达）
+  $('m-btn-play').addEventListener('click', togglePlay);
+  $('m-btn-step').addEventListener('click', singleStep);
+  $('m-btn-reset').addEventListener('click', resetScene);
+  $('m-btn-undo').addEventListener('click', undo);
+  $('m-btn-redo').addEventListener('click', redo);
 
   // M3: AI 自学导师
   const openAi = () => {
@@ -2532,6 +2576,7 @@ function setupKeyboard() {
       $('template-modal').classList.remove('show');
       $('ai-panel').classList.remove('show');
       ['concept-modal', 'quiz-modal', 'path-modal', 'report-modal'].forEach(id => $(id).classList.remove('show'));
+      setLearn(false);
       if (S.projection) setProjection(false);
       if ($('onboard-modal').classList.contains('show')) { $('onboard-modal').classList.remove('show'); try { localStorage.setItem('physics-lab-onboarded', '1'); } catch (err) {} }
       S.create = null; cancelDrag(); deselectBody(); setTool('select');
@@ -2697,7 +2742,7 @@ function drawForceScaleBar(ctx) {
   let len = refN * screenPerN;
   if (len > 170) { refN = refN / 2; len = refN * screenPerN; }
   const mobile = window.innerWidth <= 1366;
-  const x = mobile ? 16 : 240, y = S.height - (mobile ? 70 : 16) - 26;
+  const x = mobile ? 12 : 240, y = S.height - (S._bottomInset || (mobile ? 70 : 16)) - 26;
   ctx.save();
   ctx.strokeStyle = 'hsl(45,90%,65%)'; ctx.fillStyle = 'hsl(45,90%,65%)';
   ctx.lineWidth = 2;
@@ -2732,7 +2777,7 @@ function drawGrid(ctx) {
 function drawScaleBar(ctx) {
   const len = LC.PX_PER_M * S.camera.zoom; // 1m 的屏幕像素
   const mobile = window.innerWidth <= 1366;
-  const x = mobile ? 16 : 240, y = S.height - (mobile ? 70 : 16);
+  const x = mobile ? 12 : 240, y = S.height - (S._bottomInset || (mobile ? 70 : 16));
   ctx.save();
   ctx.strokeStyle = 'hsl(205,80%,70%)'; ctx.fillStyle = 'hsl(205,80%,70%)';
   ctx.lineWidth = 2;
@@ -3180,6 +3225,7 @@ function loop(now) {
     renderMinimap();
     updateDataPanel();
     updateForceAnalysis();
+    S._bottomInset = computeBottomInset();
     if (S.forceScale.mode === 'auto') $('force-scale-val').textContent = (S._pxPerN || 2.2).toFixed(1) + ' px/N';
     if (S.selected && document.activeElement.tagName !== 'INPUT') updatePropertyPanel();
   }
