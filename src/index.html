@@ -318,10 +318,15 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
   #prop-panel .pbody { max-height: 44vh; }
   #data-panel { top: 60px; bottom: auto; right: 10px; width: 180px; }
   #minimap { width: 110px; height: 74px; right: 10px; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
-  #pause-badge { top: 54px; font-size: 11px; padding: 4px 10px; }
+  #pause-badge { top: 68px; font-size: 11px; padding: 4px 10px; }
   #toast-wrap { bottom: calc(130px + env(safe-area-inset-bottom, 0px)); }
   #learn-pop .ctrl-btn { width: 100%; justify-content: flex-start; }
   #learn-pop .ctrl-btn span { display: inline; }
+}
+/* 横屏矮屏：屏幕太矮，数据面板让位（受力/运动量仍在属性面板与报告里） */
+@media (max-width: 1366px) and (max-height: 520px) {
+  #data-panel { display: none; }
+  #prop-panel .pbody { max-height: 34vh; }
 }
 @media (max-width: 768px) {
   #minimap { width: 88px; height: 60px; }
@@ -333,6 +338,15 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
   .abs-tl .ctrl-btn span { display: none; }
   .abs-tr { flex-wrap: wrap; max-width: calc(100vw - 24px); row-gap: 6px; justify-content: flex-end; }
   .modal-overlay .panel { padding: 16px; }
+}
+/* 窄屏手机：视图组第二行单行排布（隐藏缩放百分比防换行），徽标/数据再下移避让 */
+@media (max-width: 480px) {
+  .abs-tr { top: 68px; flex-wrap: nowrap; }
+  .abs-tr .ctrl-btn { width: 24px; height: 24px; padding: 3px; }
+  .abs-tr .ctrl-btn svg { width: 12px; height: 12px; }
+  #zoom-val { display: none; }
+  #pause-badge { top: 116px; }
+  #data-panel { top: 150px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -1065,6 +1079,14 @@ function computeBottomInset() {
   const mb = $('mobile-bar');
   // 实测底栏高度（含 safe-area），避免比例尺/小地图被遮
   return (mb ? mb.getBoundingClientRect().height : 56) + 10;
+}
+function syncMobileHud() {
+  // 移动端：选中物体或开设置时，小地图/数据面板让位，避免右下面板叠遮
+  const mobile = window.innerWidth <= 1366;
+  const selOpen = S.selection.length > 0;
+  const setOpen = $('settings-panel').classList.contains('show');
+  $('minimap').style.display = (mobile && (selOpen || setOpen)) ? 'none' : '';
+  $('data-panel').style.display = (mobile && selOpen) ? 'none' : '';
 }
 function resizeCanvas() {
   const wrap = $('canvas-wrap');
@@ -3222,6 +3244,7 @@ function loop(now) {
 
   if (now - S.lastUiT > 100) {
     S.lastUiT = now;
+    syncMobileHud();
     renderMinimap();
     updateDataPanel();
     updateForceAnalysis();
