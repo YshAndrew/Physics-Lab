@@ -7,7 +7,7 @@ const { PRESETS, ROPE_PRESETS, registerRopePreset, makeRope, ropeParts, ropeTens
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; console.log('  ✓', m); };
 const mk = () => { const e = Matter.Engine.create(); e.gravity.y = 1; e.positionIterations = 10; e.velocityIterations = 8; return e; };
-const runP = (e, steps) => { for (let i = 0; i < steps; i++) { LabCore.applyCustomForces(Matter, e, { dragOn: false, dragK: 0.002, dragModel: 'linear' }); Matter.Engine.update(e, 1000 / 60); LabCore.solvePulleys(Matter, e, 1 / 60); trackAccel(Matter, e, 1 / 60); } };
+const runP = (e, steps) => { for (let i = 0; i < steps; i++) { LabCore.applyCustomForces(Matter, e, { dragOn: false, dragK: 0.002, dragModel: 'linear' }); Matter.Engine.update(e, 1000 / 60); LabCore.enforceRopes(Matter, e); LabCore.solvePulleys(Matter, e, 1 / 60); trackAccel(Matter, e, 1 / 60); } };
 
 // 1) 斜面+滑轮连接体：a=(m2−m1 sinθ)g/(m1+m2)=4.905，T=m2(g−a)=9.81
 ok(PRESETS.length === 14 && PRESETS.some(p => p.id === 'ramp-pulley'), '预设14个含斜面滑轮');
@@ -44,7 +44,7 @@ const jBefore = ropeParts(e3, r3.ropeId).joints.length;
 ropeParts(e3, r3.ropeId).links.forEach(l => { l.plugin.rope.break = 5; });
 let broke = null;
 for (let i = 0; i < 400 && !broke; i++) {
-  Matter.Engine.update(e3, 1000 / 60); trackAccel(Matter, e3, 1 / 60);
+  Matter.Engine.update(e3, 1000 / 60); LabCore.enforceRopes(Matter, e3); trackAccel(Matter, e3, 1 / 60);
   const b = checkRopeBreak(Matter, e3);
   if (b.length) broke = b[0];
 }

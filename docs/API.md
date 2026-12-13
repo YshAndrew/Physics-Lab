@@ -90,6 +90,6 @@ LabCore.registerTemplate({
 
 - 接触法线 `collision.normal` 由 bodyB 指向 bodyA；A 取 +n、B 取 −n。
 - `Bodies.fromVertices` 质心对齐会偏移，斜面创建需补偿质心。
-- 绳/弹簧 `stiffness=0` 是陷阱，用 `0.0001`+胡克换算。
+- 弹簧 `stiffness=0` 是陷阱，用 `0.0001`+胡克换算。**理想绳例外**：`rope_joint` 的 stiffness=0 + `plugin.ideal=true` 是故意设计（Matter 链式 stiff=1 病态），由 `enforceRopes` 运动学求解器独占；每步 `Engine.update` 后必须调 `enforceRopes`（index/MCP/tests 已接）。
 - 引擎默认 `frictionAir=0.01` 暗中阻尼，`applyCustomForces` 每步清零（单一来源）。
 - 静态 body `mass=Infinity`，受力/运动学计算需守卫。

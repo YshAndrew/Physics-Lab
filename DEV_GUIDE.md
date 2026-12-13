@@ -528,3 +528,30 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 **计数同步**：PRESETS 14 → m9/m11/m12/m13 断言与文案、帮助/引导"14 个教学实验"、PATH_ORDER 插 coaster、AI bank coaster、QUIZZES.coaster 2 题。
 
 **验证**：156 断言；桌面模板加载已知量标注渲染/过山车拱顶滚落跟随/FBD N=11.8N；移动 390 模板弹窗无溢出 4 卡。
+
+## 37. M31 绳理想化/自然长分离/约束投影（v3.20.0，U 已交付；D 攻坚见末）
+
+**用户诉求（教师+测试反馈）**：①每个链节都画受力箭头→画面杂乱；②钢丝/棉绳仍像橡皮能拉很长弹来弹去；③题目默认应是理想轻质无摩擦不可拉伸细绳；④劲度/质量可调；⑤绳长滑条要显示自然长、拉伸长单独显示（否则滑条自己左右动没法调）；⑥固定在杆上/张紧绳上的物块拖拽和摇杆初速不应再跟手穿模。
+
+**🔴 已验证死路（别重走）**：
+1. Matter 链式约束 `stiffness=1`：轻链节(0.003kg)+重端块(6kg)病态，实测伸长 107%；`constraintIterations` 4/8/16/32 → 110/80/57/25% 不收敛。
+2. 质量加权 XPBD 位置投影 6/20/60 迭代 → 118/140/190%（与 Matter 求解器互斗）；改质量加权为端点全权仍不收敛（重端块每 pass 仅移 0.05%）。
+3. `Matter.Constraint.create({stiffness:0})` **回落 1**（内部 `||` 陷阱）→ 必须创建后直赋 `j.stiffness=0`；plugin  likewise 创建后赋值。
+4. 投影/截断用**质心**而非**锚点**：端点 pointB 有偏移时截断位置错（张力末节=0、拖拽截断余量 99.5px 等怪象皆由此）。一律 `anchorWorld(body, c.bodyB===body?c.pointB:c.pointA)`。
+
+**✅ 成功方案 = 运动学理想绳求解器 `enforceRopes(Matter, engine, iterations?, opts?)`**：stiffness≥0.9 的 rope_joint 标记 `plugin.ideal` 且 stiffness 直赋 0（Matter 不再施力）；每步 `Engine.update` 后 2 pass：链节视为无质量运动学载体，沿当前弯折方向精确放样到自然段长（保留滑轮搭绕形状），`Body.setVelocity(位移差)` 防积分漂走；端点锚点超自然长全权截断（绳只能拉）；根端动态体反向截断；端点径向分离速度清理。**index stepPhysics / mcp server / 全部 tests 循环都必须接**（漏接=绳无约束自由落体）。
+
+**默认与材质**：`ROPE_DEFAULTS={stiffness:1, damping:0.1, density:0.02}`（理想轻质）；链节质量 `max(0.001, density*segLen)`（下限曾 0.005 使 20 节轻绳=0.1kg 破坏 m9 张力均匀断言）；cotton/steel 预设 stiffness=1 不可拉伸，rubber stiffness=0.5 明显弹性。链节 `plugin.showForces=false`（deserialize 同默认），整绳张力带保留。
+
+**自然长/拉伸长分离**：`ropeInfo` 返回 `restLength=meta.length`（重建参数，恒定）与 `length=实测跨距`（polyline）。面板滑条/数值框绑 restLength；新增 `#rope-current` 只读行显示 length 并标「张紧」。**滑条 getter 千万别绑 length**（会随仿真每帧抖）。
+
+**约束投影**：`projectDrag/projectVelocity(Matter, engine, body, target|v)`——杆(label 'rod')圆周投影/径向速度全去；张紧绳(rope_joint+ideal 或 stiff≥0.9)锚点超自然长截断/只去 outward 速度；弹簧与松弛方向自由。**拖拽期间 startDrag 会 setStatic(true)**：applyDrag 判定须用 `member.wasStatic` 而非 `b.isStatic`（否则投影被跳过，实测 dragDy=433 穿模）。暂停拖拽后调 `enforceRopes(...,2,{compressSlack:true})` 让链节随端点贴合（松弛压缩仅拖拽上下文；live 保持自然弯折）。
+
+** 顺手修复的崩溃**：drawPulleys 用 `interpBody(a).bounds.min.y`——插值对象只有 position/angle **没有 bounds** → 滑轮预设每帧 TypeError 中断渲染循环（仿真停摆）。改真实体 `a.bounds.min.y`。凡 interpBody 返回值只可读 position/angle。
+
+**验证**：177 断言（m31 21 条）；浏览器实证 stretch 0.00%、链节箭头全关、滑条 40 步恒定、拖拽 dragDy=0、张紧摇杆 vy=0、松弛向上拖 −173.5 自由且摇杆保留 50.46、暂停松弛读数 0.75 不标张紧；移动 390 绳面板行 143–371 在面板 130–390 内无溢出。
+
+**留 D 攻坚**：
+- 🟡 **松弛绳自然垂坠/盘绕渲染**：当前理想绳松弛时链节保持旧弯折（live）或压缩直线（拖拽随动），物理上松弛绳应垂坠/盘绕。思路：松弛态恢复链节动力学（joint stiffness 小值+阻尼）或 Catmull-Rom 垂坠曲线渲染层（不改物理）；注意与 enforceRopes 的接管边界（taut/slack 切换滞回防抖）。
+- 🟡 **绳质量分布定量化**：理想求解器视链节无质量，张力读数用下游 Σm(g−a) 反推（静/准静态精确）；重绳（线密度大）加速态张力沿绳梯度需分布质量积分，现有读数会偏。验收口径：重绳阿特伍德与解析解误差 <5%。
+- 🟡 **capstan/缠绕摩擦**（延续 §24.1）：实体绳搭滑轮绕物体时绕角摩擦 e^{μθ} 未建模；solid 模式链节碰撞已可搭绕，缺绕角统计与张力比修正。

@@ -7,7 +7,7 @@ const { PRESETS, makeRope, ropeParts, checkRopeBreak, serializeScene, deserializ
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; console.log('  ✓', m); };
 const mk = () => { const e = Matter.Engine.create(); e.gravity.y = 1; e.positionIterations = 10; e.velocityIterations = 8; return e; };
-const runP = (e, steps) => { for (let i = 0; i < steps; i++) { LabCore.applyCustomForces(Matter, e, { dragOn: false, dragK: 0.002, dragModel: 'linear' }); Matter.Engine.update(e, 1000 / 60); LabCore.solvePulleys(Matter, e, 1 / 60); trackAccel(Matter, e, 1 / 60); } };
+const runP = (e, steps) => { for (let i = 0; i < steps; i++) { LabCore.applyCustomForces(Matter, e, { dragOn: false, dragK: 0.002, dragModel: 'linear' }); Matter.Engine.update(e, 1000 / 60); LabCore.enforceRopes(Matter, e); LabCore.solvePulleys(Matter, e, 1 / 60); trackAccel(Matter, e, 1 / 60); } };
 
 // 1) 索引漂移：含 NaN body 时 serialize/deserialize 后滑轮/约束仍指向正确物体
 const e1 = mk();
@@ -28,7 +28,7 @@ Matter.Composite.add(e3.world, [anchor, load]);
 const r3 = makeRope(Matter, e3, anchor, { x: 0, y: 0 }, { x: 0, y: 200 }, load, { segLen: 0.1, density: 0.2, stiffness: 0.95, mode: 'solid' });
 ropeParts(e3, r3.ropeId).links.forEach(l => { l.plugin.rope.break = 5; });
 let broke = null;
-for (let i = 0; i < 400 && !broke; i++) { Matter.Engine.update(e3, 1000 / 60); trackAccel(Matter, e3, 1 / 60); const b = checkRopeBreak(Matter, e3); if (b.length) broke = b[0]; }
+for (let i = 0; i < 400 && !broke; i++) { Matter.Engine.update(e3, 1000 / 60); LabCore.enforceRopes(Matter, e3); trackAccel(Matter, e3, 1 / 60); const b = checkRopeBreak(Matter, e3); if (b.length) broke = b[0]; }
 ok(broke && broke.newRopeId, '断裂返回新 ropeId');
 // 自然断裂在张力最大的顶端 joint → 整条下游链归新绳，旧绳无链节（符合物理）
 const downLinks = ropeParts(e3, broke.newRopeId).links;

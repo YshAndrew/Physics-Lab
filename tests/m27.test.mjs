@@ -22,7 +22,7 @@ ok('曲面槽预设：球往复且不出界/无 NaN', () => {
   LC.PRESETS.find(p => p.id === 'curve').build(Matter, e);
   const b = Matter.Composite.allBodies(e.world).find(x => x.label === '曲面球');
   const signs = new Set();
-  for (let i = 0; i < 600; i++) { Matter.Engine.update(e, 1000 / 60); if (i > 60) signs.add(Math.sign(b.velocity.x)); }
+  for (let i = 0; i < 600; i++) { Matter.Engine.update(e, 1000 / 60); LC.enforceRopes(Matter, e); if (i > 60) signs.add(Math.sign(b.velocity.x)); }
   assert.ok(signs.size >= 2, '应往复');
   assert.ok(Number.isFinite(b.position.x) && Number.isFinite(b.position.y));
   assert.ok(b.position.y < 320, '不应漏出槽底');

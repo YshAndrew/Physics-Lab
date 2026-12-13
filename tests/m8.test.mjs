@@ -26,14 +26,14 @@ const short = makeRope(Matter, e2, a2, { x: 0, y: 0 }, { x: 0, y: 100 }, null, {
 const long = makeRope(Matter, e2, a2, { x: 50, y: 0 }, { x: 50, y: 400 }, null, { segLen: 0.1 });
 ok(long.links.length > short.links.length * 3, '长度4倍链节数≈4倍');
 // 3) 质量=线密度×段长（不单独暴露）
-ok(Math.abs(short.links[0].mass - 0.2 * 0.1) < 1e-9, 'mass=density*segLen');
+ok(Math.abs(short.links[0].mass - Math.max(0.001, 0.02 * 0.1)) < 1e-9, 'mass=max(0.005,线密度*段长)');
 // 4) 弹性可调且生效：低刚度绳重力下伸长更多
 const stretch = stiff => {
   const e = mk();
   const a = Matter.Bodies.rectangle(0, 0, 40, 40, { isStatic: true });
   Matter.Composite.add(e.world, a);
   const r = makeRope(Matter, e, a, { x: 0, y: 0 }, { x: 0, y: 100 }, null, { stiffness: stiff, density: 1 });
-  for (let i = 0; i < 90; i++) Matter.Engine.update(e, 1000 / 60);
+  for (let i = 0; i < 90; i++) Matter.Engine.update(e, 1000 / 60); LabCore.enforceRopes(Matter, e);
   const info = ropeInfo(e, r.ropeId);
   return info.length;
 };

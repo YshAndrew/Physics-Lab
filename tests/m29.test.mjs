@@ -45,7 +45,7 @@ ok('coaster 预设：拱顶贴弧滚落、无 NaN、默认跟随标签', () => {
   const e = Matter.Engine.create();
   meta.build(Matter, e);
   const b = Matter.Composite.allBodies(e.world).find(x => x.label === '过山车球');
-  for (let i = 0; i < 240; i++) { clearAir(e); Matter.Engine.update(e, 1000 / 60); }
+  for (let i = 0; i < 240; i++) { clearAir(e); Matter.Engine.update(e, 1000 / 60); LC.enforceRopes(Matter, e); }
   assert.ok(Math.abs(b.position.x) > 40, '应滚离拱顶 x=' + b.position.x.toFixed(1));
   assert.ok(Number.isFinite(b.position.x) && Number.isFinite(b.position.y));
 });

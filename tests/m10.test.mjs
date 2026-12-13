@@ -7,7 +7,7 @@ const G0 = LabCore.G0;
 let n = 0;
 const ok = (c, m) => { if (!c) throw new Error('断言失败: ' + m); n++; console.log('  ✓', m); };
 const mk = () => { const e = Matter.Engine.create(); e.gravity.y = 1; return e; };
-const runP = (e, steps) => { for (let i = 0; i < steps; i++) { LabCore.applyCustomForces(Matter, e, { dragOn: false, dragK: 0.002, dragModel: 'linear' }); Matter.Engine.update(e, 1000 / 60); solvePulleys(Matter, e, 1 / 60); LabCore.trackAccel(Matter, e, 1 / 60); } };
+const runP = (e, steps) => { for (let i = 0; i < steps; i++) { LabCore.applyCustomForces(Matter, e, { dragOn: false, dragK: 0.002, dragModel: 'linear' }); Matter.Engine.update(e, 1000 / 60); LabCore.enforceRopes(Matter, e); solvePulleys(Matter, e, 1 / 60); LabCore.trackAccel(Matter, e, 1 / 60); } };
 
 // 1) 滑轮耦合序列化往返：存盘→恢复后约束仍在，a 仍=3.27
 const e1 = mk();

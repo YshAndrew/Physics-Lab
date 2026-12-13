@@ -42,7 +42,7 @@ engine.gravity.y = 1;
 const ball = Matter.Bodies.circle(0, 0, 10, { frictionAir: 0 });
 Matter.Composite.add(engine.world, ball);
 const ctx0 = { t: 0, x0: 0, y0: 0, groundY: 1000, forces: [] };
-for (let i = 0; i < 60; i++) { Matter.Engine.update(engine, 1000 / 60); LabCore.trackAccel(Matter, engine, 1 / 60); }
+for (let i = 0; i < 60; i++) { Matter.Engine.update(engine, 1000 / 60); LabCore.enforceRopes(Matter, engine); LabCore.trackAccel(Matter, engine, 1 / 60); }
 const ctx = { ...ctx0, t: 1 };
 const v = sampleQuantity('v', ball, ctx), ek = sampleQuantity('Ek', ball, ctx), h = sampleQuantity('h', ball, ctx);
 ok(v > 9 && v < 10.5, '1s 自由落体 v≈9.8');

@@ -20,6 +20,7 @@ function step(n) {
   for (let i = 0; i < n; i++) {
     LabCore.applyCustomForces(Matter, engine, { dragOn: airDrag.on, dragK: airDrag.k, dragModel: airDrag.model });
     Engine.update(engine, STEP);
+    LabCore.enforceRopes(Matter, engine); // 理想绳不可伸长（M31）
     LabCore.solvePulleys(Matter, engine, STEP / 1000);
     LabCore.trackAccel(Matter, engine, STEP / 1000);
     LabCore.checkRopeBreak(Matter, engine);
@@ -127,7 +128,7 @@ rl.on('line', line => {
   const { id, method, params } = msg;
   try {
     if (method === 'initialize') {
-      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.19.0' } });
+      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.20.0' } });
     } else if (method === 'notifications/initialized' || method === 'initialized') { /* no response */ }
     else if (method === 'ping') respond(id, {});
     else if (method === 'tools/list') respond(id, { tools: TOOLS });

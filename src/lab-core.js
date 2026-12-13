@@ -376,12 +376,12 @@
   }
 
   let _ropeSeq = 1;
-  const ROPE_DEFAULTS = { segLen: 0.16, stiffness: 0.9, damping: 0.1, density: 0.2, radius: 4, mode: 'virtual' };
+  const ROPE_DEFAULTS = { segLen: 0.16, stiffness: 1, damping: 0.1, density: 0.02, radius: 4, mode: 'virtual' }; // 理想轻质无摩擦不可拉伸细绳（题目默认）
   // M11 绳材质预设：一键切换棉绳/橡皮绳/钢丝（教学对比弹性与线密度）
   const ROPE_PRESETS = [
-    { id: 'cotton', name: '棉绳(轻·微弹)', patch: { stiffness: 0.9, damping: 0.1, density: 0.2, segLen: 0.16, radius: 4 } },
-    { id: 'rubber', name: '橡皮绳(明显伸长)', patch: { stiffness: 0.15, damping: 0.05, density: 0.3, segLen: 0.16, radius: 5 } },
-    { id: 'steel', name: '钢丝(重·近刚性)', patch: { stiffness: 1, damping: 0.2, density: 3, segLen: 0.12, radius: 3 } },
+    { id: 'cotton', name: '棉绳(轻·不可拉伸)', patch: { stiffness: 1, damping: 0.1, density: 0.1, segLen: 0.16, radius: 4 } },
+    { id: 'rubber', name: '橡皮绳(明显伸长)', patch: { stiffness: 0.5, damping: 0.08, density: 0.3, segLen: 0.16, radius: 5 } },
+    { id: 'steel', name: '钢丝(重·刚性)', patch: { stiffness: 1, damping: 0.2, density: 3, segLen: 0.12, radius: 3 } },
   ];
   function registerRopePreset(def) {
     if (!def || !def.id || !def.name || !def.patch) throw new Error('registerRopePreset 需 {id,name,patch}');
@@ -404,7 +404,7 @@
     meta.segLen = clamp(num(meta.segLen, 0.16), 0.04, 1);
     meta.radius = clamp(num(meta.radius, 4), 1.5, 12);
     meta.density = clamp(num(meta.density, 0.2), 0.01, 5);
-    meta.stiffness = clamp(num(meta.stiffness, 0.9), 0.02, 1);
+    meta.stiffness = clamp(num(meta.stiffness, 1), 0.02, 1);
     meta.damping = clamp(num(meta.damping, 0.1), 0, 1);
     const chainLen = Math.hypot(end.x - start.x, end.y - start.y);
     const segPx = Math.max(6, meta.segLen * PX_PER_M);
@@ -417,18 +417,20 @@
     const links = [];
     let prev = bodyA;
     const mkJoint = (a, b, pa, pb) => {
-      const j = Matter.Constraint.create({ bodyA: a, bodyB: b, pointA: pa || { x: 0, y: 0 }, pointB: pb || { x: 0, y: 0 }, length: segActual, stiffness: meta.stiffness, damping: meta.damping, label: 'rope_joint' });
-      j.plugin = { ropeId: meta.ropeId }; // Constraint.create 会丢弃 plugin 选项，须创建后赋值
+      const ideal = meta.stiffness >= 0.9;
+      const j = Matter.Constraint.create({ bodyA: a, bodyB: b, pointA: pa || { x: 0, y: 0 }, pointB: pb || { x: 0, y: 0 }, length: segActual, stiffness: ideal ? 0 : meta.stiffness, damping: meta.damping, label: 'rope_joint' });
+      j.plugin = { ropeId: meta.ropeId, ideal }; // Constraint.create 会丢弃 plugin 选项，须创建后赋值；ideal 由 enforceRopes 独占求解
+      if (ideal) j.stiffness = 0; // Constraint.create 对 stiffness:0 回落 1（|| 陷阱），须创建后直赋
       Matter.Composite.add(engine.world, j);
       return j;
     };
     for (let i = 1; i < linkCount; i++) {
       const link = Matter.Bodies.circle(start.x + dx * i, start.y + dy * i, meta.radius, { friction: 0.1, restitution: 0.05, label: 'rope_link' });
-      Matter.Body.setMass(link, Math.max(0.005, meta.density * meta.segLen)); // 质量由线密度×段长导出，不单独暴露
+      Matter.Body.setMass(link, Math.max(0.001, meta.density * meta.segLen)); // 质量由线密度×段长导出；理想轻绳下限0.001
       link.collisionFilter = meta.mode === 'solid'
         ? { group: gid, category: 1, mask: 0xFFFFFFFF }
         : { group: 0, category: 1, mask: 0 };
-      link.plugin = { ropeId: meta.ropeId, rope: Object.assign({}, meta) };
+      link.plugin = { ropeId: meta.ropeId, rope: Object.assign({}, meta), showForces: false }; // 链节不画受力箭头，防刷屏；绳级张力带保留
       Matter.Composite.add(engine.world, link);
       links.push(link);
       mkJoint(prev, link, i === 1 ? localA : null, null);
@@ -460,7 +462,10 @@
   // 弹性/阻尼原地调（不重建链节）
   function setRopeTuning(Matter, engine, ropeId, tune) {
     const { links, joints } = ropeParts(engine, ropeId);
-    joints.forEach(j => { if (tune.stiffness != null) j.stiffness = clamp(num(tune.stiffness, j.stiffness), 0.02, 1); if (tune.damping != null) j.damping = clamp(num(tune.damping, j.damping), 0, 1); });
+    joints.forEach(j => {
+      if (tune.stiffness != null) { const sv = clamp(num(tune.stiffness, 1), 0.02, 1); const ideal = sv >= 0.9; j.stiffness = ideal ? 0 : sv; j.plugin.ideal = ideal; }
+      if (tune.damping != null) j.damping = clamp(num(tune.damping, j.damping), 0, 1);
+    });
     links.forEach(l => { Object.assign(l.plugin.rope, { stiffness: joints[0] ? joints[0].stiffness : l.plugin.rope.stiffness, damping: joints[0] ? joints[0].damping : l.plugin.rope.damping }); });
     return ropeInfo(engine, ropeId);
   }
@@ -704,6 +709,7 @@
         showForces: bd.showForces !== false,
         fx: clamp(num(bd.fx, 0), -500, 500), fy: clamp(num(bd.fy, 0), -500, 500),
         ropeId: bd.ropeId || null, _prevV: null, _accel: null,
+        showForces: bd.rope ? (bd.showForces === true) : (bd.showForces !== false),
         rope: bd.rope || null,
         curveId: bd.curveId || null, curve: bd.curve || null,
         manualForces: Array.isArray(bd.manualForces) ? bd.manualForces.map(f => ({ label: f.label, fx: num(f.fx, 0), fy: num(f.fy, 0) })) : null,
@@ -726,11 +732,12 @@
       const c = Matter.Constraint.create({
         bodyA: bA, bodyB: bB, pointA: cd.pointA, pointB: cd.pointB,
         length: Math.max(1, num(cd.length, 50)),
-        stiffness: clamp(num(cd.stiffness, 0.9), 0.0001, 1),
+        stiffness: (cd.label === 'rope_joint' && clamp(num(cd.stiffness, 0.9), 0.0001, 1) >= 0.9) ? 0 : clamp(num(cd.stiffness, 0.9), 0.0001, 1),
         damping: clamp(num(cd.damping, 0.05), 0, 1),
         label: cd.label || 'rod',
       });
-      c.plugin = { k: num(cd.k, 0), c: num(cd.c, 0), ropeId: cd.ropeId || null };
+      c.plugin = { k: num(cd.k, 0), c: num(cd.c, 0), ropeId: cd.ropeId || null, ideal: cd.label === 'rope_joint' && clamp(num(cd.stiffness, 0.9), 0.0001, 1) >= 0.9 };
+      if (c.plugin.ideal) c.stiffness = 0; // 同 create 回落陷阱
       Matter.Composite.add(engine.world, c);
     });
     _pulleys.delete(engine);
@@ -1144,6 +1151,145 @@
     },
   ];
 
+  /* ---------------- M31 约束投影：拖拽/初速度不穿杆、不超绳长 ----------------
+   * rod(刚度≥0.9)：精确投影到锚点圆；张紧绳：整绳自然长上限截断；弹簧不限制。 */
+  function attachedConstraints(engine, body) {
+    return Matter_allConstraints(engine).filter(c => c.bodyA === body || c.bodyB === body);
+  }
+  function constraintAnchor(c, body) {
+    const other = c.bodyA === body ? c.bodyB : c.bodyA;
+    const pt = c.bodyA === body ? c.pointB : c.pointA;
+    if (!other) return { x: pt ? pt.x : 0, y: pt ? pt.y : 0 }; // 世界固定点
+    return anchorWorld(other, pt);
+  }
+  function ropeRestAnchor(engine, c) {
+    const rid = c.plugin && c.plugin.ropeId;
+    const { joints } = ropeParts(engine, rid);
+    if (!joints.length) return null;
+    const rest = joints.reduce((s2, j) => s2 + j.length, 0);
+    const root = joints[0].bodyA;
+    const ra = root ? anchorWorld(root, joints[0].pointA) : { x: joints[0].pointA.x, y: joints[0].pointA.y };
+    return { rest, ra };
+  }
+  /* 理想绳不可伸长：Matter 链式 stiff=1 在轻链节+重端块下病态（实测伸长 107%），
+   * 故每步后做 Gauss-Seidel 位置投影（质量加权）+ 分离径向速度清理。仅 stiffness≥0.9 的 rope_joint。 */
+  function enforceRopes(Matter, engine, iterations, opts) {
+    const compressSlack = !!(opts && opts.compressSlack); // 暂停拖拽随动时松弛绳压缩贴合；live 保持自然弯折
+    const ropes = new Map();
+    Matter_allConstraints(engine).forEach(c => {
+      if (c.label === 'rope_joint' && c.plugin && c.plugin.ideal) {
+        const id = c.plugin.ropeId;
+        if (!ropes.has(id)) ropes.set(id, []);
+        ropes.get(id).push(c);
+      }
+    });
+    for (const [id, js] of ropes) {
+      const restTotal = js.reduce((s2, j) => s2 + j.length, 0);
+      for (let it = 0; it < (iterations || 2); it++) {
+        let prevA = anchorWorld(js[0].bodyA, js[0].pointA);
+        let dir = { x: 0, y: 1 };
+        let compress = 0, cu = null;
+        if (compressSlack) {
+          const ej = js[js.length - 1], eb = ej.bodyB;
+          if (eb) { // 拖拽随动上下文端点可能临时 static，亦需压缩贴合
+            const ea = anchorWorld(eb, ej.pointB), d0 = Math.hypot(ea.x - prevA.x, ea.y - prevA.y);
+            if (d0 < restTotal - 0.5 && d0 > 1e-6) { compress = d0 / restTotal; cu = { x: (ea.x - prevA.x) / d0, y: (ea.y - prevA.y) / d0 }; }
+          }
+        }
+        for (let k = 0; k < js.length; k++) {
+          const c = js[k], b = c.bodyB;
+          const isLink = b && b.plugin && b.plugin.ropeId === id;
+          if (isLink) {
+            // 链节=运动学载体：沿当前弯折方向精确放样到自然段长（保留滑轮搭绕形状）
+            let dx = b.position.x - prevA.x, dy = b.position.y - prevA.y, d = Math.hypot(dx, dy);
+            if (d < 1e-6) { dx = dir.x; dy = dir.y; d = 1; }
+            dir = compress ? cu : { x: dx / d, y: dy / d };
+            const segL = c.length * (compress || 1);
+            const np = { x: prevA.x + dir.x * segL, y: prevA.y + dir.y * segL };
+            const vx = np.x - b.position.x, vy = np.y - b.position.y;
+            Matter.Body.setPosition(b, np);
+            Matter.Body.setVelocity(b, { x: vx, y: vy }); // 速度同步，防下一步积分漂走
+            prevA = anchorWorld(b, c.pointB);
+          } else if (b && !b.isStatic) {
+            // 端点：绳只能拉 → 锚点超自然长截断（全权，链节视为无质量；须用锚点而非质心）
+            const pb = anchorWorld(b, c.pointB);
+            const dx = pb.x - prevA.x, dy = pb.y - prevA.y, d = Math.hypot(dx, dy) || 1e-9;
+            if (d > c.length) {
+              const k2 = c.length / d;
+              Matter.Body.setPosition(b, { x: b.position.x + (prevA.x + dx * k2 - pb.x), y: b.position.y + (prevA.y + dy * k2 - pb.y) });
+            }
+            prevA = anchorWorld(b, c.pointB);
+          } else {
+            prevA = anchorWorld(b, c.pointB);
+          }
+        }
+        const r0 = js[0].bodyA;
+        if (r0 && !r0.isStatic && !(r0.plugin && r0.plugin.ropeId === id)) {
+          const a1 = anchorWorld(js[0].bodyB, js[0].pointB);
+          const dx = r0.position.x - a1.x, dy = r0.position.y - a1.y, d = Math.hypot(dx, dy) || 1e-9;
+          if (d > js[0].length) { const k2 = js[0].length / d; Matter.Body.setPosition(r0, { x: a1.x + dx * k2, y: a1.y + dy * k2 }); }
+        }
+      }
+      for (const c of js) {
+        const pairs = [[c.bodyA, c.pointA, c.bodyB, c.pointB], [c.bodyB, c.pointB, c.bodyA, c.pointA]];
+        for (const pr of pairs) {
+          const mv = pr[0], other = pr[2];
+          if (!mv || mv.isStatic || (mv.plugin && mv.plugin.ropeId === id)) continue;
+          const pa = anchorWorld(mv, pr[1]), pb = anchorWorld(other, pr[3]);
+          const dx = pb.x - pa.x, dy = pb.y - pa.y, d = Math.hypot(dx, dy) || 1e-9;
+          if (d >= c.length - 0.5) {
+            const ux = dx / d, uy = dy / d, rad = mv.velocity.x * ux + mv.velocity.y * uy;
+            if (rad > 0) Matter.Body.setVelocity(mv, { x: mv.velocity.x - ux * rad, y: mv.velocity.y - uy * rad });
+          }
+        }
+      }
+    }
+  }
+  function projectDrag(Matter, engine, body, target) {
+    let p = { x: target.x, y: target.y };
+    for (const c of attachedConstraints(engine, body)) {
+      if (!(c.stiffness >= 0.9 || (c.plugin && c.plugin.ideal))) continue; // 弹簧/软绳不限制；理想绳(stiffness0+ideal)受约束
+      // 约束作用于锚点而非质心：先换算锚点偏移，投影后再换回质心
+      const att = anchorWorld(body, c.bodyB === body ? c.pointB : c.pointA);
+      const off = { x: att.x - body.position.x, y: att.y - body.position.y };
+      const q = { x: p.x + off.x, y: p.y + off.y };
+      if (c.label === 'rod') {
+        const a = constraintAnchor(c, body);
+        const dx = q.x - a.x, dy = q.y - a.y, d = Math.hypot(dx, dy) || 1e-9;
+        const k = c.length / d;
+        p = { x: a.x + dx * k - off.x, y: a.y + dy * k - off.y };
+      } else if (c.label === 'rope_joint') {
+        const ra = ropeRestAnchor(engine, c);
+        if (!ra) continue;
+        const dx = q.x - ra.ra.x, dy = q.y - ra.ra.y, d = Math.hypot(dx, dy) || 1e-9;
+        if (d > ra.rest) { const k = ra.rest / d; p = { x: ra.ra.x + dx * k - off.x, y: ra.ra.y + dy * k - off.y }; }
+      }
+    }
+    return p;
+  }
+  function projectVelocity(Matter, engine, body, v) {
+    let out = { x: v.x, y: v.y };
+    for (const c of attachedConstraints(engine, body)) {
+      if (!(c.stiffness >= 0.9 || (c.plugin && c.plugin.ideal))) continue;
+      const att = anchorWorld(body, c.bodyB === body ? c.pointB : c.pointA);
+      if (c.label === 'rod') {
+        const a = constraintAnchor(c, body);
+        const dx = att.x - a.x, dy = att.y - a.y, d = Math.hypot(dx, dy) || 1e-9;
+        const ux = dx / d, uy = dy / d, rad = out.x * ux + out.y * uy;
+        out = { x: out.x - ux * rad, y: out.y - uy * rad }; // 杆：径向分量全去（切向自由）
+      } else if (c.label === 'rope_joint') {
+        const ra = ropeRestAnchor(engine, c);
+        if (!ra) continue;
+        const dx = att.x - ra.ra.x, dy = att.y - ra.ra.y, d = Math.hypot(dx, dy) || 1e-9;
+        if (d >= ra.rest - 0.5) {
+          const ux = dx / d, uy = dy / d, rad = out.x * ux + out.y * uy;
+          if (rad > 0) out = { x: out.x - ux * rad, y: out.y - uy * rad }; // 绳：只去 outward
+        }
+      }
+    }
+    return out;
+  }
+
   /* ---------------- 扩展平台（M4）：注册 + 事件总线 ----------------
    * 开发者可注册自定义预设/模板/力类型，并订阅生命周期事件。
    * 注册即生效：应用层预设/模板弹窗每次打开重建列表。 */
@@ -1254,6 +1400,7 @@
     G0, PX_PER_M, VEL_TO_MS, IMPULSE_TO_N, FORCE_TO_MATTER, SPRING_K_TO_MATTER,
     clamp, num, polygonCentroid, rampVertices, createRampBody, anchorWorld,
     CURVE_DEFAULTS, createCurve, curveParts, setCurve, deleteCurve,
+    projectDrag, projectVelocity, enforceRopes,
     contactForces, analyzeForces, applyCustomForces, kinematics, trackAccel,
     localVertices, cloneBody, makeRope, serializeScene, deserializeScene,
     UndoStack, PRESETS, TEMPLATES, decomposeAlong, balanceOf, matchForces,

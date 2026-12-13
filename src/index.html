@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.19.0"></script>
+<script src="lab-core.js?v=3.20.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -615,8 +615,9 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <div class="prop-row"><span class="label-sm">绳索</span><span id="rope-id" class="value-mono">—</span></div>
         <div class="prop-row"><span class="label-sm">链节数</span><span id="rope-count" class="value-mono">—</span></div>
         <div>
-          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">总长 (m)</span><input type="number" id="rope-length" step="0.1" min="0.2" max="30" aria-label="绳总长"></div>
-          <input type="range" id="rope-length-range" min="0.2" max="10" step="0.1" value="2" aria-label="绳总长滑块">
+          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">自然长 (m)</span><input type="number" id="rope-length" step="0.1" min="0.2" max="30" aria-label="绳自然长"></div>
+          <input type="range" id="rope-length-range" min="0.2" max="10" step="0.1" value="2" aria-label="绳自然长滑块">
+          <div class="prop-row"><span class="label-sm">当前拉伸长 (m)</span><span id="rope-current" class="value-mono">—</span></div>
         </div>
         <div>
           <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">段长 (m)·精度</span><input type="number" id="rope-seg" step="0.02" min="0.04" max="1" aria-label="段长"></div>
@@ -624,11 +625,11 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         </div>
         <div>
           <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">弹性(刚度)</span><input type="number" id="rope-stiff" step="0.05" min="0.02" max="1" aria-label="绳刚度"></div>
-          <input type="range" id="rope-stiff-range" min="0.02" max="1" step="0.02" value="0.9" aria-label="绳刚度滑块">
+          <input type="range" id="rope-stiff-range" min="0.02" max="1" step="0.02" value="1" aria-label="绳刚度滑块">
         </div>
         <div>
-          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">线密度 (kg/m)</span><input type="number" id="rope-density" step="0.05" min="0.01" max="5" aria-label="线密度"></div>
-          <input type="range" id="rope-density-range" min="0.01" max="2" step="0.05" value="0.2" aria-label="线密度滑块">
+          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">线密度 (kg/m)</span><input type="number" id="rope-density" step="0.01" min="0.005" max="5" aria-label="线密度"></div>
+          <input type="range" id="rope-density-range" min="0.005" max="2" step="0.005" value="0.02" aria-label="线密度滑块">
         </div>
         <div>
           <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">粗细 (px)</span><input type="number" id="rope-radius" step="0.5" min="1.5" max="12" aria-label="绳粗细"></div>
@@ -1069,7 +1070,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.19.0';
+const APP_VERSION = '3.20.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -1113,7 +1114,7 @@ const S = {
   // M7 关系图线：实时 X-Y 采样 + 关系函数扫描
   plot: { open: false, x: 't', y: 'v', buf: [], max: 1500, hold: false, origin: null },
   sweep: { rel: 'n2-aF', params: {}, ghost: null, history: [], hl: null },
-  ropeDefaults: { segLen: 0.16, stiffness: 0.9, damping: 0.1, density: 0.2, radius: 4, mode: 'virtual' },
+  ropeDefaults: { segLen: 0.16, stiffness: 1, damping: 0.1, density: 0.02, radius: 4, mode: 'virtual' }, // 理想轻质不可拉伸细绳（题目默认）
   showTension: true,
   tool: 'select',
   showForces: true, showGrid: true, showTrails: false, showVectors: false,
@@ -1659,9 +1660,12 @@ function releaseDrag() {
 function applyDrag() {
   if (!S.drag || !S.drag.target) return;
   const d = S.drag;
-  const dx = d.target.x - d.start.x, dy = d.target.y - d.start.y;
+  let dx = d.target.x - d.start.x, dy = d.target.y - d.start.y;
+  // 拖拽期间临时 setStatic，须看 wasStatic；杆/张紧绳上拖拽不穿模
+  if (d.group.length === 1 && !d.group[0].wasStatic) { const pj = LC.projectDrag(window.Matter, S.engine, d.group[0].b, { x: d.target.x, y: d.target.y }); dx = pj.x - d.start.x; dy = pj.y - d.start.y; }
   d.group.forEach(m => window.Matter.Body.setPosition(m.b, { x: m.start.x + dx, y: m.start.y + dy }));
   d.group.forEach(m => { if (m.meta) { m.meta.cx = m.metaStart.cx + dx; m.meta.cy = m.metaStart.cy + dy; } }); // 重建/序列化中心同步
+  LC.enforceRopes(window.Matter, S.engine, 2, { compressSlack: true }); // 暂停拖拽时链节随端点随动，绳形/当前长读数保持真实
 }
 
 /* ---------------- 创建 ---------------- */
@@ -1724,7 +1728,7 @@ function finishCreate(wp) {
       const bodyB = bodyAt(end.x, end.y);
       LC.makeRope(M, S.engine, c.bodyA, start, end, bodyB && bodyB !== c.bodyA ? bodyB : null, S.ropeDefaults);
       pushHistory(); updateCounts();
-      toast('绳索已连接（' + (S.ropeDefaults.mode === 'solid' ? '实体' : '虚拟') + '，选中可改弹性/精度/碰撞）', 'success');
+      toast('绳索已连接：默认理想轻质不可拉伸；选中可改自然长/劲度/线密度/实体化', 'success');
     }
   }
 }
@@ -2412,7 +2416,7 @@ function setupPropertyPanel() {
       knob.style.left = (50 + dx / r.width * 100) + '%';
       knob.style.top = (50 + dy / r.height * 100) + '%';
       const vx = dx / R * MAX, vy = dy / R * MAX;
-      if (b() && !b().isStatic) M.Body.setVelocity(b(), { x: vx / LC.VEL_TO_MS, y: vy / LC.VEL_TO_MS });
+      if (b() && !b().isStatic) { const pv = LC.projectVelocity(M, S.engine, b(), { x: vx / LC.VEL_TO_MS, y: vy / LC.VEL_TO_MS }); M.Body.setVelocity(b(), pv); } // 杆/张紧绳约束投影
       val.innerHTML = 'vx ' + vx.toFixed(1) + '<br>vy ' + vy.toFixed(1);
     };
     joy.addEventListener('pointerdown', e => { dragging = true; joy.setPointerCapture(e.pointerId); joy.style.cursor = 'grabbing'; setFromPointer(e); e.preventDefault(); e.stopPropagation(); });
@@ -2484,10 +2488,10 @@ function setupPropertyPanel() {
   $('curve-kind').addEventListener('change', e => curveRebuild({ kind: e.target.value }));
   bindProp('curve-mu', 'curve-mu-range', () => curveMeta().friction, (b, v) => curveRebuild({ friction: v }), 0, 1.5);
   $('btn-curve-delete').addEventListener('click', () => { const id = curveIdOf(); if (id) { LC.deleteCurve(window.Matter, S.engine, id); deselectBody(); pushHistory(); updateCounts(); } });
-  bindProp('rope-length', 'rope-length-range', () => { const i = LC.ropeInfo(S.engine, ropeIdOf()); return i ? i.length : 2; }, (b, v) => ropeRebuild({ length: v }), 0.2, 30);
+  bindProp('rope-length', 'rope-length-range', () => { const i = LC.ropeInfo(S.engine, ropeIdOf()); return i ? i.restLength : 2; }, (b, v) => ropeRebuild({ length: v }), 0.2, 30);
   bindProp('rope-seg', 'rope-seg-range', () => ropeMeta().segLen, (b, v) => ropeRebuild({ segLen: v }), 0.04, 1);
   bindProp('rope-stiff', 'rope-stiff-range', () => ropeMeta().stiffness, (b, v) => ropeTune({ stiffness: v }), 0.02, 1);
-  bindProp('rope-density', 'rope-density-range', () => ropeMeta().density, (b, v) => ropeRebuild({ density: v }), 0.01, 5);
+  bindProp('rope-density', 'rope-density-range', () => ropeMeta().density, (b, v) => ropeRebuild({ density: v }), 0.005, 5);
   bindProp('rope-radius', 'rope-radius-range', () => ropeMeta().radius, (b, v) => ropeRebuild({ radius: v }), 1.5, 12);
   bindProp('rope-damping', null, () => ropeMeta().damping, (b, v) => ropeTune({ damping: v }), 0, 1);
   $('rope-mode').addEventListener('change', e => { ropeRebuild({ mode: e.target.value }); pushHistory(); });
@@ -2552,7 +2556,8 @@ function updatePropertyPanel() {
       $('rope-id').textContent = rid;
       $('rope-count').textContent = info.linkCount + ' 节 / ' + info.length.toFixed(2) + ' m';
       const setR = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
-      setR('rope-length', +info.length.toFixed(2)); setR('rope-length-range', LC.clamp(info.length, 0.2, 10));
+      setR('rope-length', +info.restLength.toFixed(2)); setR('rope-length-range', LC.clamp(info.restLength, 0.2, 10));
+      $('rope-current').textContent = info.length.toFixed(2) + (info.length > info.restLength + 0.02 ? '（张紧）' : '');
       setR('rope-seg', info.meta.segLen); setR('rope-seg-range', info.meta.segLen);
       setR('rope-stiff', info.meta.stiffness); setR('rope-stiff-range', info.meta.stiffness);
       setR('rope-density', info.meta.density); setR('rope-density-range', LC.clamp(info.meta.density, 0.01, 2));
@@ -3445,7 +3450,7 @@ function drawPulleys(ctx) {
     if (!pul || !a || !b) return;
     const r = pul.circleRadius || 30;
     const ia = interpBody(a), ib = interpBody(b);
-    const aTop = { x: ia.position.x, y: ia.bounds.min.y }, bTop = { x: ib.position.x, y: ib.bounds.min.y };
+    const aTop = { x: ia.position.x, y: a.bounds.min.y }, bTop = { x: ib.position.x, y: b.bounds.min.y }; // interpBody 无 bounds，用真实体
     const ratio = S.showTension ? LC.clamp(p.T / 30, 0, 1) : 0;
     ctx.strokeStyle = S.showTension ? 'hsl(' + Math.round(200 - 200 * ratio) + ',85%,60%)' : COLORS.tension;
     ctx.lineWidth = lw * 2.2;
@@ -4032,6 +4037,7 @@ function stepPhysics() {
   }
   LC.applyCustomForces(window.Matter, S.engine, { dragOn: S.airDrag.on, dragPerMass: S.airDrag.k, dragModel: S.airDrag.model });
   window.Matter.Engine.update(S.engine, FIXED_DT);
+  LC.enforceRopes(window.Matter, S.engine); // 理想绳不可伸长（M31）
   LC.solvePulleys(window.Matter, S.engine, FIXED_DT / 1000);
   LC.trackAccel(window.Matter, S.engine, FIXED_DT / 1000);
   const broken = LC.checkRopeBreak(window.Matter, S.engine);

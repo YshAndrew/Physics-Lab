@@ -28,7 +28,7 @@ ok('凸弧顶点微扰失稳滚落', () => {
   LC.createCurve(Matter, e, { cx: 0, cy: 300, kind: 'hill', r: 2 * PXM, spanDeg: 120, friction: 0.05 });
   const ball = Matter.Bodies.circle(20, 300 - 2 * PXM - 14, 12, { restitution: 0, friction: 0.05 });
   Matter.Composite.add(e.world, ball);
-  for (let i = 0; i < 240; i++) { clearAir(e); Matter.Engine.update(e, 1000 / 60); }
+  for (let i = 0; i < 240; i++) { clearAir(e); Matter.Engine.update(e, 1000 / 60); LC.enforceRopes(Matter, e); }
   assert.ok(Math.abs(ball.position.x) > 40, '应滚离顶点 x=' + ball.position.x.toFixed(1));
   assert.ok(Number.isFinite(ball.position.y));
 });
@@ -46,7 +46,7 @@ ok('无摩擦槽回摆高度≥50%释放高度（定性能量互换）', () => {
   const y0 = ball.position.y;
   let yBottom = -1e9, passed = false, yRet = 1e9;
   for (let i = 0; i < 900; i++) {
-    clearAir(e); Matter.Engine.update(e, 1000 / 60);
+    clearAir(e); Matter.Engine.update(e, 1000 / 60); LC.enforceRopes(Matter, e);
     yBottom = Math.max(yBottom, ball.position.y);
     if (!passed && ball.position.y > y0 + 60) passed = true;
     if (passed) yRet = Math.min(yRet, ball.position.y);
