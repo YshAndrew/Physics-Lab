@@ -1,7 +1,7 @@
 # Physics-Lab 开发指导
 
 > 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
-> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（140 断言）。
+> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（18 套件 177 断言）+ `src/selftest.html`（浏览器 11 断言）。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
 
 ## 0. 共享底层契约（先读，所有模块都依赖）
@@ -10,6 +10,7 @@
 
 导出 API：
 - 常数：`G0=9.81`、`PX_PER_M≈101.94`（1m 的像素）、`VEL_TO_MS≈0.5886`、`IMPULSE_TO_N≈35.316`、`FORCE_TO_MATTER=1/9810`、`SPRING_K_TO_MATTER=1e-6`、`SCHEMA_VERSION=2`。
+- 绳/约束：`makeRope / rebuildRope / setRopeTuning / cutRope / ropeInfo / ropeTensions / enforceRopes(Matter,engine,iter?,opts?) / projectDrag / projectVelocity / makePulley / solvePulleys`（语义与坑见 §37；**任何步进循环必须接 enforceRopes+solvePulleys**）。
 - `serializeScene(engine, extra)` → `{version:2, bodies, constraints, extra}`；`deserializeScene(Matter, engine, data)`。
 - `analyzeForces(engine, body, {g, accel, dragOn, dragK, dragModel})` → 力数组 `[{type,label,fx,fy,px,py,mag}]`（真实牛顿）。type: gravity/normal/friction/tension/spring/airResistance/applied。
 - `applyCustomForces(Matter, engine, {dragOn, dragPerMass, dragK, dragModel})`：每步施加恒力(plugin.fx/fy)、胡克弹簧、空气阻力。**必须在 Engine.update 前调用**。
@@ -594,3 +595,12 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 3. 缩放/旋转测量必须**按 label 重取体**（resizeBody 换对象，§39 坑 2）；harness 内 `blk()` 每次重取。
 
 **扩展约定**：新验收项追加 record(name,pass,detail)；iframe 用完 remove；帧等待用 `frames(win,n)` 跨 rAF（合成 PointerEvent 须同帧 shim capture）。CI 可选：headless 打开本页读 title 计数（当前无 puppeteer 依赖，保持零依赖）。
+
+## 41. 交接审计与冻结清单（v3.21.2，任务可能到此结束）
+
+**审计结论（2026-12-13）**：工作区干净、origin/main=本地；42+ 文件全在仓库；本轮修复的陈旧口径=README 徽章 54→177 断言/标题"3.5"→核心特性/140→177/14→18 tools、mcp/README 8→14 预设+补 4 工具行、DEV_GUIDE 头部 140→177+§0 补绳 API、USER_TEST 概念卡残留改面板受力分析、README 结构树补 selftest/m26–m31/docs 全清单、**飞书同步副本链接首次入仓库**（README 交接节）。
+
+**三角色入口**：U=README+§0/§39/§40；D=🔴🟡 清单（§24.1/30.1/31.1/32.1/33.1/35/37，死路同章）；T=USER_TEST S1–S16+selftest.html+npm test。
+**三层门禁**：Node 177 → 浏览器 11 → 手工真机；deploy.yml 门禁后 Pages。
+**外部阻塞**：教师静力学意见 / DeepSeek Key（CORS 未实测，兜底+MCP 旁路）/ D 🔴 排期。任一到位按对应章节承接，勿改冻结口径。
+**飞书副本**（仓库为唯一事实源，覆盖上传保链接）：DEV_GUIDE LpLEbKBceo0eXgxIQTccjHLS68e / PLAN Wocqbk1oao3mwHxSjJBcFalJ6nR / ACCEPTANCE CTA3bA75qobzFgxiz1xcg2cX6Bg / PITCH_QA R2ngbIzjZoLwKSxp2YkcgZFs6Rh。

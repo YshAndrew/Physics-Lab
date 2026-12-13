@@ -2,7 +2,7 @@
 
 ![GitHub Pages](https://img.shields.io/badge/hosted%20on-GitHub%20Pages-blue)
 ![Matter.js](https://img.shields.io/badge/physics-Matter.js_0.20-amber)
-![Tests](https://img.shields.io/badge/tests-54_assertions-brightgreen)
+![Tests](https://img.shields.io/badge/tests-177_assertions-brightgreen)
 ![Offline](https://img.shields.io/badge/offline-ready-success)
 
 一个面向**高中力学学习**的交互式二维物理实验室，基于 [Matter.js](https://brm.io/matter-js/)，直接在浏览器中运行，无需安装、**完全离线可用**。
@@ -14,7 +14,7 @@
 
 ---
 
-## ✨ 3.5 核心特性
+## ✨ 核心特性
 
 - **绳索系统**：**默认理想轻质不可拉伸细绳**（题目口径，stiffness=1/线密度0.02）；劲度/线密度/段长精度/粗细可调，橡皮绳/棉绳/钢丝一键切换；自然长滑条恒定不抖、当前拉伸长单独只读显示；实体化可搭滑轮绕物体，虚拟化穿过物体；选中链节=整绳；链节默认不画受力箭头（整绳张力带保留）。
 - **张力色带 + 理想滑轮（v3.5）**：绳按张力着色(蓝→红)+线宽加权+端点/最大张力读数；理想滑轮约束(绳不可伸长、两侧张力相等、只改方向)，阿特伍德预设 a=±3.27 m/s²、T=13.08 N 与理论精确一致。
@@ -84,7 +84,8 @@
 .
 ├── src/
 │   ├── index.html          ← 应用层（UI/渲染/输入，自写 CSS，零外部依赖）
-│   ├── lab-core.js         ← 纯逻辑核心（单位制/受力分析/序列化/撤销/场景预设）
+│   ├── lab-core.js         ← 纯逻辑核心（单位制/受力分析/序列化/撤销/场景预设/绳求解器）
+│   ├── selftest.html       ← 浏览器回归页（11 断言，打开即跑）
 │   └── vendor/matter.min.js← 本地化物理引擎（离线可用，CDN 兜底）
 ├── mcp/
 │   ├── server.mjs          ← 零依赖 MCP stdio server（复用 lab-core，18 tools）
@@ -103,12 +104,19 @@
 │   ├── m11.test.mjs                 ← 连接体/材质/断裂（12 断言）
 │   ├── m12.test.mjs                 ← 鲁棒/测g（9 断言）
 │   ├── m13.test.mjs                 ← 剪断/平衡/张力读数（8 断言）
+│   ├── m26–m29.test.mjs             ← 引导/曲面/整组拖拽/题目模板（26 断言）
+│   ├── m31.test.mjs                 ← 绳理想化/投影（21 断言）
 │   └── mcp.test.mjs                 ← MCP 端到端（5 断言）
 ├── examples/
 │   ├── plugin-example.mjs  ← Node 扩展示例（注册预设/模板+事件）
 │   └── plugin-browser.js   ← 浏览器 drop-in 插件示例
 ├── scripts/mcp-demo.mjs    ← MCP 苏格拉底演示脚本
 ├── docs/API.md             ← 开发者 API 契约（M4）
+├── docs/USER_TEST.md       ← 教师/学生任务卡 S1–S16 + SUS 简表
+├── docs/ACCEPTANCE.md      ← 验收矩阵（四目标+移动专项+已知限制）
+├── docs/PITCH_QA.md        ← 答辩 Q&A + 已知限制主动披露
+├── docs/HACKATHON_PLAN.md  ← 7 天排期与里程碑状态
+├── docs/DEMO_SCRIPT.md     ← 课堂演示脚本（含绳节拍）
 ├── DEV_GUIDE.md            ← 开发指导（仓库根·显眼，标难度攻坚清单）
 ├── docs/OPTIMIZATION.md    ← 66 项优化清单与落地状态
 ├── .github/workflows/deploy.yml  ← 测试门禁 + Pages 部署
@@ -127,7 +135,7 @@
 { "mcpServers": { "physics-lab": { "command": "node", "args": ["/abs/path/mcp/server.mjs"] } } }
 ```
 
-14 tools：`list_presets / load_preset / list_templates / load_template / get_scene / export_scene / query_forces / get_kinematics / apply_force / set_velocity / step / run / set_air_drag / set_frictionless`。自检：`node tests/mcp.test.mjs`。详见 [mcp/README.md](mcp/README.md)。
+18 tools：`list_presets / load_preset / list_templates / load_template / get_scene / export_scene / query_forces / get_kinematics / apply_force / set_velocity / step / run / set_air_drag / set_frictionless / list_relations / relation_curve / get_rope / set_rope`。自检：`node tests/mcp.test.mjs`。详见 [mcp/README.md](mcp/README.md)。
 
 ## 🚀 本地运行与测试
 
@@ -136,9 +144,13 @@
 # 或本地服务器：
 npm run dev            # npx serve src → http://localhost:3000
 
-# 运行全部回归测试（140 断言）：
+# 运行全部回归测试（18 套件 177 断言）：
 npm ci
 npm test
+
+# 浏览器回归页（11 断言，零依赖）：
+cd src && python3 -m http.server 8765   # 或 npm run dev
+# 打开 http://localhost:8765/selftest.html 自动跑 S15/S16+NaN 体检
 ```
 
 ## 🚢 部署
@@ -152,6 +164,16 @@ npm test
 - 输入：统一 Pointer Events
 - 测试：Node 22 内置 assert（零测试框架依赖）
 - 部署：GitHub Pages
+
+## 🤝 交接资源（三人团队入口）
+
+- **U（主代码）**：本 README + `DEV_GUIDE.md` §0 共享契约 / §39 变换手柄 / §40 回归 harness；改 `lab-core.js` 必须 bump `?v=` 并跑 `npm test`。
+- **D（攻坚，持 GPT Plus）**：`DEV_GUIDE.md` 难度标记 🔴🟡🟢 清单（§24.1 约束-接触同环、§30.1 动滑轮省力 2 倍、§35 曲面定量子步、§37 绳 capstan/质量分布等）；已验证死路同章列出，勿重踩。
+- **T（测试）**：`docs/USER_TEST.md` 任务卡 S1–S16 + SUS 简表；自动化先跑 `src/selftest.html`（11 断言）与 `npm test`（177 断言），FAIL 按实测列复现。
+- **三层回归门禁**：Node 177 断言 → 浏览器回归页 11 断言 → 手工任务卡真机手感；`.github/workflows/deploy.yml` 测试门禁后 Pages 部署。
+- **飞书同步副本**（原地覆盖、链接不变；仓库为唯一事实源）：[DEV_GUIDE](https://my.feishu.cn/file/LpLEbKBceo0eXgxIQTccjHLS68e) · [HACKATHON_PLAN](https://my.feishu.cn/file/Wocqbk1oao3mwHxSjJBcFalJ6nR) · [ACCEPTANCE](https://my.feishu.cn/file/CTA3bA75qobzFgxiz1xcg2cX6Bg) · [PITCH_QA](https://my.feishu.cn/file/R2ngbIzjZoLwKSxp2YkcgZFs6Rh)。
+- **外部阻塞项（交接后待输入）**：教师对静力学手动受力图的进一步意见；DeepSeek Key（浏览器直连 CORS 实测，当前无 Key 走本地兜底+MCP 旁路）；D 的 🔴 攻坚排期。
+- **冻结基线**：v3.21.2（交接审计版），14 预设 / 18 MCP tools / 177+11 断言全绿。
 
 ## License
 

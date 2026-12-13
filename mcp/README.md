@@ -17,7 +17,7 @@
 
 | tool | 作用 |
 |---|---|
-| list_presets / load_preset | 列出/加载 8 个教学预设 |
+| list_presets / load_preset | 列出/加载 14 个教学预设 |
 | list_templates / load_template | 列出/按参数加载题目模板（返回场景+题目+分步讲解） |
 | get_scene / export_scene | 场景序列化（schema v2） |
 | query_forces | 某物体真实受力（牛顿） |
@@ -25,6 +25,8 @@
 | apply_force / set_velocity | 设外加恒力(N)/速度(m/s) |
 | step / run | 推进 n 步 / ms 毫秒 |
 | set_air_drag / set_frictionless | 理想化开关 |
+| list_relations / relation_curve | 关系函数库与曲线点列（"一个量变另一个量怎么变"出图） |
+| get_rope / set_rope | 绳参数查询/调整（length/segLen/density/radius/mode/stiffness/damping） |
 
 `bodyId` 可用物体 id 或 label（如 "滑块 m=2kg"）。
 
