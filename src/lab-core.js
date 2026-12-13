@@ -406,7 +406,10 @@
   }
   // 每步投影：速度约束 vA.y+vB.y=0（绳不可伸长），位置约束 yA+yB=常值；张力由 ma(g−aA) 读出
   function solvePulleys(Matter, engine, dtSec) {
-    const list = _pulleys.get(engine) || [];
+    let list = _pulleys.get(engine) || [];
+    const alive = new Set(Matter.Composite.allBodies(engine.world));
+    list = list.filter(p => alive.has(p.a) && alive.has(p.b) && alive.has(p.pulley));
+    _pulleys.set(engine, list);
     const g = engine.gravity.y * G0;
     list.forEach(p => {
       const ma = p.a.mass, mb = p.b.mass;
@@ -522,6 +525,7 @@
         c: c.plugin && c.plugin.c ? c.plugin.c : 0,
         ropeId: c.plugin && c.plugin.ropeId ? c.plugin.ropeId : null,
       })),
+      pulleys: (_pulleys.get(engine) || []).map(p => ({ pulley: idx.get(p.pulley), a: idx.get(p.a), b: idx.get(p.b) })),
       extra: extra || {},
     };
     return data;
@@ -586,6 +590,11 @@
       });
       c.plugin = { k: num(cd.k, 0), c: num(cd.c, 0), ropeId: cd.ropeId || null };
       Matter.Composite.add(engine.world, c);
+    });
+    _pulleys.delete(engine);
+    (data.pulleys || []).forEach(pd => {
+      const pul = bodies[pd.pulley], a = bodies[pd.a], b = bodies[pd.b];
+      if (pul && a && b) makePulley(Matter, engine, pul, a, b);
     });
     return { bodies };
   }
@@ -922,6 +931,13 @@
     emit('register', { kind: 'template', id: def.id });
     return () => { const i = TEMPLATES.findIndex(t => t.id === def.id); if (i >= 0) TEMPLATES.splice(i, 1); };
   }
+  function registerRelation(def) {
+    if (!def || !def.id || !def.name || !def.x || !def.y || typeof def.fn !== 'function') throw new Error('registerRelation 需 {id,name,x,y,fn}');
+    if (RELATIONS.some(r => r.id === def.id)) throw new Error('关系 id 重复: ' + def.id);
+    RELATIONS.push(Object.assign({ formula: '', params: [] }, def));
+    emit('register', { kind: 'relation', id: def.id });
+    return () => { const i = RELATIONS.findIndex(r => r.id === def.id); if (i >= 0) RELATIONS.splice(i, 1); };
+  }
   const FORCE_TYPES = ['gravity', 'normal', 'friction', 'tension', 'spring', 'drag', 'applied'];
   function registerForceType(def) {
     if (!def || !def.id || !def.label) throw new Error('registerForceType 需 {id,label}');
@@ -996,7 +1012,7 @@
     localVertices, cloneBody, makeRope, serializeScene, deserializeScene,
     UndoStack, PRESETS, TEMPLATES, decomposeAlong, balanceOf, matchForces,
     bindMatter, SCHEMA_VERSION,
-    on, off, emit, EVENTS, registerPreset, registerTemplate, registerForceType, FORCE_TYPES,
+    on, off, emit, EVENTS, registerPreset, registerTemplate, registerForceType, registerRelation, FORCE_TYPES,
     QUANTITIES, RELATIONS, relationCurve, sampleQuantity,
     ROPE_DEFAULTS, ropeParts, ropeInfo, setRopeTuning, rebuildRope, ropeTensions,
     makePulley, listPulleys, solvePulleys,

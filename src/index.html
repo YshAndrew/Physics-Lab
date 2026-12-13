@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.5.0"></script>
+<script src="lab-core.js?v=3.6.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -441,7 +441,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div class="srow"><label for="plot-x">X</label><select id="plot-x"></select><label for="plot-y">Y</label><select id="plot-y"></select></div>
       <div id="plot-body" class="muted" style="font-size:11px;margin:2px 0 6px"></div>
       <canvas id="plot-canvas" width="400" height="170" style="width:100%;display:block"></canvas>
-      <div class="srow" style="margin-top:6px"><span id="plot-read" class="muted" style="font-size:11px;flex:1"></span><button id="plot-hold" class="mini-btn">暂停记录</button><button id="plot-clear" class="mini-btn">清空</button></div>
+      <div class="srow" style="margin-top:6px"><span id="plot-read" class="muted" style="font-size:11px;flex:1"></span><button id="plot-hold" class="mini-btn">暂停记录</button><button id="plot-clear" class="mini-btn">清空</button><button id="plot-png" class="mini-btn">导出PNG</button></div>
     </div>
   </div>
   <div id="data-panel" class="panel" aria-live="off">
@@ -797,6 +797,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div id="sweep-formula" class="muted" style="font-size:12px;margin:6px 0"></div>
       <canvas id="sweep-canvas" width="560" height="260" style="width:100%;display:block"></canvas>
       <div class="muted" style="font-size:11px;margin-top:6px">拖动滑块时，上一条曲线以浅色保留作对比（ghost），直观看出"参数变了曲线怎么变"。</div>
+      <div class="srow" style="margin-top:6px"><button id="sweep-png" class="mini-btn">导出PNG</button></div>
     </div>
   </div>
   <div id="quiz-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="自测题">
@@ -1005,7 +1006,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.5.0';
+const APP_VERSION = '3.6.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -2109,6 +2110,8 @@ function setupUI() {
   $('m-btn-plot').addEventListener('click', () => togglePlot());
   $('plot-close').addEventListener('click', () => togglePlot(false));
   $('plot-clear').addEventListener('click', () => { plotReset(); drawPlot(); });
+  $('plot-png').addEventListener('click', () => { $('plot-canvas').toBlob(b => b && download(b, 'physics-plot.png'), 'image/png'); });
+  $('sweep-png').addEventListener('click', () => { $('sweep-canvas').toBlob(b => b && download(b, 'physics-relation.png'), 'image/png'); });
   $('plot-hold').addEventListener('click', () => { S.plot.hold = !S.plot.hold; $('plot-hold').textContent = S.plot.hold ? '继续记录' : '暂停记录'; $('plot-hold').classList.toggle('toggled', S.plot.hold); });
   LC.RELATIONS.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; $('sweep-rel').appendChild(o); });
   $('sweep-rel').addEventListener('change', e => { S.sweep.rel = e.target.value; S.sweep.params = {}; S.sweep.ghost = null; sweepBuildParams(); sweepDraw(); });
@@ -3846,7 +3849,7 @@ window.PhysicsLab = {
   setRope: (id, patch) => { const r = LC.rebuildRope(window.Matter, S.engine, id, patch); if (r) { pushHistory(); updateCounts(); } return r; },
   tuneRope: (id, patch) => LC.setRopeTuning(window.Matter, S.engine, id, patch),
   on: LC.on, off: LC.off, emit: LC.emit, EVENTS: LC.EVENTS,
-  registerPreset: LC.registerPreset, registerTemplate: LC.registerTemplate, registerForceType: LC.registerForceType,
+  registerPreset: LC.registerPreset, registerTemplate: LC.registerTemplate, registerForceType: LC.registerForceType, registerRelation: LC.registerRelation,
   loadPreset: (id) => loadPreset(id),
   loadTemplate: (id, params) => { selectTemplate(id); if (params) Object.assign(S.tplParams, params); loadTemplate(); },
   getScene: snapshot, serialize: snapshot,

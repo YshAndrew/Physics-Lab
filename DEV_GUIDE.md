@@ -1,7 +1,7 @@
 # Physics-Lab 开发指导
 
 > 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
-> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（103 断言）。
+> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（111 断言）。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
 
 ## 0. 共享底层契约（先读，所有模块都依赖）
@@ -318,5 +318,19 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 🔴 **动滑轮省力 2 倍**：扩展 solvePulleys 支持动滑轮（轮随物体移动），约束改为 2·y轮 = yA+yB 形式，张力读数 T=W/2；预设「动滑轮提重物」对照定滑轮。
 - 🔴 **绳质量效应**：理想滑轮目前绳无质量；重绳时两侧张力不等（T 差=绳重），用 ropeTensions 的链节模型与理想约束混合，给出「轻绳近似」误差提示。
 - 🟡 **capstan 摩擦滑轮**：绳绕轮包角 θ 时 T₂=T₁·e^{μθ}（欧拉公式），做成可滑/不打滑切换，教学「为什么系船桩绕几圈就拉不住」。
-- 🟡 **滑轮序列化**：`_pulleys` 注册表未进 serialize/deserialize（存盘后耦合丢失）。方案：serialize extra.pulleys=[{pulley,a,b}] body id；deserialize 后 byId 重建 makePulley；注意 sum0 用恢复后位置重算。
+- 🟡 **滑轮序列化**：✅ v3.6 已交付（serialize 存 pulleys 索引、deserialize 重建、solvePulleys 自动清理离世物体）。
 - 🟢 **滑轮预设扩充**：滑轮组(多轮)、斜面+滑轮组合、阿特伍德测 g 实验（已知 m 测 a 反推 g）。
+
+## 21. M10 课堂交付收尾（v3.6.0）
+已交付：
+- **滑轮耦合序列化**：`serializeScene` 增 `pulleys:[{pulley,a,b}]`（body 索引，与 constraints 同约定）；`deserializeScene` 先 `_pulleys.delete(engine)` 再按索引 `makePulley` 重建（sum0 用恢复后位置重算）。`solvePulleys` 每步用 `Composite.allBodies` 集合 prune 离世物体 → 清空/换预设不留幽灵滑轮。撤销/重做/自动保存/导出导入共用此路径，全部受益。
+- **图线 PNG 导出**：实时图线 `#plot-png`、函数图线 `#sweep-png` → `canvas.toBlob` + 既有 `download()`；课件/作业直接插图。
+- **registerRelation(def)**：照 registerPreset 模式（校验 {id,name,x,y,fn}、去重、emit('register')、返回卸载函数）；插件贡献的关系自动进函数图线下拉与 MCP `list_relations/relation_curve`。
+- 文档同步：DEMO_SCRIPT v3.5/v3.6 加演段、USER_TEST T8/S6 任务卡、HACKATHON_PLAN §7 执行状态、OPTIMIZATION K 段。
+- tests/m10 8 断言（合计 111）。
+
+### 21.1 给 D 的攻坚点
+- 🔴 **仿真扫描图**（承 §18.1）：headless 批量跑参数→测得量描点 vs 解析曲线；Web Worker 防卡顿。
+- 🟡 **序列化索引漂移**：deserialize 会过滤 NaN body，导致 constraints/pulleys 的索引与 serialize 时不一致（既有约定）。建议 serialize 改为对"过滤后集合"建索引，或存 body id + label 双键回退。
+- 🟡 **图线导出增强**：SVG 导出（矢量进课件）、导出含公式/参数/ghost 图例的完整页（而非裸 canvas）。
+- 🟢 **registerRelation 示例**：examples/plugin-example.mjs 增一条自定义关系注册演示。

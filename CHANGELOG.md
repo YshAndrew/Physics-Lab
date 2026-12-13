@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.6.0 (2026-12-13)
+
+M10 课堂交付收尾。
+
+- **滑轮耦合序列化**：serialize 存 pulleys 索引、deserialize 重建 makePulley、solvePulleys 自动清理离世物体；撤销/重做/自动保存/导出导入恢复后约束不丢。
+- **图线 PNG 导出**：实时图线与函数图线均加「导出PNG」，课件/作业直接插图。
+- **registerRelation**：插件可贡献关系曲线（校验/去重/卸载），自动进函数图线下拉与 MCP list_relations/relation_curve。
+- 文档同步：DEMO_SCRIPT v3.5/v3.6 加演、USER_TEST T8/S6 任务卡、HACKATHON_PLAN §7 执行状态、OPTIMIZATION K 段、DEV_GUIDE §21。
+- tests/m10 8 断言，合计 111。
+
 ## 3.5.0 (2026-12-13)
 
 M9 绳张力可视化 + 理想滑轮约束。
