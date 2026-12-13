@@ -396,3 +396,20 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 🟡 **自测题库扩充**：连接体/滑轮更多变式（摩擦判断、动滑轮），支持 registerQuiz 插件贡献。
 - 🟡 **报告导出增强**：g 反推误差百分比、多次测量平均；图线页进报告。
 - 🟢 **学习路径徽章**：完成连接体章节给"连接体小达人"徽章，激励自学。
+
+## 26. M15 交互改造八项（v3.11.0）
+已交付（全部应用层 index.html，浏览器实证）：
+1. **面板吸附+常驻**：`S.panelSnap` + `setPanelSnap/updatePanelSnap/syncSnapBtn`；标题栏磁铁按钮 `#btn-snap` 切换吸附选中物体；把面板拖到物体上松手自动吸附（`setupPanelDrag` end 里 `screenToWorld`+`bodyAt` 命中判定）；loop 每帧 `updatePanelSnap()` 让面板跟物体走（钳制视口内）。`deselectBody` 不再隐藏面板（点空白/点别的物体面板常驻），仅 `#btn-close-prop`/Esc 隐藏并清吸附。
+2. **静态精简**：`updatePropertyPanel` 对 `b.isStatic` 隐藏 `#prop-mass-wrap/#prop-vel-rows/#prop-force-rows`（质量/初速度/摇杆/恒力），只留位置/角度/尺寸/摩擦/弹性/开关。
+3. **暂停快捷键**：`.` 与 `Pause` 键 → `togglePlay()`（空格短按原有）。
+4. **初速度 2D 摇杆**：`#vel-joy`+`#vel-joy-knob`，pointer 拖拽映射 ±30 m/s 直接 `Body.setVelocity`；`joy._sync()` 在面板刷新时回读速度摆 knob（拖拽中不回读防打架）。
+5. **恒力拖动条**：`#prop-fx-range/#prop-fy-range` 接入 `bindProp`（±500 N），与数字输入双向同步。
+6. **刷新频率可调**：`S.uiHz`(1–60, 默认10) + 设置滑杆 `#ui-hz`；loop UI 节流改 `1000/S.uiHz`。
+7. **小地图修复+缩放**：`renderMinimap` 开头按 `clientWidth` 自愈 canvas 尺寸（修"隐藏时 resize 拿 0 → 空白"）；`S.mmZoom`(0.4–6) 乘进 scale；`#mm-in/#mm-out` 按钮 + wheel 缩放；点击跳转映射沿用 `_mmInfo` 保持正确。
+8. **去掉受力概念卡**：删除 `CONCEPTS/forceHitAt/openConcept` + `#concept-modal` + 触发分支 + 帮助文案；受力明细改在属性面板（多选对比）。
+
+### 26.1 给 D 的攻坚点
+- 🟡 **吸附面板智能避障**：面板跟随物体时若遮物体/出屏，自动换边（左/右/上/下）或缩为迷你条；多物体吸附排队。
+- 🟡 **摇杆手感**：加死区/吸附刻度（0/±5/±10）、松手回中选项、长按微调；移动端摇杆与画布双指平移手势冲突隔离。
+- 🟢 **小地图增强**：视口框拖拽平移、双击回正、物体颜色按类型/选中态、比例尺标注。
+- 🟢 **刷新Hz 自适应**：低性能设备自动降 Hz（fps<30 时减半），设置里给"自动"档。

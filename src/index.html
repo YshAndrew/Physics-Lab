@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.10.0"></script>
+<script src="lab-core.js?v=3.11.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -460,7 +460,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div id="eb-pe" style="width:0%;background:hsl(140 70% 55%);transition:width .1s;"></div>
     </div>
     <div class="drow"><span class="k">状态</span><span class="v" id="d-equil">—</span></div>
-    <div style="font-size:10px;color:var(--muted);margin-top:6px;">💡 点击受力箭头可查看概念卡</div>
+    <div style="font-size:10px;color:var(--muted);margin-top:6px;">💡 选中物体后在属性面板查看受力明细；多选可对比</div>
   </div>
 
   <!-- 左下：创建工具栏 -->
@@ -496,6 +496,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     <div class="panel-header" id="prop-panel-header">
       <span class="panel-title" id="prop-title">物体属性</span>
       <button class="collapse-btn" id="btn-follow" title="镜头跟随锁定 (L)" aria-label="镜头跟随" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+      <button class="collapse-btn" id="btn-snap" title="吸附到选中物体（面板跟着物体走）" aria-label="吸附物体" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v7a6 6 0 0 0 12 0V3"/><path d="M6 3h4M14 3h4M6 8h4M14 8h4"/></svg></button>
       <button class="collapse-btn" id="btn-close-prop" title="关闭面板 (Esc)" aria-label="关闭属性面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       <button class="collapse-btn" id="collapse-prop" aria-label="折叠属性面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 15l-6-6-6 6"/></svg></button>
     </div>
@@ -541,10 +542,24 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <p id="manual-feedback" style="font-size:11px;line-height:1.5;margin:4px 0;color:hsl(210 15% 80%);"></p>
       </div>
       <div class="sep-v" style="width:auto;height:1px;margin:2px 0;"></div>
+      <div id="prop-vel-rows">
       <div class="prop-row"><span class="label-sm">初速度 vx (m/s)</span><input type="number" id="prop-vx" step="0.5" min="-30" max="30" aria-label="水平初速度"></div>
       <div class="prop-row"><span class="label-sm">初速度 vy (m/s)</span><input type="number" id="prop-vy" step="0.5" min="-30" max="30" aria-label="竖直初速度"></div>
-      <div class="prop-row"><span class="label-sm">恒力 Fx (N)</span><input type="number" id="prop-fx" step="1" min="-500" max="500" aria-label="水平恒力"></div>
-      <div class="prop-row"><span class="label-sm">恒力 Fy (N)</span><input type="number" id="prop-fy" step="1" min="-500" max="500" aria-label="竖直恒力"></div>
+      <div class="prop-row" style="align-items:center;gap:10px;">
+        <div id="vel-joy" title="拖动摇杆设初速度（±30 m/s），松手保持" aria-label="初速度摇杆" role="application" style="position:relative;width:96px;height:96px;border-radius:50%;background:hsl(215,35%,14%);border:1px solid hsl(215,30%,30%);touch-action:none;flex:none;cursor:grab;">
+          <div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:hsl(215,30%,28%);"></div>
+          <div style="position:absolute;top:50%;left:0;right:0;height:1px;background:hsl(215,30%,28%);"></div>
+          <div id="vel-joy-knob" style="position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:hsl(205,80%,60%);box-shadow:0 1px 4px rgba(0,0,0,.5);pointer-events:none;"></div>
+        </div>
+        <span id="vel-joy-val" class="value-mono" style="font-size:11px;line-height:1.6;">vx 0.0<br>vy 0.0</span>
+      </div>
+      </div>
+      <div id="prop-force-rows">
+      <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">恒力 Fx (N)</span><input type="number" id="prop-fx" step="1" min="-500" max="500" aria-label="水平恒力"></div>
+      <input type="range" id="prop-fx-range" min="-500" max="500" step="1" value="0" aria-label="水平恒力滑块">
+      <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">恒力 Fy (N)</span><input type="number" id="prop-fy" step="1" min="-500" max="500" aria-label="竖直恒力"></div>
+      <input type="range" id="prop-fy-range" min="-500" max="500" step="1" value="0" aria-label="竖直恒力滑块">
+      </div>
       <div class="prop-grid2">
         <button id="btn-duplicate" class="ctrl-btn small"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>复制</button>
         <button id="btn-delete-prop" class="ctrl-btn danger small"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0l-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg>删除</button>
@@ -609,6 +624,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div class="slider-group"><span class="label-sm">重力</span><input type="range" id="gravity-slider" min="0" max="30" step="0.1" value="9.81" aria-label="重力加速度"><span id="gravity-val" class="value-mono" style="min-width:74px;text-align:right;">9.81 m/s²</span></div>
       <div class="slider-group"><span class="label-sm">时间流速</span><input type="range" id="timescale-slider" min="0.1" max="3" step="0.1" value="1" aria-label="时间流速"><span id="timescale-val" class="value-mono" style="min-width:38px;text-align:right;">1.0x</span></div>
       <div class="row gap-2"><span class="label-sm">FPS</span><span id="fps-val" class="value-mono">60</span></div>
+      <div class="slider-group" title="面板/小地图/数据刷新频率上限（Hz），越高越跟手但更耗性能"><span class="label-sm">刷新Hz</span><input type="range" id="ui-hz" min="1" max="60" step="1" value="10" aria-label="界面刷新频率"><span id="ui-hz-val" class="value-mono" style="min-width:44px;text-align:right;">10 Hz</span></div>
       <div class="row gap-2"><span class="label-sm">物体</span><span id="body-count" class="value-mono">0</span></div>
       <div class="sep-v"></div>
       <div class="row gap-1" id="force-filter-bar" role="group" aria-label="受力类型过滤"></div>
@@ -652,7 +668,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
   <input type="file" id="import-file" accept=".json,application/json" style="display:none;" aria-hidden="true">
 
   <!-- 小地图 -->
-  <div id="minimap" title="小地图：点击跳转"><canvas id="minimap-canvas"></canvas></div>
+  <div id="minimap" title="小地图：点击跳转，滚轮/按钮缩放"><canvas id="minimap-canvas"></canvas><div id="mm-zoom" style="position:absolute;right:3px;top:3px;display:flex;flex-direction:column;gap:2px;"><button id="mm-in" class="ctrl-btn icon-only small" title="放大小地图" aria-label="放大小地图" style="width:20px;height:20px;font-size:12px;">+</button><button id="mm-out" class="ctrl-btn icon-only small" title="缩小小地图" aria-label="缩小小地图" style="width:20px;height:20px;font-size:12px;">−</button></div></div>
 
   <!-- 右键菜单 -->
   <div id="context-menu" class="panel" role="menu">
@@ -779,18 +795,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     </div>
   </div>
 
-  <!-- M5: 概念卡 / 自测 / 学习路径 / 实验报告 -->
-  <div id="concept-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="力概念卡">
-    <div class="panel" style="max-width:440px;">
-      <div class="row" style="justify-content:space-between;">
-        <h2 class="panel-title" style="margin:0;padding:0;border:0;font-size:15px;" id="concept-title">概念卡</h2>
-        <button class="ctrl-btn icon-only" data-close="concept-modal" aria-label="关闭概念卡"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-      </div>
-      <div id="concept-formula" style="font-family:var(--mono);font-size:16px;color:hsl(45 90% 65%);margin:10px 0;"></div>
-      <div id="concept-desc" style="font-size:13px;line-height:1.7;color:hsl(210 15% 85%);"></div>
-      <div id="concept-mis" style="font-size:12px;line-height:1.6;color:hsl(0 70% 70%);margin-top:10px;background:hsl(0 40% 18%);border-radius:8px;padding:8px;"></div>
-    </div>
-  </div>
+  <!-- M5: 自测 / 学习路径 / 实验报告 -->
   <div id="sweep-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="函数图线">
     <div class="panel">
       <div class="phead"><strong>函数图线 · 一个量变，另一个量怎么变</strong><button class="icon-btn" data-close="sweep-modal" aria-label="关闭">✕</button></div>
@@ -954,9 +959,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <li><b>无 Key/断网/跨域</b>时自动用本地规则提示兜底，功能不中断。</li>
         <li><b>MCP</b>：仓库 <code>mcp/server.mjs</code> 为零依赖 stdio server，支持 MCP 的 agent 填 <code>mcp/mcp.config.example.json</code> 即可加载场景/查受力/施力/步进（见 mcp/README.md）。</li>
       </ul>
-      <h3>📝 自测 / 🧭 路径 / 📄 报告 / 💳 概念卡</h3>
+      <h3>📝 自测 / 🧭 路径 / 📄 报告</h3>
       <ul>
-        <li><b>概念卡</b>：直接<b>点击受力箭头</b>弹出该力的概念、公式与常见误区（点物体本身仍是选中）。</li>
+        <li><b>初速度摇杆</b>：属性面板里拖动圆形摇杆直接设 vx/vy（±30 m/s），不用手输；恒力 Fx/Fy 也有拖动条。</li>
+        <li><b>面板吸附</b>：点面板标题栏的磁铁按钮（或把面板拖到物体上松手），面板会吸附并跟着该物体走；点别的物体面板不消失。</li>
+        <li><b>暂停快捷键</b>：<code>空格</code> 或 <code>.</code> 播放/暂停；<code>→</code> 单步。</li>
+        <li><b>小地图</b>：右下小地图显示全场+视口框，点击跳转、滚轮或 +/− 缩放；设置里可调界面刷新 Hz。</li>
         <li><b>自测</b>（顶栏）：当前场景 2 道选择题，即时反馈+解析；全对自动标记学习路径进度。</li>
         <li><b>路径</b>（顶栏）：自由落体→抛体→牛二→斜面→单摆→弹簧→碰撞→综合，按序加载并显示✓进度。</li>
         <li><b>报告</b>（顶栏）：汇总场景/理想化/选中物体 m·v·a·Eₖ·p·受力·ΣF，导出 .md 或 .html（含截图）。</li>
@@ -1012,7 +1020,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.10.0';
+const APP_VERSION = '3.11.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -1048,6 +1056,7 @@ const APP_CHANGELOG = {
 /* ---------------- 状态 ---------------- */
 const S = {
   engine: null, canvas: null, ctx: null, mmCanvas: null, mmCtx: null,
+  panelSnap: null, mmZoom: 1, uiHz: 10,
   width: 0, height: 0, dpr: 1,
   camera: { x: 0, y: 0, zoom: 1 },
   running: true, timeScale: 1,
@@ -1360,10 +1369,6 @@ function setupInput() {
 
     const body = bodyAt(wp.x, wp.y);
     if (S.tool === 'select') {
-      if (!body || body.isStatic) {
-        const fh = forceHitAt(wp.x, wp.y);
-        if (fh && S.forceMode !== 'manual') { openConcept(fh); return; }
-      }
       if ((e.shiftKey || S.multiMode) && body) { toggleSelect(body); return; }
       if (body) {
         if (S.forceMode === 'manual' && S.selected === body && !body.isStatic) {
@@ -1688,7 +1693,7 @@ function selectBody(body) {
   $('prop-body-rows').classList.remove('hidden-panel');
   $('prop-constraint-rows').classList.add('hidden-panel');
   $('prop-title').textContent = '物体属性';
-  if (window.innerWidth > 1366) $('prop-panel').classList.remove('hidden-panel');
+  $('prop-panel').classList.remove('hidden-panel');
   $('data-panel').classList.add('show');
   if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'flex';
   updatePropertyPanel();
@@ -1712,9 +1717,22 @@ function selectConstraint(con) {
 function deselectBody() {
   S.selected = null; S.selectedConstraint = null; S.selection = [];
   setFollow(false);
-  $('prop-panel').classList.add('hidden-panel');
+  // 面板常驻：取消选中不隐藏属性面板（保留上次内容），仅显式关闭/Esc 才隐藏
   $('data-panel').classList.remove('show');
-  if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'none';
+}
+/* 面板吸附：跟着物体走 */
+function syncSnapBtn() { const on = !!S.panelSnap; const btn = $('btn-snap'); if (btn) { btn.setAttribute('aria-pressed', on); btn.style.color = on ? 'hsl(45,90%,60%)' : ''; } }
+function setPanelSnap(body) { S.panelSnap = body || null; syncSnapBtn(); if (body) toast('面板已吸附到物体，跟着它走', 'info'); }
+function updatePanelSnap() {
+  const b = S.panelSnap; if (!b) return;
+  if (window.Matter.Composite.allBodies(S.engine.world).indexOf(b) < 0) { S.panelSnap = null; syncSnapBtn(); return; }
+  const panel = $('prop-panel'); if (panel.classList.contains('hidden-panel')) return;
+  const sx = b.position.x * S.camera.zoom + S.camera.x, sy = b.position.y * S.camera.zoom + S.camera.y;
+  const pw = panel.offsetWidth, ph = panel.offsetHeight;
+  panel.style.position = 'fixed';
+  panel.style.left = LC.clamp(sx + 40, 8, window.innerWidth - pw - 8) + 'px';
+  panel.style.top = LC.clamp(sy - ph / 2, 8, window.innerHeight - ph - 8) + 'px';
+  panel.style.right = 'auto'; panel.style.bottom = 'auto'; panel.style.transform = 'none';
 }
 function toggleSelect(body) {
   const i = S.selection.indexOf(body);
@@ -1729,7 +1747,7 @@ function toggleSelect(body) {
   $('prop-body-rows').classList.remove('hidden-panel');
   $('prop-constraint-rows').classList.add('hidden-panel');
   $('prop-title').textContent = S.selection.length > 1 ? '物体属性 · 已选 ' + S.selection.length : '物体属性';
-  if (window.innerWidth > 1366) $('prop-panel').classList.remove('hidden-panel');
+  $('prop-panel').classList.remove('hidden-panel');
   $('data-panel').classList.add('show');
   if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'flex';
   updatePropertyPanel(); renderManualList(); updateForceAnalysis();
@@ -1748,14 +1766,14 @@ function setSelection(list) {
   plotReset();
   $('prop-body-rows').classList.remove('hidden-panel');
   $('prop-constraint-rows').classList.add('hidden-panel');
-  if (window.innerWidth > 1366) $('prop-panel').classList.remove('hidden-panel');
+  $('prop-panel').classList.remove('hidden-panel');
   $('data-panel').classList.add('show');
   if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'flex';
   if (!list.length) { deselectBody(); return; }
   $('prop-body-rows').classList.remove('hidden-panel');
   $('prop-constraint-rows').classList.add('hidden-panel');
   $('prop-title').textContent = list.length > 1 ? '物体属性 · 已选 ' + list.length : '物体属性';
-  if (window.innerWidth > 1366) $('prop-panel').classList.remove('hidden-panel');
+  $('prop-panel').classList.remove('hidden-panel');
   $('data-panel').classList.add('show');
   if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'flex';
   updatePropertyPanel(); renderManualList(); updateForceAnalysis();
@@ -1996,6 +2014,10 @@ function setupUI() {
     S.timeScale = LC.clamp(LC.num(e.target.value, 1), 0.1, 3);
     $('timescale-val').textContent = S.timeScale.toFixed(1) + 'x';
   });
+  $('ui-hz').addEventListener('input', e => {
+    S.uiHz = LC.clamp(LC.num(e.target.value, 10), 1, 60);
+    $('ui-hz-val').textContent = S.uiHz + ' Hz';
+  });
 
   // 受力过滤器
   const bar = $('force-filter-bar');
@@ -2041,7 +2063,8 @@ function setupUI() {
 
   // 镜头跟随 / 关闭面板
   $('btn-follow').addEventListener('click', () => setFollow(!S.follow));
-  $('btn-close-prop').addEventListener('click', deselectBody);
+  $('btn-close-prop').addEventListener('click', () => { S.panelSnap = null; syncSnapBtn(); $('prop-panel').classList.add('hidden-panel'); if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'none'; });
+  $('btn-snap').addEventListener('click', () => setPanelSnap(S.panelSnap ? null : S.selected));
 
   $('btn-undo').addEventListener('click', undo);
   $('btn-redo').addEventListener('click', redo);
@@ -2150,7 +2173,7 @@ function setupUI() {
   $('btn-report-md').addEventListener('click', () => { download(new Blob([buildReport()], { type: 'text/markdown' }), 'physics-lab-report.md'); toast('实验报告已导出 .md', 'success'); });
   $('btn-report-html').addEventListener('click', downloadReportHtml);
   document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => $(b.dataset.close).classList.remove('show')));
-  ['concept-modal', 'quiz-modal', 'path-modal', 'report-modal'].forEach(id => $(id).addEventListener('click', e => { if (e.target === $(id)) $(id).classList.remove('show'); }));
+  ['quiz-modal', 'path-modal', 'report-modal'].forEach(id => $(id).addEventListener('click', e => { if (e.target === $(id)) $(id).classList.remove('show'); }));
   document.addEventListener('keydown', trapFocus);
 
   // 设置面板开关
@@ -2217,6 +2240,10 @@ function setupUI() {
     S.camera.x = S.width / 2 - wx * S.camera.zoom;
     S.camera.y = S.height / 2 - wy * S.camera.zoom;
   });
+  const mmZoomBy = f => { S.mmZoom = LC.clamp(S.mmZoom * f, 0.4, 6); };
+  $('mm-in').addEventListener('click', e => { e.stopPropagation(); mmZoomBy(1.3); });
+  $('mm-out').addEventListener('click', e => { e.stopPropagation(); mmZoomBy(1 / 1.3); });
+  $('minimap').addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation(); mmZoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
 
   updateUndoButtons();
 }
@@ -2257,8 +2284,38 @@ function setupPropertyPanel() {
   bindProp('prop-restitution', 'prop-restitution-range', b => b.restitution, (b, v) => { b.restitution = v; }, 0, 1);
   bindProp('prop-vx', null, b => b.velocity.x * LC.VEL_TO_MS, (b, v) => M.Body.setVelocity(b, { x: v / LC.VEL_TO_MS, y: b.velocity.y }), -30, 30);
   bindProp('prop-vy', null, b => b.velocity.y * LC.VEL_TO_MS, (b, v) => M.Body.setVelocity(b, { x: b.velocity.x, y: v / LC.VEL_TO_MS }), -30, 30);
-  bindProp('prop-fx', null, b => (b.plugin && b.plugin.fx) || 0, (b, v) => { (b.plugin || (b.plugin = {})).fx = v; }, -500, 500);
-  bindProp('prop-fy', null, b => (b.plugin && b.plugin.fy) || 0, (b, v) => { (b.plugin || (b.plugin = {})).fy = v; }, -500, 500);
+  bindProp('prop-fx', 'prop-fx-range', b => (b.plugin && b.plugin.fx) || 0, (b, v) => { (b.plugin || (b.plugin = {})).fx = v; }, -500, 500);
+  bindProp('prop-fy', 'prop-fy-range', b => (b.plugin && b.plugin.fy) || 0, (b, v) => { (b.plugin || (b.plugin = {})).fy = v; }, -500, 500);
+
+  // 初速度 2D 摇杆：拖动直接设 vx/vy（±30 m/s），免手输
+  (function () {
+    const joy = $('vel-joy'), knob = $('vel-joy-knob'), val = $('vel-joy-val');
+    if (!joy) return;
+    const R = 35, MAX = 30;
+    let dragging = false;
+    const setFromPointer = e => {
+      const r = joy.getBoundingClientRect();
+      let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const len = Math.hypot(dx, dy);
+      if (len > R) { dx = dx / len * R; dy = dy / len * R; }
+      knob.style.left = (50 + dx / r.width * 100) + '%';
+      knob.style.top = (50 + dy / r.height * 100) + '%';
+      const vx = dx / R * MAX, vy = dy / R * MAX;
+      if (b() && !b().isStatic) M.Body.setVelocity(b(), { x: vx / LC.VEL_TO_MS, y: vy / LC.VEL_TO_MS });
+      val.innerHTML = 'vx ' + vx.toFixed(1) + '<br>vy ' + vy.toFixed(1);
+    };
+    joy.addEventListener('pointerdown', e => { dragging = true; joy.setPointerCapture(e.pointerId); joy.style.cursor = 'grabbing'; setFromPointer(e); e.preventDefault(); e.stopPropagation(); });
+    joy.addEventListener('pointermove', e => { if (dragging) setFromPointer(e); });
+    const up = () => { dragging = false; joy.style.cursor = 'grab'; pushHistory(); };
+    joy.addEventListener('pointerup', up); joy.addEventListener('pointercancel', up);
+    joy._sync = () => {
+      if (dragging || !b()) return;
+      const vx = b().velocity.x * LC.VEL_TO_MS, vy = b().velocity.y * LC.VEL_TO_MS;
+      const cx = LC.clamp(vx / MAX, -1, 1) * R, cy = LC.clamp(vy / MAX, -1, 1) * R;
+      knob.style.left = (50 + cx / 96 * 100) + '%'; knob.style.top = (50 + cy / 96 * 100) + '%';
+      val.innerHTML = 'vx ' + vx.toFixed(1) + '<br>vy ' + vy.toFixed(1);
+    };
+  })();
 
   // 位置 / 角度 / 尺寸（尺寸重建刚体）
   const PXM = LC.PX_PER_M;
@@ -2381,9 +2438,13 @@ function updatePropertyPanel() {
   }
   $('prop-type').textContent = b.label || 'body';
   const set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
-  // 静态物体质量为无穷大，禁用质量编辑，避免向输入框写入 Infinity
+  // 静态物体：隐藏无关数值（质量/初速度/恒力），只留摩擦/恢复/位置/尺寸
   $('prop-mass').disabled = b.isStatic;
   $('prop-mass-range').disabled = b.isStatic;
+  $('prop-mass-wrap').classList.toggle('hidden-panel', b.isStatic);
+  $('prop-vel-rows').classList.toggle('hidden-panel', b.isStatic);
+  $('prop-force-rows').classList.toggle('hidden-panel', b.isStatic);
+  const joy = $('vel-joy'); if (joy && joy._sync) joy._sync();
   set('prop-mass', b.isStatic ? '' : +b.mass.toFixed(2));
   set('prop-mass-range', b.isStatic ? 50 : LC.clamp(b.mass, 0.1, 50));
   set('prop-friction', +b.friction.toFixed(2));
@@ -2805,7 +2866,7 @@ function setupKeyboard() {
       $('preset-modal').classList.remove('show');
       $('template-modal').classList.remove('show');
       $('ai-panel').classList.remove('show');
-      ['concept-modal', 'quiz-modal', 'path-modal', 'report-modal', 'sweep-modal'].forEach(id => $(id).classList.remove('show'));
+      ['quiz-modal', 'path-modal', 'report-modal', 'sweep-modal'].forEach(id => $(id).classList.remove('show'));
       setLearn(false);
       if (S.projection) setProjection(false);
       if ($('onboard-modal').classList.contains('show')) { $('onboard-modal').classList.remove('show'); try { localStorage.setItem('physics-lab-onboarded', '1'); } catch (err) {} }
@@ -2844,6 +2905,7 @@ function setupKeyboard() {
       case 'l': setFollow(!S.follow); break;
       case 'g': togglePlot(); break;
       case '0': resetView(); break;
+      case '.': case 'pause': togglePlay(); break;
       case '+': case '=': zoomAt(1.2); break;
       case '-': zoomAt(0.8); break;
       case '?': openHelp(); break;
@@ -2885,6 +2947,7 @@ function setupPanelDrag() {
     header.addEventListener('pointerdown', e => {
       if (e.target.closest('button')) return;
       dragging = true;
+      if (panelId === 'prop-panel') { S.panelSnap = null; syncSnapBtn(); }
       header.setPointerCapture(e.pointerId);
       const r = panel.getBoundingClientRect();
       off = { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -2900,7 +2963,16 @@ function setupPanelDrag() {
       panel.style.left = LC.clamp(e.clientX - off.x, 0, window.innerWidth - 60) + 'px';
       panel.style.top = LC.clamp(e.clientY - off.y, 0, window.innerHeight - 40) + 'px';
     });
-    const end = () => { dragging = false; panel.style.transition = ''; };
+    const end = () => {
+      if (!dragging) return;
+      dragging = false; panel.style.transition = '';
+      if (panelId === 'prop-panel') {
+        const r = panel.getBoundingClientRect();
+        const wp = screenToWorld(r.left + r.width / 2, r.top + r.height / 2);
+        const hit = bodyAt(wp.x, wp.y);
+        if (hit) setPanelSnap(hit);
+      }
+    };
     header.addEventListener('pointerup', end);
     header.addEventListener('pointercancel', end);
   }
@@ -3345,7 +3417,15 @@ function drawPreview(ctx) {
 /* ---------------- 小地图 / 数据面板 ---------------- */
 function renderMinimap() {
   const ctx = S.mmCtx;
+  const mmEl = $('minimap');
+  // 修复"小地图空白"：隐藏时 resize 拿到 0 尺寸，这里按实际 clientWidth 自愈
+  if (mmEl.clientWidth > 0 && S.mmCanvas.width !== Math.round(mmEl.clientWidth * S.dpr)) {
+    S.mmCanvas.width = Math.round(mmEl.clientWidth * S.dpr);
+    S.mmCanvas.height = Math.round(mmEl.clientHeight * S.dpr);
+    S.mmCtx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+  }
   const w = S.mmCanvas.width / S.dpr, h = S.mmCanvas.height / S.dpr;
+  if (w <= 0 || h <= 0) return;
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = 'hsl(215,40%,6%)';
   ctx.fillRect(0, 0, w, h);
@@ -3358,7 +3438,7 @@ function renderMinimap() {
   });
   const pad = 50;
   minX -= pad; minY -= pad; maxX += pad; maxY += pad;
-  const scale = Math.min(w / (maxX - minX), h / (maxY - minY));
+  const scale = Math.min(w / (maxX - minX), h / (maxY - minY)) * S.mmZoom;
   const offX = (w - (maxX - minX) * scale) / 2, offY = (h - (maxY - minY) * scale) / 2;
   S._mmInfo = { minX, minY, scale, offX, offY };
   bodies.forEach(b => {
@@ -3634,8 +3714,9 @@ function loop(now) {
   }
 
   render();
+  updatePanelSnap();
 
-  if (now - S.lastUiT > 100) {
+  if (now - S.lastUiT > 1000 / S.uiHz) {
     S.lastUiT = now;
     syncMobileHud();
     renderMinimap();
@@ -3663,16 +3744,7 @@ function loop(now) {
   }
 }
 
-/* ---------------- M5: 自学辅助（概念卡/自测/路径/报告）+ 健壮性/可访问性 ---------------- */
-const CONCEPTS = {
-  gravity: { name: '重力 G', formula: 'G = m·g', desc: '地球对物体的吸引力，方向竖直向下，作用点可画在重心。g≈9.81 m/s²，与质量成正比、与运动状态无关。', mis: '误区：失重≠不受重力。自由落体/抛体仍受重力，只是支持力为 0。' },
-  normal: { name: '支持力 N', formula: 'N ⊥ 接触面', desc: '接触面垂直向外的弹力，是被动力：大小由平衡/牛顿第二定律决定，不一定等于 mg。斜面上 N=mg·cosθ。', mis: '误区：N 总等于 mg。只有水平面且竖直方向无加速度时才成立。' },
-  friction: { name: '摩擦力 f', formula: '静 f≤μN；动 f=μN', desc: '沿接触面、阻碍相对运动（趋势）。静摩擦是被动力，大小由平衡决定（斜面静止 f=mg·sinθ）；滑动后才用 μN。', mis: '误区：摩擦力总与运动方向相反。它阻碍的是"相对接触面"的运动，可以是动力（如传送带）。' },
-  tension: { name: '张力 T', formula: '沿绳/杆方向', desc: '绳只能拉不能压，张力沿绳指向绳收缩方向；杆可拉可压。单摆最低点 T=mg+mv²/L（提供向心力）。', mis: '误区：单摆张力总等于 mg。最低点需额外向心力，T>mg。' },
-  spring: { name: '弹簧弹力 F', formula: 'F = −k·x（胡克）', desc: '与形变量成正比、指向平衡位置。x 为相对原长的形变；串联/并联劲度不同。', mis: '误区：x 是弹簧总长。x 应为相对原长的伸长/压缩量。' },
-  drag: { name: '空气阻力 f', formula: '线性 f∝v；二次 f∝v²', desc: '与速度反向，随速度增大；终端速度时 f=mg。理想化题目常忽略（本实验室默认关）。', mis: '误区：阻力恒定。它随速度变化，故加速度也变化。' },
-  applied: { name: '外加恒力 F', formula: 'ΣF = m·a', desc: '人为施加的恒力（属性面板 Fx/Fy）。与其余力合成后决定加速度。', mis: '误区：有力就有速度。力决定加速度（速度变化），不直接决定速度。' },
-};
+/* ---------------- M5: 自学辅助（自测/路径/报告）+ 健壮性/可访问性 ---------------- */
 const QUIZZES = {
   freefall: [
     { q: '忽略阻力，1kg 与 5kg 球从同高同时释放，谁先落地？', o: ['1kg 先', '5kg 先', '同时落地', '取决于形状'], a: 2, e: '重力加速度 g 与质量无关，h=½gt² 相同故同时落地。' },
@@ -3727,27 +3799,6 @@ const PATH_ORDER = ['freefall', 'projectile', 'newton2', 'ramp', 'pendulum', 'sp
 const PATH_STORE = 'physics-lab-path';
 function pathDone() { try { return JSON.parse(localStorage.getItem(PATH_STORE) || '[]'); } catch (e) { return []; } }
 function markPath(id) { const d = pathDone(); if (d.indexOf(id) < 0) { d.push(id); try { localStorage.setItem(PATH_STORE, JSON.stringify(d)); } catch (e) {} } }
-
-function forceHitAt(x, y) {
-  const hits = S._forceHits || [];
-  const tol = 10 / S.camera.zoom;
-  for (const h of hits) {
-    const dx = h.x2 - h.x1, dy = h.y2 - h.y1;
-    const L2 = dx * dx + dy * dy || 1;
-    let t = ((x - h.x1) * dx + (y - h.y1) * dy) / L2; t = Math.max(0, Math.min(1, t));
-    const px = h.x1 + t * dx, py = h.y1 + t * dy;
-    if (Math.hypot(x - px, y - py) < tol) return h.type;
-  }
-  return null;
-}
-function openConcept(type) {
-  const c = CONCEPTS[type]; if (!c) return;
-  $('concept-title').textContent = '💳 ' + c.name;
-  $('concept-formula').textContent = c.formula;
-  $('concept-desc').textContent = c.desc;
-  $('concept-mis').textContent = c.mis;
-  $('concept-modal').classList.add('show');
-}
 
 const quizState = { list: [], i: 0, score: 0, scene: null };
 function openQuiz() {
