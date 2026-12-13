@@ -419,6 +419,7 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 属性面板 `.pbody` max-height 56vh(桌面)/44vh(移动)/34vh(矮屏) + overflow-y:auto，摇杆/恒力滑条在折叠线下需滚动可达；390×844 实证面板 bottom=774 < 底栏 top≈780 无遮挡。
 - 摇杆 pointer 事件 `touch-action:none` + pointerdown stopPropagation，触摸拖拽设速度已实证；与画布双指平移不冲突（摇杆在面板内，不在 canvas-wrap）。
 - 移动端面板打开时小地图按 `syncMobileHud` 隐藏（避免 clutter），属设计取舍；若用户要求常显，改该函数并复核底栏/比例尺遮挡。
+- 🟢 已知小瑕疵：toast 堆叠在移动端会短暂盖住弹窗按钮区（pointer-events 不拦截点击，数秒自消）；如需彻底解决把 toast 容器移到顶栏下方或底栏上方。
 - 预设卡片**无 data-preset 属性**，自动化测试按 `.pc-name` 文本匹配点击；监听为 click。
 
 ## 27. M17 扫描图多曲线叠画（v3.12.0）
