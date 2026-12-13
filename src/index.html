@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.14.0"></script>
+<script src="lab-core.js?v=3.15.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -531,6 +531,8 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div class="prop-row"><span class="label-sm">静态物体</span><button id="prop-static" class="switch" role="switch" aria-checked="false" aria-label="静态物体"></button></div>
       <div class="prop-row"><span class="label-sm">显示受力</span><button id="prop-show-forces" class="switch" role="switch" aria-checked="true" aria-label="显示受力"></button></div>
       <div class="sep-v" style="width:auto;height:1px;margin:2px 0;"></div>
+      <div class="prop-row" style="margin-bottom:2px;"><span class="label-sm">自由体图</span><span class="muted" style="font-size:10px;">形状固定 · 箭头实时</span></div>
+      <canvas id="prop-fbd" style="width:100%;height:150px;display:block;background:hsl(215 30% 10%);border-radius:8px;" aria-label="选中物体自由体图"></canvas>
       <div class="prop-row"><span class="label-sm">受力分析</span><span id="prop-force-sum" class="value-mono">—</span></div>
       <div id="prop-forces" class="col gap-1" style="font-size:11px;line-height:1.5;"></div>
       <div id="manual-rows" class="hidden-panel">
@@ -915,6 +917,8 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <ul>
         <li><b>等比缩放</b>：设置里「受力比例」自动/手动。自动按最大力适配，小力也清晰；画布左下有<b>受力比例尺</b>（如"10 N"参考长度+当前 px/N）。</li>
         <li><b>属性面板受力分析</b>：选中物体后面板列出每个力的大小(N)与方向(°)、ΣF 及平衡判定；多选时逐个列出并给合计。</li>
+        <li><b>自由体图(FBD)</b>：属性面板内小画布把选中物体<b>形状居中固定</b>，受力箭头从形心实时画出（随自转同步），ΣF 白虚线；物体飞走也能在面板里看清受力。</li>
+        <li><b>读数止抖</b>：力/加速度显示经平滑+死区冻结，静止物体 ΣF 恒为 0（平衡），不再"零点几反复跳"；默认弹性系数 e=0（理想不弹跳）。</li>
         <li><b>多选</b>：Shift+点选叠加/取消，Shift+空白拖拽框选；或顶栏「多选」开关（移动端）。多选后可一起拖拽/删除(Del)/复制(Ctrl+D)。</li>
       </ul>
       <p><span style="color:hsl(0,80%,60%);">● G 重力</span> = mg，竖直向下</p>
@@ -1029,7 +1033,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.14.0';
+const APP_VERSION = '3.15.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -2667,7 +2671,7 @@ function drawManualForces(ctx) {
 function drawDecomp(ctx) {
   const b = S.selected; if (!b || b.isStatic) return;
   const g = S.engine.gravity.y * LC.G0;
-  const forces = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * b.mass, dragModel: S.airDrag.model }).filter(f => S.forceFilters[f.type] !== false && f.mag > 0.5);
+  const forces = dispForces(b).filter(f => S.forceFilters[f.type] !== false && f.mag > 0.5);
   ctx.save(); ctx.setLineDash([4 / S.camera.zoom, 4 / S.camera.zoom]);
   forces.forEach(f => {
     const col = FORCE_META[f.type].color;
@@ -3483,6 +3487,111 @@ function renderMinimap() {
 }
 
 function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function dispForces(b) {
+  const g = S.engine.gravity.y * LC.G0;
+  const raw = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * b.mass, dragModel: S.airDrag.model });
+  const pl = b.plugin || (b.plugin = {});
+  const sm = pl._fSm || (pl._fSm = {});
+  const cnt = {};
+  const out = raw.map(f => {
+    const key = f.type + ':' + (cnt[f.type] = (cnt[f.type] || 0) + 1); // 同类型多接触各自平滑
+    const p = sm[key] || (sm[key] = { fx: f.fx, fy: f.fy });
+    const al = 0.35;
+    p.fx += (f.fx - p.fx) * al; p.fy += (f.fy - p.fy) * al;
+    let mag = Math.hypot(p.fx, p.fy);
+    if (p.disp != null && Math.abs(mag - p.disp) < 0.05) mag = p.disp; else p.disp = mag; // 死区止跳
+    return Object.assign({}, f, { fx: p.fx, fy: p.fy, mag });
+  });
+  // 冻结（先于平衡修正）：向量变化 <0.3N 且方向 <15° 沿用上次显示值，杜绝"零点几反复跳"
+  const fz = pl._fFz || (pl._fFz = {});
+  const cnt2 = {};
+  const frozen = out.map(f => {
+    const key = f.type + ':' + (cnt2[f.type] = (cnt2[f.type] || 0) + 1);
+    const q = fz[key];
+    const dir = Math.atan2(f.fy, f.fx);
+    if (q && Math.abs(f.mag - q.mag) < 0.3 && Math.abs(((dir - q.dir + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.26) {
+      return Object.assign({}, f, { fx: q.fx, fy: q.fy, mag: q.mag });
+    }
+    fz[key] = { fx: f.fx, fy: f.fy, mag: f.mag, dir };
+    return f;
+  });
+  // 近静平衡修正：速度/加速度≈0 时接触力重建残差会让静止物体显示"非平衡"，
+  // 将残差向量归入末个支持力（最小改动），使 ΣF=0，读数与教学一致
+  const speed = Math.hypot(b.velocity.x, b.velocity.y) * LC.VEL_TO_MS;
+  const acc = b.plugin && b.plugin._accel;
+  const aMag = acc ? Math.hypot(acc.x, acc.y) : 0;
+  if (speed < 0.03 && aMag < 0.1) {
+    // 近静时接触法线随微穿透翻转导致箭头方向抽搐：改用两物心连线稳定法线/切向
+    const byId = new Map(Matter.Composite.allBodies(S.engine.world).map(x => [x.id, x]));
+    frozen.forEach(f => {
+      if (f.type !== 'normal' && f.type !== 'friction') return;
+      const ob = f.other != null ? byId.get(f.other) : null;
+      if (!ob) return;
+      let dx = b.position.x - ob.position.x, dy = b.position.y - ob.position.y;
+      const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+      if (f.type === 'normal') { f.fx = dx * f.mag; f.fy = dy * f.mag; }
+      else { const tx = -dy, ty = dx; const s = (f.fx * tx + f.fy * ty) >= 0 ? 1 : -1; f.fx = tx * s * f.mag; f.fy = ty * s * f.mag; }
+    });
+    const bal = LC.balanceOf(frozen);
+    const normals = frozen.filter(f => f.type === 'normal');
+    if (normals.length && bal.mag > 1e-6) {
+      const n = normals[normals.length - 1];
+      n.fx -= bal.sumFx; n.fy -= bal.sumFy; n.mag = Math.hypot(n.fx, n.fy);
+    }
+  }
+  return frozen;
+}
+function drawFBD() {
+  const cv = $('prop-fbd'); if (!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth || 240, H = cv.clientHeight || 150;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const b = S.selected;
+  if (!b) { ctx.fillStyle = 'hsl(215 15% 55%)'; ctx.font = '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('选中物体查看自由体图', W / 2, H / 2); return; }
+  const cx = W / 2, cy = H / 2 + 4;
+  // 形状：居中固定（只随物体自转角旋转，不随位置移动）
+  let ext = 1, verts = null;
+  if (b.circleRadius) ext = b.circleRadius;
+  else { verts = LC.localVertices(b); ext = Math.max(...verts.map(v => Math.hypot(v.x, v.y))) || 1; }
+  const sc = 46 / ext;
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(b.angle);
+  ctx.beginPath();
+  if (verts) verts.forEach((v, i) => i ? ctx.lineTo(v.x * sc, v.y * sc) : ctx.moveTo(v.x * sc, v.y * sc));
+  else ctx.arc(0, 0, ext * sc, 0, Math.PI * 2);
+  ctx.closePath();
+  ctx.fillStyle = 'hsla(205,80%,60%,0.15)'; ctx.strokeStyle = 'hsl(205 80% 62%)'; ctx.lineWidth = 1.5;
+  ctx.fill(); ctx.stroke(); ctx.restore();
+  // 受力箭头：从形心出发，实时更新
+  const fs = dispForces(b).filter(f => f.mag > 0.05);
+  const maxMag = Math.max(...fs.map(f => f.mag), 1);
+  const pxN = 44 / maxMag;
+  ctx.font = '10px system-ui'; ctx.textAlign = 'left';
+  fs.forEach(f => {
+    const ux = f.fx / (f.mag || 1), uy = f.fy / (f.mag || 1);
+    const len = Math.max(14, f.mag * pxN);
+    const x2 = cx + ux * len, y2 = cy + uy * len;
+    const col = (FORCE_META[f.type] && FORCE_META[f.type].color) || 'hsl(0 0% 80%)';
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x2, y2); ctx.stroke();
+    const ah = 6;
+    ctx.beginPath(); ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - ux * ah - uy * ah * 0.6, y2 - uy * ah + ux * ah * 0.6);
+    ctx.lineTo(x2 - ux * ah + uy * ah * 0.6, y2 - uy * ah - ux * ah * 0.6);
+    ctx.closePath(); ctx.fill();
+    ctx.fillText(f.label + ' ' + f.mag.toFixed(1), x2 + 4, y2 + (uy > 0.3 ? 10 : -4));
+  });
+  const bal = LC.balanceOf(fs);
+  if (bal.mag > 0.05) {
+    const ux = bal.sumFx / bal.mag, uy = bal.sumFy / bal.mag;
+    const len = Math.max(14, Math.min(50, bal.mag * pxN));
+    ctx.strokeStyle = 'hsla(0,0%,100%,0.85)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + ux * len, cy + uy * len); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.fillStyle = 'hsl(45 90% 65%)'; ctx.beginPath(); ctx.arc(cx, cy, 2.2, 0, 7); ctx.fill();
+}
 function updateForceAnalysis() {
   const box = $('prop-forces'), sum = $('prop-force-sum');
   if (!box) return;
@@ -3491,7 +3600,7 @@ function updateForceAnalysis() {
   const g = S.engine.gravity.y * LC.G0;
   let html = '', totFx = 0, totFy = 0;
   list.forEach((b, idx) => {
-    const fs = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * b.mass, dragModel: S.airDrag.model });
+    const fs = dispForces(b);
     const bal = LC.balanceOf(fs);
     totFx += bal.sumFx; totFy += bal.sumFy;
     if (list.length > 4 && idx >= 2) return; // 整绳/大多选：只列前两个，其余计入合计，避免刷屏
@@ -3816,6 +3925,7 @@ function loop(now) {
     renderMinimap();
     updateDataPanel();
     updateForceAnalysis();
+    drawFBD();
     drawPlot();
     S._bottomInset = computeBottomInset();
     if (S.forceScale.mode === 'auto') $('force-scale-val').textContent = (S._pxPerN || 2.2).toFixed(1) + ' px/N';

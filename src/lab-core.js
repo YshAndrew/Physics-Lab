@@ -131,10 +131,10 @@
     contacts.forEach((c, i) => {
       const suffix = contacts.length > 1 ? String(i + 1) : '';
       if (c.N > 0.05) {
-        forces.push({ type: 'normal', label: 'N' + suffix, fx: c.nx * c.N, fy: c.ny * c.N, px: c.px, py: c.py, mag: c.N });
+        forces.push({ type: 'normal', label: 'N' + suffix, fx: c.nx * c.N, fy: c.ny * c.N, px: c.px, py: c.py, mag: c.N, other: c.other ? c.other.id : null });
       }
       if (c.fMag > 0.05) {
-        forces.push({ type: 'friction', label: 'f' + suffix, fx: c.fx, fy: c.fy, px: c.px, py: c.py, mag: c.fMag });
+        forces.push({ type: 'friction', label: 'f' + suffix, fx: c.fx, fy: c.fy, px: c.px, py: c.py, mag: c.fMag, other: c.other ? c.other.id : null });
       }
       cFx += c.nx * c.N + c.fx; cFy += c.ny * c.N + c.fy;
     });
@@ -272,9 +272,14 @@
       const pl = b.plugin || (b.plugin = {});
       const vx = b.velocity.x * VEL_TO_MS, vy = b.velocity.y * VEL_TO_MS;
       if (pl._prevV && dtSec > 0) {
-        pl._accel = { x: (vx - pl._prevV.x) / dtSec, y: (vy - pl._prevV.y) / dtSec };
+        const rx = (vx - pl._prevV.x) / dtSec, ry = (vy - pl._prevV.y) / dtSec;
+        pl._accelRaw = { x: rx, y: ry };
+        // 自适应 EMA：真实动力学突变(>1m/s²)直跟保证响应；微小抖动走平滑止抽搐
+        const d = pl._accel ? Math.hypot(rx - pl._accel.x, ry - pl._accel.y) : Infinity;
+        const al = d > 1 ? 1 : 0.3;
+        pl._accel = pl._accel ? { x: pl._accel.x + (rx - pl._accel.x) * al, y: pl._accel.y + (ry - pl._accel.y) * al } : { x: rx, y: ry };
       } else {
-        pl._accel = { x: 0, y: 0 };
+        pl._accel = { x: 0, y: 0 }; pl._accelRaw = { x: 0, y: 0 };
       }
       pl._prevV = { x: vx, y: vy };
     }
@@ -698,17 +703,17 @@
   /* ---------------- 教学场景预设 ---------------- */
   function ground(Matter, w) {
     return Matter.Bodies.rectangle(0, 400, w || 2400, 40, {
-      isStatic: true, friction: 0.5, restitution: 0.2, label: 'ground',
+      isStatic: true, friction: 0.5, restitution: 0, label: 'ground',
     });
   }
   function ball(Matter, x, y, r, opts) {
     return Matter.Bodies.circle(x, y, r, Object.assign({
-      friction: 0.08, restitution: 0.4, density: 0.001, label: 'ball',
+      friction: 0.08, restitution: 0, density: 0.001, label: 'ball',
     }, opts || {}));
   }
   function box(Matter, x, y, w, h, opts) {
     return Matter.Bodies.rectangle(x, y, w, h, Object.assign({
-      friction: 0.2, restitution: 0.15, density: 0.001, label: 'box',
+      friction: 0.2, restitution: 0, density: 0.001, label: 'box',
     }, opts || {}));
   }
   function setMass(Matter, b, kg) { Matter.Body.setMass(b, kg); return b; }
@@ -785,7 +790,7 @@
         const b = box(Matter, -50, 355, 50, 50, { friction: 0, frictionAir: 0, restitution: 0, label: '振子 1kg' });
         setMass(Matter, b, 1);
         const spr = Matter.Constraint.create({
-          bodyA: wall, bodyB: b, pointA: { x: 10, y: 100 }, pointB: { x: -25, y: 0 },
+          bodyA: wall, bodyB: b, pointA: { x: 10, y: 105 }, pointB: { x: -25, y: 0 },
           length: 300, stiffness: 0.0001, damping: 0, label: 'spring',
         });
         spr.plugin = { k: 20, c: 0.1 };
