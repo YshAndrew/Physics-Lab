@@ -57,6 +57,8 @@ const TOOLS = [
   { name: 'set_frictionless', description: '光滑无摩擦开关', inputSchema: { type: 'object', properties: { on: { type: 'boolean' } }, required: ['on'] } },
   { name: 'list_relations', description: '列出高中力学关系函数库(a–F、v–t、F–Δx、T–L等)，供"一个量变另一个量怎么变"出图', inputSchema: { type: 'object', properties: {} } },
   { name: 'relation_curve', description: '计算关系函数曲线点列(函数图线数据)', inputSchema: { type: 'object', properties: { id: { type: 'string' }, params: { type: 'object' }, n: { type: 'number' } }, required: ['id'] } },
+  { name: 'get_rope', description: '查询绳索参数(链节数/总长/段长/弹性/线密度/粗细/碰撞模式)', inputSchema: { type: 'object', properties: { ropeId: { type: 'string' } }, required: ['ropeId'] } },
+  { name: 'set_rope', description: '改绳参数: length/segLen/density/radius/mode(virtual|solid) 触发重建, stiffness/damping 原地调', inputSchema: { type: 'object', properties: { ropeId: { type: 'string' }, length: { type: 'number' }, segLen: { type: 'number' }, density: { type: 'number' }, radius: { type: 'number' }, mode: { type: 'string' }, stiffness: { type: 'number' }, damping: { type: 'number' } }, required: ['ropeId'] } },
 ];
 
 function callTool(name, a) {
@@ -95,6 +97,19 @@ function callTool(name, a) {
       if (!c) throw new Error('未知关系: ' + a.id);
       return text({ id: c.rel.id, formula: c.rel.formula, params: c.params, points: c.points });
     }
+    case 'get_rope': {
+      const info = LabCore.ropeInfo(engine, a.ropeId);
+      if (!info) throw new Error('未知绳索: ' + a.ropeId);
+      return text(info);
+    }
+    case 'set_rope': {
+      const { ropeId, stiffness, damping, ...patch } = a;
+      if (stiffness != null || damping != null) LabCore.setRopeTuning(Matter, engine, ropeId, { stiffness, damping });
+      if (Object.keys(patch).length) LabCore.rebuildRope(Matter, engine, ropeId, patch);
+      const info = LabCore.ropeInfo(engine, ropeId);
+      if (!info) throw new Error('未知绳索: ' + ropeId);
+      return text(info);
+    }
     default: throw new Error('未知工具: ' + name);
   }
 }
@@ -109,7 +124,7 @@ rl.on('line', line => {
   const { id, method, params } = msg;
   try {
     if (method === 'initialize') {
-      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.3.0' } });
+      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.4.0' } });
     } else if (method === 'notifications/initialized' || method === 'initialized') { /* no response */ }
     else if (method === 'ping') respond(id, {});
     else if (method === 'tools/list') respond(id, { tools: TOOLS });

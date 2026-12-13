@@ -317,38 +317,99 @@
   }
 
   let _ropeSeq = 1;
-  function makeRope(Matter, engine, bodyA, start, end, bodyB) {
-    const ropeId = 'rope_' + (_ropeSeq++);
+  const ROPE_DEFAULTS = { segLen: 0.16, stiffness: 0.9, damping: 0.1, density: 0.2, radius: 4, mode: 'virtual' };
+  let _ropeGroupSeq = 1;
+  function rotInv(p, body) {
+    const dx = p.x - body.position.x, dy = p.y - body.position.y;
+    const c = Math.cos(-body.angle), s = Math.sin(-body.angle);
+    return { x: dx * c - dy * s, y: dx * s + dy * c };
+  }
+  // 绳 = 链节链。mode: virtual(不碰撞,默认) / solid(链节间互不碰撞但可绕物体/滑轮)
+  // 实体化关键：同绳链节共享负 collisionFilter.group → 彼此永不碰撞；与外部物体按 category/mask 正常碰撞
+  function makeRope(Matter, engine, bodyA, start, end, bodyB, opts) {
+    const meta = Object.assign({ ropeId: 'rope_' + (_ropeSeq++) }, ROPE_DEFAULTS, opts || {});
+    meta.mode = meta.mode === 'solid' ? 'solid' : 'virtual';
+    meta.segLen = clamp(num(meta.segLen, 0.16), 0.04, 1);
+    meta.radius = clamp(num(meta.radius, 4), 1.5, 12);
+    meta.density = clamp(num(meta.density, 0.2), 0.01, 5);
+    meta.stiffness = clamp(num(meta.stiffness, 0.9), 0.02, 1);
+    meta.damping = clamp(num(meta.damping, 0.1), 0, 1);
     const chainLen = Math.hypot(end.x - start.x, end.y - start.y);
-    const linkSize = 6, linkGap = linkSize * 2.8;
-    const linkCount = Math.max(2, Math.min(16, Math.floor(chainLen / linkGap)));
+    const segPx = Math.max(6, meta.segLen * PX_PER_M);
+    const linkCount = Math.max(2, Math.min(80, Math.round(chainLen / segPx)));
     const dx = (end.x - start.x) / linkCount, dy = (end.y - start.y) / linkCount;
+    const segActual = Math.hypot(dx, dy);
+    const gid = -(_ropeGroupSeq++);
+    const localA = bodyA ? rotInv(start, bodyA) : null;
+    const localB = bodyB && bodyB !== bodyA ? rotInv(end, bodyB) : null;
     const links = [];
     let prev = bodyA;
+    const mkJoint = (a, b, pa, pb) => {
+      const j = Matter.Constraint.create({ bodyA: a, bodyB: b, pointA: pa || { x: 0, y: 0 }, pointB: pb || { x: 0, y: 0 }, length: segActual, stiffness: meta.stiffness, damping: meta.damping, label: 'rope_joint' });
+      j.plugin = { ropeId: meta.ropeId }; // Constraint.create 会丢弃 plugin 选项，须创建后赋值
+      Matter.Composite.add(engine.world, j);
+      return j;
+    };
     for (let i = 1; i < linkCount; i++) {
-      const link = Matter.Bodies.circle(start.x + dx * i, start.y + dy * i, linkSize, {
-        friction: 0.1, restitution: 0.05, density: 0.0005, isSensor: true, label: 'rope_link',
-      });
-      link.plugin = { ropeId };
+      const link = Matter.Bodies.circle(start.x + dx * i, start.y + dy * i, meta.radius, { friction: 0.1, restitution: 0.05, label: 'rope_link' });
+      Matter.Body.setMass(link, Math.max(0.005, meta.density * meta.segLen)); // 质量由线密度×段长导出，不单独暴露
+      link.collisionFilter = meta.mode === 'solid'
+        ? { group: gid, category: 1, mask: 0xFFFFFFFF }
+        : { group: 0, category: 1, mask: 0 };
+      link.plugin = { ropeId: meta.ropeId, rope: Object.assign({}, meta) };
       Matter.Composite.add(engine.world, link);
       links.push(link);
-      const joint = Matter.Constraint.create({
-        bodyA: prev, bodyB: link, length: Math.hypot(dx, dy),
-        stiffness: 0.6, damping: 0.2, label: 'rope_joint',
-      });
-      joint.plugin = { ropeId }; // Constraint.create 会丢弃 plugin 选项，须创建后赋值
-      Matter.Composite.add(engine.world, joint);
+      mkJoint(prev, link, i === 1 ? localA : null, null);
       prev = link;
     }
-    if (bodyB && bodyB !== bodyA) {
-      const joint = Matter.Constraint.create({
-        bodyA: prev, bodyB, length: Math.hypot(dx, dy),
-        stiffness: 0.6, damping: 0.2, label: 'rope_joint',
-      });
-      joint.plugin = { ropeId };
-      Matter.Composite.add(engine.world, joint);
-    }
-    return { ropeId, links };
+    const hasB = !!localB;
+    if (hasB) mkJoint(prev, bodyB, null, localB);
+    meta.length = segActual * (linkCount - 1 + (hasB ? 1 : 0)) / PX_PER_M;
+    links.forEach(l => { l.plugin.rope = Object.assign({}, meta); });
+    return { ropeId: meta.ropeId, links, meta };
+  }
+  function ropeParts(engine, ropeId) {
+    return {
+      links: Matter_allBodies(engine).filter(b => b.plugin && b.plugin.ropeId === ropeId),
+      joints: Matter_allConstraints(engine).filter(c => c.plugin && c.plugin.ropeId === ropeId),
+    };
+  }
+  function ropeInfo(engine, ropeId) {
+    const { links, joints } = ropeParts(engine, ropeId);
+    if (!links.length) return null;
+    const meta = Object.assign({}, links[0].plugin.rope);
+    // length = 实测跨距（含弹性伸长）；restLength = 自然长
+    const span = joints.reduce((s, j) => {
+      const pa = anchorWorld(j.bodyA, j.pointA), pb = anchorWorld(j.bodyB, j.pointB);
+      return s + Math.hypot(pb.x - pa.x, pb.y - pa.y);
+    }, 0) / PX_PER_M;
+    return { ropeId, meta, linkCount: links.length, length: span, restLength: meta.length };
+  }
+  // 弹性/阻尼原地调（不重建链节）
+  function setRopeTuning(Matter, engine, ropeId, tune) {
+    const { links, joints } = ropeParts(engine, ropeId);
+    joints.forEach(j => { if (tune.stiffness != null) j.stiffness = clamp(num(tune.stiffness, j.stiffness), 0.02, 1); if (tune.damping != null) j.damping = clamp(num(tune.damping, j.damping), 0, 1); });
+    links.forEach(l => { Object.assign(l.plugin.rope, { stiffness: joints[0] ? joints[0].stiffness : l.plugin.rope.stiffness, damping: joints[0] ? joints[0].damping : l.plugin.rope.damping }); });
+    return ropeInfo(engine, ropeId);
+  }
+  // 重建绳：长度/段长/线密度/粗细/碰撞模式变化时按新参数重布链节，保留两端锚接
+  function rebuildRope(Matter, engine, ropeId, patch) {
+    const { links, joints } = ropeParts(engine, ropeId);
+    if (!links.length || !joints.length) return null;
+    const meta = Object.assign({}, links[0].plugin.rope, patch || {}, { ropeId });
+    const isLink = b => b && b.plugin && b.plugin.ropeId === ropeId;
+    const first = joints[0], last = joints[joints.length - 1];
+    const bodyA = first.bodyA && !isLink(first.bodyA) ? first.bodyA : null;
+    const hasB = last.bodyB && !isLink(last.bodyB);
+    const bodyB = hasB ? last.bodyB : null;
+    const start = bodyA ? anchorWorld(bodyA, first.pointA) : { x: links[0].position.x, y: links[0].position.y };
+    const oldEnd = hasB ? anchorWorld(bodyB, last.pointB) : { x: links[links.length - 1].position.x, y: links[links.length - 1].position.y };
+    const oldLen = Math.hypot(oldEnd.x - start.x, oldEnd.y - start.y) || 1;
+    const newLenPx = clamp(num(meta.length, oldLen / PX_PER_M), 0.1, 40) * PX_PER_M;
+    const end = hasB ? oldEnd : { x: start.x + (oldEnd.x - start.x) / oldLen * newLenPx, y: start.y + (oldEnd.y - start.y) / oldLen * newLenPx };
+    links.forEach(b => Matter.Composite.remove(engine.world, b));
+    joints.forEach(c => Matter.Composite.remove(engine.world, c));
+    return makeRope(Matter, engine, bodyA, start, end, bodyB, meta);
   }
 
   /* ---------------- 序列化 ---------------- */
@@ -374,6 +435,7 @@
           showForces: pl.showForces !== false,
           fx: pl.fx || 0, fy: pl.fy || 0,
           ropeId: pl.ropeId || null,
+          rope: pl.rope || null,
           manualForces: Array.isArray(pl.manualForces) ? pl.manualForces.map(f => ({ label: f.label, fx: f.fx, fy: f.fy })) : null,
         };
         if (b.circleRadius) base.kind = 'circle', base.r = b.circleRadius;
@@ -414,6 +476,7 @@
     if (!data || !Array.isArray(data.bodies)) throw new Error('无效场景数据');
     Matter.Composite.clear(engine.world, false);
     engine.gravity.y = (data.gravity != null ? data.gravity : G0) / G0;
+    const ropeGid = new Map();
     const bodies = data.bodies.filter(bd => bd && Number.isFinite(bd.x) && Number.isFinite(bd.y)).map(bd => {
       bd = Object.assign({}, bd, { x: clamp(bd.x, -1e6, 1e6), y: clamp(bd.y, -1e6, 1e6) });
       if (Array.isArray(bd.verts)) bd.verts = bd.verts.filter(v => v && Number.isFinite(v.x) && Number.isFinite(v.y));
@@ -436,8 +499,17 @@
         showForces: bd.showForces !== false,
         fx: clamp(num(bd.fx, 0), -500, 500), fy: clamp(num(bd.fy, 0), -500, 500),
         ropeId: bd.ropeId || null, _prevV: null, _accel: null,
+        rope: bd.rope || null,
         manualForces: Array.isArray(bd.manualForces) ? bd.manualForces.map(f => ({ label: f.label, fx: num(f.fx, 0), fy: num(f.fy, 0) })) : null,
       };
+      if (bd.rope) {
+        // 同绳链节共享负 group：彼此不碰撞、与外部物体碰撞（实体化）
+        if (!ropeGid.has(bd.ropeId)) ropeGid.set(bd.ropeId, -(_ropeGroupSeq++));
+        b.collisionFilter = bd.rope.mode === 'solid'
+          ? { group: ropeGid.get(bd.ropeId), category: 1, mask: 0xFFFFFFFF }
+          : { group: 0, category: 1, mask: 0 };
+        Matter.Body.setMass(b, Math.max(0.005, num(bd.rope.density, 0.2) * num(bd.rope.segLen, 0.16)));
+      }
       return b;
     });
     Matter.Composite.add(engine.world, bodies);
@@ -855,5 +927,6 @@
     bindMatter, SCHEMA_VERSION,
     on, off, emit, EVENTS, registerPreset, registerTemplate, registerForceType, FORCE_TYPES,
     QUANTITIES, RELATIONS, relationCurve, sampleQuantity,
+    ROPE_DEFAULTS, ropeParts, ropeInfo, setRopeTuning, rebuildRope,
   };
 });

@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.3.0"></script>
+<script src="lab-core.js?v=3.4.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -174,6 +174,9 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 .hidden-panel { display: none; }
 #prop-panel .hidden-panel { display: none; }
 #prop-panel .pbody { padding: 12px; display: flex; flex-direction: column; gap: 10px; max-height: 56vh; overflow-y: auto; }
+/* 绳链节不暴露单节尺寸/质量：收归绳级参数 */
+#prop-body-rows.rope-sel #prop-size-wh, #prop-body-rows.rope-sel #prop-size-r, #prop-body-rows.rope-sel #prop-mass-wrap { display: none; }
+#prop-rope-rows { order: -1; } /* 绳参数置顶，免滚动 */
 .prop-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .prop-row .label-sm { flex-shrink: 0; }
 .prop-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -510,7 +513,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <div class="prop-row"><span class="label-sm">半径 (m)</span><input type="number" id="prop-r" step="0.05" min="0.05" max="10" aria-label="半径"></div>
       </div>
       <div class="sep-v" style="width:auto;height:1px;margin:2px 0;"></div>
-      <div>
+      <div id="prop-mass-wrap">
         <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">质量 (kg)</span><input type="number" id="prop-mass" step="0.1" min="0.1" max="200" aria-label="质量"></div>
         <input type="range" id="prop-mass-range" min="0.1" max="50" step="0.1" value="1" aria-label="质量滑块">
       </div>
@@ -561,6 +564,34 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <div class="prop-grid2">
           <button id="btn-delete-con" class="ctrl-btn danger small">删除约束</button>
         </div>
+      </div>
+      <div id="prop-rope-rows" class="hidden-panel">
+        <div class="prop-row"><span class="label-sm">绳索</span><span id="rope-id" class="value-mono">—</span></div>
+        <div class="prop-row"><span class="label-sm">链节数</span><span id="rope-count" class="value-mono">—</span></div>
+        <div>
+          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">总长 (m)</span><input type="number" id="rope-length" step="0.1" min="0.2" max="30" aria-label="绳总长"></div>
+          <input type="range" id="rope-length-range" min="0.2" max="10" step="0.1" value="2" aria-label="绳总长滑块">
+        </div>
+        <div>
+          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">段长 (m)·精度</span><input type="number" id="rope-seg" step="0.02" min="0.04" max="1" aria-label="段长"></div>
+          <input type="range" id="rope-seg-range" min="0.04" max="0.5" step="0.02" value="0.16" aria-label="段长滑块">
+        </div>
+        <div>
+          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">弹性(刚度)</span><input type="number" id="rope-stiff" step="0.05" min="0.02" max="1" aria-label="绳刚度"></div>
+          <input type="range" id="rope-stiff-range" min="0.02" max="1" step="0.02" value="0.9" aria-label="绳刚度滑块">
+        </div>
+        <div>
+          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">线密度 (kg/m)</span><input type="number" id="rope-density" step="0.05" min="0.01" max="5" aria-label="线密度"></div>
+          <input type="range" id="rope-density-range" min="0.01" max="2" step="0.05" value="0.2" aria-label="线密度滑块">
+        </div>
+        <div>
+          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">粗细 (px)</span><input type="number" id="rope-radius" step="0.5" min="1.5" max="12" aria-label="绳粗细"></div>
+          <input type="range" id="rope-radius-range" min="1.5" max="10" step="0.5" value="4" aria-label="粗细滑块">
+        </div>
+        <div class="prop-row"><span class="label-sm">阻尼</span><input type="number" id="rope-damping" step="0.05" min="0" max="1" aria-label="绳阻尼"></div>
+        <div class="prop-row"><span class="label-sm">碰撞</span><select id="rope-mode" aria-label="绳碰撞模式"><option value="virtual">虚拟(穿过物体)</option><option value="solid">实体(绕物体/滑轮)</option></select></div>
+        <div class="muted" style="font-size:11px">链节大小/质量由段长·线密度·粗细导出，不单独编辑；实体化时同绳链节互不碰撞、可搭在滑轮或物体上。</div>
+        <div class="prop-grid2"><button id="btn-delete-rope" class="ctrl-btn danger small">删除整绳</button></div>
       </div>
     </div>
   </div>
@@ -836,6 +867,13 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <li><b>编辑约束</b>：直接<b>点击绳/杆/弹簧</b>选中 → 右侧改<b>长度</b>（绳索整组）、弹簧劲度 k、阻尼；可删除约束。</li>
         <li><b>右键 / 长按</b>：复制、切换静态、聚焦、删除。</li>
       </ul>
+      <h3>🪢 绳索（选中任意链节=整绳）</h3>
+      <ul>
+        <li>绳级参数：<b>总长 / 段长(精度) / 弹性(刚度) / 线密度 / 粗细 / 阻尼 / 碰撞模式</b>。链节大小与质量由段长×线密度×粗细导出，不单独编辑。</li>
+        <li><b>总长或段长改变时链节数自动重布</b>：绳越长/段长越短，链节越多、越精确（上限 80 节）。</li>
+        <li><b>虚拟</b>=链节不碰撞（穿过物体，默认）；<b>实体</b>=同绳链节互不碰撞但可搭在滑轮/物体上绕过拉动——滑轮组、绕柱拉绳场景用实体。</li>
+        <li>弹性(刚度) 0.02–1：低=橡皮绳明显伸长，高≈不可伸长绳；面板「总长」显示实测跨距（含伸长）。</li>
+      </ul>
       <h3>🎮 视图操作（找不到物体看这里）</h3>
       <ul>
         <li><b>平移</b>：空格+拖拽 / 鼠标中键 / 触屏拖空白。平移<b>不会</b>取消选中。</li>
@@ -964,7 +1002,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.3.0';
+const APP_VERSION = '3.4.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -1007,6 +1045,7 @@ const S = {
   // M7 关系图线：实时 X-Y 采样 + 关系函数扫描
   plot: { open: false, x: 't', y: 'v', buf: [], max: 1500, hold: false, origin: null },
   sweep: { rel: 'n2-aF', params: {}, ghost: null },
+  ropeDefaults: { segLen: 0.16, stiffness: 0.9, damping: 0.1, density: 0.2, radius: 4, mode: 'virtual' },
   tool: 'select',
   showForces: true, showGrid: true, showTrails: false, showVectors: false,
   showLabels: false, throwRelease: false,
@@ -1578,8 +1617,9 @@ function finishCreate(wp) {
   } else if (c.type === 'ropechain') {
     if (c.bodyA) {
       const bodyB = bodyAt(end.x, end.y);
-      LC.makeRope(M, S.engine, c.bodyA, start, end, bodyB && bodyB !== c.bodyA ? bodyB : null);
+      LC.makeRope(M, S.engine, c.bodyA, start, end, bodyB && bodyB !== c.bodyA ? bodyB : null, S.ropeDefaults);
       pushHistory(); updateCounts();
+      toast('绳索已连接（' + (S.ropeDefaults.mode === 'solid' ? '实体' : '虚拟') + '，选中可改弹性/精度/碰撞）', 'success');
     }
   }
 }
@@ -1631,6 +1671,8 @@ function duplicateSelection() {
 
 /* ---------------- 选择 ---------------- */
 function selectBody(body) {
+  const rid = body && body.plugin && body.plugin.ropeId;
+  if (rid) { const links = LC.ropeParts(S.engine, rid).links; if (links.length) { setSelection(links); return; } }
   S.selected = body; S.selectedConstraint = null; S.selection = body ? [body] : [];
   $('prop-body-rows').classList.remove('hidden-panel');
   $('prop-constraint-rows').classList.add('hidden-panel');
@@ -1644,6 +1686,8 @@ function selectBody(body) {
   LC.emit('select', { body: body || null });
 }
 function selectConstraint(con) {
+  const rid = con.plugin && con.plugin.ropeId;
+  if (rid) { const links = LC.ropeParts(S.engine, rid).links; if (links.length) { setSelection(links); return; } }
   S.selected = null; S.selectedConstraint = con; S.selection = [];
   setFollow(false);
   $('prop-body-rows').classList.add('hidden-panel');
@@ -1681,8 +1725,21 @@ function toggleSelect(body) {
   LC.emit('select', { body: S.selected, selection: S.selection.slice() });
 }
 function setSelection(list) {
+  // 绳链节选中即整绳：展开为全组链节，组拖拽/删除/参数都按整绳操作
+  const expanded = [];
+  list.forEach(b => {
+    const rid = b.plugin && b.plugin.ropeId;
+    if (rid) LC.ropeParts(S.engine, rid).links.forEach(l => { if (expanded.indexOf(l) < 0) expanded.push(l); });
+    else if (expanded.indexOf(b) < 0) expanded.push(b);
+  });
+  list = expanded;
   S.selection = list.slice(); S.selected = list[0] || null; S.selectedConstraint = null;
   plotReset();
+  $('prop-body-rows').classList.remove('hidden-panel');
+  $('prop-constraint-rows').classList.add('hidden-panel');
+  if (window.innerWidth > 1366) $('prop-panel').classList.remove('hidden-panel');
+  $('data-panel').classList.add('show');
+  if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'flex';
   if (!list.length) { deselectBody(); return; }
   $('prop-body-rows').classList.remove('hidden-panel');
   $('prop-constraint-rows').classList.add('hidden-panel');
@@ -2229,6 +2286,23 @@ function setupPropertyPanel() {
   bindCon('con-length', 'con-length-range', () => conTotal() / PXM, v => { const g = ropeGroup(c()); const per = Math.max(10, v * PXM) / g.length; g.forEach(x => x.length = per); }, 0.1, 30);
   bindCon('con-k', 'con-k-range', () => (c().plugin && c().plugin.k) || 20, v => { ropeGroup(c()).forEach(x => { x.plugin = x.plugin || {}; x.plugin.k = v; }); }, 1, 500);
   bindCon('con-damping', null, () => c().damping, v => { ropeGroup(c()).forEach(x => x.damping = v); }, 0, 1);
+  // M8 绳级参数：链节大小/质量不单独暴露，由段长/线密度/粗细导出
+  const ropeIdOf = () => S.selected && S.selected.plugin && S.selected.plugin.ropeId;
+  const ropeMeta = () => { const id = ropeIdOf(); const i = id && LC.ropeInfo(S.engine, id); return i ? i.meta : LC.ROPE_DEFAULTS; };
+  const ropeRebuild = patch => {
+    const id = ropeIdOf(); if (!id) return;
+    const r = LC.rebuildRope(window.Matter, S.engine, id, patch);
+    if (r) { setSelection(r.links); updateCounts(); scheduleAutosave(); }
+  };
+  const ropeTune = patch => { const id = ropeIdOf(); if (!id) return; LC.setRopeTuning(window.Matter, S.engine, id, patch); scheduleAutosave(); };
+  bindProp('rope-length', 'rope-length-range', () => { const i = LC.ropeInfo(S.engine, ropeIdOf()); return i ? i.length : 2; }, (b, v) => ropeRebuild({ length: v }), 0.2, 30);
+  bindProp('rope-seg', 'rope-seg-range', () => ropeMeta().segLen, (b, v) => ropeRebuild({ segLen: v }), 0.04, 1);
+  bindProp('rope-stiff', 'rope-stiff-range', () => ropeMeta().stiffness, (b, v) => ropeTune({ stiffness: v }), 0.02, 1);
+  bindProp('rope-density', 'rope-density-range', () => ropeMeta().density, (b, v) => ropeRebuild({ density: v }), 0.01, 5);
+  bindProp('rope-radius', 'rope-radius-range', () => ropeMeta().radius, (b, v) => ropeRebuild({ radius: v }), 1.5, 12);
+  bindProp('rope-damping', null, () => ropeMeta().damping, (b, v) => ropeTune({ damping: v }), 0, 1);
+  $('rope-mode').addEventListener('change', e => { ropeRebuild({ mode: e.target.value }); pushHistory(); });
+  $('btn-delete-rope').addEventListener('click', () => { if (S.selected) removeBody(S.selected); });
   $('btn-delete-con').addEventListener('click', () => { if (c()) removeConstraint(c()); });
 
   $('prop-static').addEventListener('click', function () {
@@ -2251,6 +2325,26 @@ function setupPropertyPanel() {
 function updatePropertyPanel() {
   const b = S.selected;
   if (!b) return;
+  const rid = b.plugin && b.plugin.ropeId;
+  $('prop-rope-rows').classList.toggle('hidden-panel', !rid);
+  $('prop-body-rows').classList.toggle('rope-sel', !!rid);
+  if (rid) {
+    const info = LC.ropeInfo(S.engine, rid);
+    if (info) {
+      $('prop-title').textContent = '绳索 · ' + info.linkCount + ' 节';
+      $('prop-type').textContent = '绳索(整绳已选)';
+      $('rope-id').textContent = rid;
+      $('rope-count').textContent = info.linkCount + ' 节 / ' + info.length.toFixed(2) + ' m';
+      const setR = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
+      setR('rope-length', +info.length.toFixed(2)); setR('rope-length-range', LC.clamp(info.length, 0.2, 10));
+      setR('rope-seg', info.meta.segLen); setR('rope-seg-range', info.meta.segLen);
+      setR('rope-stiff', info.meta.stiffness); setR('rope-stiff-range', info.meta.stiffness);
+      setR('rope-density', info.meta.density); setR('rope-density-range', LC.clamp(info.meta.density, 0.01, 2));
+      setR('rope-radius', info.meta.radius); setR('rope-radius-range', LC.clamp(info.meta.radius, 1.5, 10));
+      setR('rope-damping', info.meta.damping);
+      if (document.activeElement !== $('rope-mode')) $('rope-mode').value = info.meta.mode;
+    }
+  }
   $('prop-type').textContent = b.label || 'body';
   const set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
   // 静态物体质量为无穷大，禁用质量编辑，避免向输入框写入 Infinity
@@ -3204,10 +3298,11 @@ function updateForceAnalysis() {
   if (!list.length) { box.innerHTML = ''; sum.textContent = '—'; return; }
   const g = S.engine.gravity.y * LC.G0;
   let html = '', totFx = 0, totFy = 0;
-  list.forEach(b => {
+  list.forEach((b, idx) => {
     const fs = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * b.mass, dragModel: S.airDrag.model });
     const bal = LC.balanceOf(fs);
     totFx += bal.sumFx; totFy += bal.sumFy;
+    if (list.length > 4 && idx >= 2) return; // 整绳/大多选：只列前两个，其余计入合计，避免刷屏
     if (list.length > 1) html += '<div style="color:hsl(205 80% 75%);margin-top:4px;">' + escHtml(b.label) + '</div>';
     fs.forEach(f => {
       const deg = ((-Math.atan2(f.fy, f.fx) * 180 / Math.PI) + 360) % 360;
@@ -3215,7 +3310,7 @@ function updateForceAnalysis() {
     });
     html += '<div style="display:flex;justify-content:space-between;gap:6px;color:' + (bal.balanced ? 'hsl(140 70% 60%)' : 'hsl(45 90% 65%)') + ';"><span>ΣF</span><span class="value-mono">' + bal.mag.toFixed(2) + ' N ' + (bal.balanced ? '平衡' : '非平衡') + '</span></div>';
   });
-  box.innerHTML = html;
+  box.innerHTML = html + (list.length > 4 ? '<div class="muted" style="font-size:11px;margin-top:4px">… 其余 ' + (list.length - 2) + ' 个物体计入合计</div>' : '');
   sum.textContent = list.length > 1 ? '合计 ' + Math.hypot(totFx, totFy).toFixed(2) + ' N' : '';
 }
 function updateDataPanel() {
@@ -3673,6 +3768,16 @@ window.PhysicsLab = {
   QUANTITIES: LC.QUANTITIES, RELATIONS: LC.RELATIONS, relationCurve: LC.relationCurve,
   getPlot: () => ({ x: S.plot.x, y: S.plot.y, t: S.simTime, points: S.plot.buf.slice() }),
   openPlot: on => togglePlot(on), openSweep: () => openSweep(),
+  ropeInfo: id => LC.ropeInfo(S.engine, id),
+  engine: () => S.engine,
+  makeRope: (aId, start, end, bId, opts) => {
+    const a = bodyById(aId), b = bId ? bodyById(bId) : null;
+    if (!a) return null;
+    const r = LC.makeRope(window.Matter, S.engine, a, start, end, b, Object.assign({}, S.ropeDefaults, opts || {}));
+    pushHistory(); updateCounts(); return r;
+  },
+  setRope: (id, patch) => { const r = LC.rebuildRope(window.Matter, S.engine, id, patch); if (r) { pushHistory(); updateCounts(); } return r; },
+  tuneRope: (id, patch) => LC.setRopeTuning(window.Matter, S.engine, id, patch),
   on: LC.on, off: LC.off, emit: LC.emit, EVENTS: LC.EVENTS,
   registerPreset: LC.registerPreset, registerTemplate: LC.registerTemplate, registerForceType: LC.registerForceType,
   loadPreset: (id) => loadPreset(id),

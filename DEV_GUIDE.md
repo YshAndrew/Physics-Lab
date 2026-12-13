@@ -288,3 +288,13 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 🟡 **图线导出**：PNG/SVG 导出进实验报告(buildReport 已含 canvas 截图，可加图线页)。
 - 🟡 **坐标轴交互**：框选缩放/双击复位/对数轴；当前 drawXY 为自动量程，改量程时保持 ghost 可比。
 - 🟢 **关系库扩充**：registerRelation(def) 注册接口(照 registerPreset 模式校验+去重+卸载)，让插件贡献关系曲线。
+
+## 19. M8 绳系统重构（v3.4.0）
+根因与修法：① 旧 makeRope 刚度写死 0.6 且 con-k 只写 plugin.k 不落地 → 现 stiffness/damping 进 Constraint 并由 setRopeTuning 原地调；② 旧链节数=min(16, len/16.8px) 与长度弱耦合且改长度只缩放 joint.length → 现 rebuildRope 按 segLen 重布链节并保留锚接(pointA/pointB 局部坐标)；③ 旧 isSensor:true 全虚拟 → 现 mode solid 用同绳负 group 解决"链节互撞"老问题（Matter 规则：同负 group 永不互撞，与 group 0 外物按 mask 碰撞）；④ 链节尺寸/质量曾进通用属性面板 → 现 rope-sel 类隐藏尺寸/质量行，绳级参数面板 order:-1 置顶。
+序列化：bodies[].rope 存 meta；deserialize 用 ropeGid Map 保证同绳共享 group。
+### 19.1 给 D 的攻坚点
+- 🔴 **滑轮组约束**：实体绳+滑轮目前靠碰撞近似；理想滑轮应让绳两侧张力相等、滑轮只改方向——用 Constraint 绕过滑轮切点+动滑轮运动学约束建模，与碰撞版对照误差。
+- 🔴 **绳-物缠绕稳定性**：实体绳高速绕柱时链节穿透/抖动；提高 positionIterations、链节半径与段长比约束(segLen≥2.2r)、CCD 或子步。
+- 🟡 **绳张力可视化**：沿绳按 joint 冲量画张力色带+端点张力读数（教学：轻绳张力处处相等近似）。
+- 🟡 **断裂模型**：张力超阈值删 joint 成两段绳（题目：绳断后运动）。
+- 🟢 **registerRopePreset**：绳默认参数预设(棉绳/橡皮绳/钢丝)一键切换。
