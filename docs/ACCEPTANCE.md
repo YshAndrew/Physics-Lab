@@ -1,6 +1,6 @@
 # 验收矩阵（黑客松四目标 × 证据 × 测试卡）
 
-版本基线：v3.16.0（commit 15d969a）。回归：`npm test` 13 套件 **148 断言**全绿；13 预设 180 步无 NaN；MCP smoke（scripts/mcp-demo.mjs）苏格拉底素材数值正确（N=15.46N、去摩擦 a 0→4.91）。
+版本基线：v3.16.0（commit 15d969a）。回归：`npm test` 13 套件 **156 断言**全绿；14 预设 180 步无 NaN；MCP smoke（scripts/mcp-demo.mjs）苏格拉底素材数值正确（N=15.46N、去摩擦 a 0→4.91）。
 
 ## 目标 1：学生易用、操作符合直觉、快速建立正确物理直觉
 
@@ -18,7 +18,7 @@
 
 | 验收点 | 证据 | 测试卡 |
 |---|---|---|
-| 13 教学预设 + 场景库独立入口 | preset-modal；13 预设 NaN sweep | T1 |
+| 14 教学预设 + 场景库独立入口 | preset-modal；14 预设 NaN sweep | T1 |
 | 参数化题目模板（已知量标注+步骤） | template-modal；斜面模板加载实证 | T2 |
 | 静力学手动受力图 MVP：拖拽画力+检查对照+正交分解 | v3.2 manualCheck/matchForces | T3 |
 | 投影模式隐藏编辑 UI，课堂只留演示 | projection class 审计 | T4 |

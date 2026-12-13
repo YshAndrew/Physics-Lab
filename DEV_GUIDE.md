@@ -516,3 +516,15 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 **教学闭环锚点**：QUIZZES.curve（3 题）/PATH_ORDER 第 7 位 'curve'/AI bank curve/buildReport「## 曲面」+向心校验（N−mg≈mv²/r）/facade worldToScreen（screen=world*zoom+cam，canvas 相对+rect）。
 
 **验证**：152 断言；桌面 μ0.8 重建/自测 3 题/报告含向心校验/整组拖拽 cx+173.5 弧不散；移动 390 μ 行在面板内。
+
+## 36. M29 曲面题目模板/凸弧过山车/自测映射（v3.19.0，U 已交付）
+
+**模板**：tpl-curve（params m/r/μ；build 用 createCurve segDeg=3 + 球 friction=1 使 μ 全效 + setMass；known 三条标注 m/r/μ；steps 给 h=r(1−cos70°)、v=√(2gh)、N=mg(3−2cos70°)）。**注意**：模板卡片 click 只 selectTemplate，加载须点 #btn-template-load（自动化别只点卡片）。
+
+**预设 coaster**：hill r=2m span160 segDeg3 μ0.02；球初速 3.2/VEL_TO_MS px/step（**换算只除 VEL_TO_MS，别乘 dt 因子**，踩过）；3.2<√(gr)=4.43 贴弧滚落，摇杆加大即脱离——拱顶 N=mg−mv²/r 与脱离条件 v=√(gr) 的活演示。
+
+**自测映射**：openQuiz 增 TPL_QUIZ={tpl-ramp:ramp, tpl-projectile:projectile, tpl-pendulum:pendulum, tpl-curve:curve}；此前模板自测一律回退 demo（2 题），现按考点出题。
+
+**计数同步**：PRESETS 14 → m9/m11/m12/m13 断言与文案、帮助/引导"14 个教学实验"、PATH_ORDER 插 coaster、AI bank coaster、QUIZZES.coaster 2 题。
+
+**验证**：156 断言；桌面模板加载已知量标注渲染/过山车拱顶滚落跟随/FBD N=11.8N；移动 390 模板弹窗无溢出 4 卡。

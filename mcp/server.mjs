@@ -127,7 +127,7 @@ rl.on('line', line => {
   const { id, method, params } = msg;
   try {
     if (method === 'initialize') {
-      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.18.1' } });
+      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.19.0' } });
     } else if (method === 'notifications/initialized' || method === 'initialized') { /* no response */ }
     else if (method === 'ping') respond(id, {});
     else if (method === 'tools/list') respond(id, { tools: TOOLS });

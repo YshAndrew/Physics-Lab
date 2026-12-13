@@ -831,6 +831,17 @@
       },
     },
     {
+      id: 'coaster', name: '凸弧过山车(拱顶失稳)', desc: '球以初速过拱顶：N=mg−mv²/r，速度够大即脱离（默认跟随）', follow: '过山车球', segDeg: 3,
+      build(Matter, engine) {
+        const g = ground(Matter);
+        const r = 2 * PX_PER_M;
+        createCurve(Matter, engine, { cx: 0, cy: 200, r, spanDeg: 160, kind: 'hill', friction: 0.02, segDeg: 3 });
+        const b = ball(Matter, -6, 200 - r - 16, 14, { restitution: 0, label: '过山车球', friction: 0.02 });
+        Matter.Body.setVelocity(b, { x: 3.2 / VEL_TO_MS, y: 0 }); // 3.2 m/s < √(gr)=4.43 → 贴弧滚落；摇杆加大即脱离
+        Matter.Composite.add(engine.world, [g, b]);
+      },
+    },
+    {
       id: 'curve', name: '曲面槽(能量守恒)', desc: '圆弧槽内小球往复：最低点速度最大、N>mg，势能与动能互换（定性；60Hz 分段接触有数值耗散，默认跟随）', follow: '曲面球', segDeg: 3,
       build(Matter, engine) {
         const g = ground(Matter);
@@ -1092,6 +1103,42 @@
           '① 小角近似周期 T=2π√(L/g)=' + T.toFixed(2) + ' s（与 m 无关）。',
           '② 能量守恒求最低点速度：½mv²=mgL(1−cosθ₀) → v=' + v.toFixed(2) + ' m/s。',
           '③ 最低点牛顿第二定律：T−mg=mv²/L → T=mg+mv²/L=' + Tb.toFixed(1) + ' N。',
+        ];
+      },
+    },
+    {
+      id: 'tpl-curve', name: '圆弧槽压力', desc: '填 m/r/μ 生成圆弧槽题，含槽底速度与向心支持力',
+      params: [
+        { key: 'm', label: '球质量 m', unit: 'kg', min: 0.5, max: 5, step: 0.5, def: 1 },
+        { key: 'r', label: '槽半径 r', unit: 'm', min: 1, max: 4, step: 0.5, def: 2.5 },
+        { key: 'mu', label: '摩擦系数 μ', unit: '', min: 0, max: 0.5, step: 0.05, def: 0 },
+      ],
+      build(Matter, engine, p) {
+        const g = ground(Matter);
+        const r = p.r * PX_PER_M;
+        createCurve(Matter, engine, { cx: 0, cy: 300, r, spanDeg: 140, kind: 'valley', friction: p.mu, segDeg: 3 });
+        const th = -70 * Math.PI / 180, cyC = 300 - r;
+        const px = Math.sin(th) * r, py = cyC + Math.cos(th) * r;
+        const b = ball(Matter, px - Math.sin(th) * 20, py - Math.cos(th) * 20, 18, { restitution: 0, label: '球 m=' + p.m + 'kg', friction: 1 });
+        setMass(Matter, b, p.m);
+        Matter.Composite.add(engine.world, [g, b]);
+        return { known: [
+          { text: 'm=' + p.m + 'kg', x: b.position.x, y: b.position.y - 40 },
+          { text: 'r=' + p.r + 'm', x: 60, y: 300 - r / 2 },
+          { text: 'μ=' + p.mu, x: -120, y: 320 },
+        ], focus: b };
+      },
+      problem(p) { return '半径 r=' + p.r + ' m 的圆弧槽，质量 m=' + p.m + ' kg 的小球从与竖直方向成 70° 的槽缘静止释放（g=9.81 m/s²，摩擦 μ=' + p.mu + '）。求理想(μ=0)时槽底速度与槽底支持力；并讨论 μ>0 时回摆高度如何变。'; },
+      steps(p) {
+        const th = 70 * Math.PI / 180, h = p.r * (1 - Math.cos(th));
+        const v = Math.sqrt(2 * G0 * h);
+        const N = p.m * G0 + p.m * v * v / p.r;
+        return [
+          '① 释放点相对槽底高度 h=r(1−cos70°)=' + h.toFixed(2) + ' m。',
+          '② 理想能量守恒 ½mv²=mgh → v=√(2gh)=' + v.toFixed(2) + ' m/s。',
+          '③ 槽底向心：N−mg=mv²/r → N=mg+mv²/r=mg(3−2cos70°)=' + N.toFixed(1) + ' N（>mg）。',
+          p.mu > 0 ? '④ μ=' + p.mu + '>0：摩擦耗散机械能，回摆高度逐次降低（仿真定性观察；60Hz 分段接触另有数值耗散）。'
+                   : '④ μ=0：理想回摆应回到释放高度（仿真为定性演示，定量耗散见 DEV_GUIDE §35）。',
         ];
       },
     },

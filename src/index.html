@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.18.1"></script>
+<script src="lab-core.js?v=3.19.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -787,7 +787,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div class="onboard-tip"><span class="ob-ico">🎯</span><span><b>视角跟踪</b>：选中物体按 <b>L</b>（或面板准星）镜头锁定跟随，物体飞走也自动居中；右上<b>回正</b>一键回到原点视角。物体掉出视野时会<b>自动提示</b>跟随/回正；设置里可<b>关闭所有引导</b>。</span></div>
       <div class="onboard-tip"><span class="ob-ico">📐</span><span><b>看受力</b>：底部开关受力类型，播放即显示真实牛顿力箭头；右侧数据面板含<b>能量条</b>。空气阻力默认<b>关</b>（理想化）。</span></div>
       <div class="onboard-tip"><span class="ob-ico">🕹️</span><span><b>摇杆/吸附</b>：属性面板拖<b>圆摇杆</b>直接设初速度；点<b>磁铁</b>把面板吸附到物体上跟着走；<b>空格</b>或 <b>.</b> 暂停；右下<b>小地图</b>可缩放/点击跳转。</span></div>
-      <div class="onboard-tip"><span class="ob-ico">📚</span><span><b>场景库</b>：左上「场景库」一键加载 13 个教学实验；左上还有<b>撤销/重做</b>。详细说明书点左上 <b>?</b>。</span></div>
+      <div class="onboard-tip"><span class="ob-ico">📚</span><span><b>场景库</b>：左上「场景库」一键加载 14 个教学实验；左上还有<b>撤销/重做</b>。详细说明书点左上 <b>?</b>。</span></div>
       <div class="row" style="justify-content:flex-end;margin-top:14px;gap:8px;">
         <button id="btn-onboard-help" class="ctrl-btn small">看完整说明书</button>
         <button id="btn-onboard-start" class="ctrl-btn primary">开始探索</button>
@@ -1069,7 +1069,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.18.1';
+const APP_VERSION = '3.19.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -2873,6 +2873,7 @@ function aiQuickFallback(kind, sel, tpl) {
       spring: '题：k=20N/m 弹簧振子 m=1kg，拉长 0.1m 释放。求最大加速度与周期。答：a_max=kA/m=2m/s²；T=2π√(m/k)≈1.4s。',
       collision: '题：m₁=1kg 以 4m/s 碰静止 m₂=2kg（弹性）。求碰后速度。答：v₁=(m₁-m₂)v/(m₁+m₂)≈-1.33m/s；v₂=2m₁v/(m₁+m₂)≈2.67m/s。',
       atwood: '题：阿特伍德机 m₁=1kg、m₂=2kg。求 a 与绳张力。答：a=(m₂-m₁)g/(m₁+m₂)≈3.27m/s²；T=2m₁m₂g/(m₁+m₂)≈13.1N。',
+      coaster: '题：r=2m 凸弧拱桥，球以 v 过拱顶。求 N(v) 与脱离速度。答：N=mg−mv²/r；N=0 → v=√(gr)≈4.43m/s。摇杆给初速验证。',
       curve: '题：r=2.5m 光滑圆弧槽，球从与圆心等高的槽缘静止释放。求槽底速度与槽底支持力（m=1kg）。答：v=√(2gr)≈7.0m/s；N=mg+mv²/r=3mg≈29.4N。可在本仿真改 μ 对比衰减。',
     };
     const key = S.lastPreset && bank[S.lastPreset] ? S.lastPreset : 'ramp';
@@ -4116,6 +4117,10 @@ function loop(now) {
 
 /* ---------------- M5: 自学辅助（自测/路径/报告）+ 健壮性/可访问性 ---------------- */
 const QUIZZES = {
+  coaster: [
+    { q: '球过拱顶时支持力 N 与 mg 的关系？', o: ['N=mg+mv²/r', 'N=mg−mv²/r', 'N=mg', 'N=0 恒成立'], a: 1, e: '拱顶向心加速度向下：mg−N=mv²/r → N=mg−mv²/r<mg。' },
+    { q: '球恰好脱离拱顶的条件？', o: ['v=0', 'v=√(gr)', 'v=√(2gr)', '与速度无关'], a: 1, e: 'N=0 时 mg=mv²/r → v=√(gr)；再快即飞离（摇杆初速>4.43m/s 验证，r=2m）。' },
+  ],
   curve: [
     { q: '无摩擦圆弧槽，球从槽缘静止释放，另一侧能到多高？', o: ['低于释放高度', '等于释放高度', '高于释放高度', '停在槽底'], a: 1, e: '机械能守恒：mgh=½mv²+mgh′，无摩擦耗散故 h′=h（仿真中 μ=0 验证）。' },
     { q: '球过槽底时支持力 N 与 mg 的关系？', o: ['N=mg', 'N<mg', 'N>mg', 'N=0'], a: 2, e: '最低点向心加速度向上：N−mg=mv²/r，故 N=mg+mv²/r>mg（看槽底读数）。' },
@@ -4170,7 +4175,7 @@ const QUIZZES = {
     { q: '该实验 g 测量值与 m₁/m₂ 选取关系？', o: ['质量越大越准', '无关(理想)', '质量越小越准', '必须相等'], a: 1, e: '理想情况下反推 g 与质量选取无关（实际误差另论）。' },
   ],
 };
-const PATH_ORDER = ['freefall', 'projectile', 'newton2', 'ramp', 'pendulum', 'spring', 'curve', 'collision', 'pulley', 'ramp-pulley', 'ramp-pulley-eq', 'atwood-g', 'demo'];
+const PATH_ORDER = ['freefall', 'projectile', 'newton2', 'ramp', 'pendulum', 'spring', 'curve', 'coaster', 'collision', 'pulley', 'ramp-pulley', 'ramp-pulley-eq', 'atwood-g', 'demo'];
 const PATH_STORE = 'physics-lab-path';
 function pathDone() { try { return JSON.parse(localStorage.getItem(PATH_STORE) || '[]'); } catch (e) { return []; } }
 function markPath(id) { const d = pathDone(); if (d.indexOf(id) < 0) { d.push(id); try { localStorage.setItem(PATH_STORE, JSON.stringify(d)); } catch (e) {} } }
@@ -4179,7 +4184,8 @@ const quizState = { list: [], i: 0, score: 0, scene: null };
 function openQuiz() {
   const id = (S.activeTemplate && S.activeTemplate.id) || S.lastPreset || 'demo';
   quizState.scene = id;
-  quizState.list = QUIZZES[id] || QUIZZES.demo;
+  const TPL_QUIZ = { 'tpl-ramp': 'ramp', 'tpl-projectile': 'projectile', 'tpl-pendulum': 'pendulum', 'tpl-curve': 'curve' };
+  quizState.list = QUIZZES[id] || QUIZZES[TPL_QUIZ[id]] || QUIZZES.demo;
   quizState.i = 0; quizState.score = 0;
   $('quiz-scene').textContent = (LC.PRESETS.find(p => p.id === id) || LC.TEMPLATES.find(t => t.id === id) || { name: '综合' }).name;
   renderQuiz();

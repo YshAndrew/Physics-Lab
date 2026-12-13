@@ -26,7 +26,7 @@ const e2 = mk();
 deserializeScene(Matter, e2, d1);
 ok(ropeParts(e2, r1.ropeId).links.length === up.links.length && ropeParts(e2, cut.newRopeId).links.length === down.links.length, '两段序列化往返保留');
 // 2) 斜面滑轮平衡条件：m₂g=m₁g sinθ → a≈0，T=m₂g=9.81（自由侧读数）
-ok(PRESETS.length === 13 && PRESETS.some(p => p.id === 'ramp-pulley-eq'), '预设13个含平衡连接体');
+ok(PRESETS.length === 14 && PRESETS.some(p => p.id === 'ramp-pulley-eq'), '预设14个含平衡连接体');
 const e3 = mk();
 PRESETS.find(p => p.id === 'ramp-pulley-eq').build(Matter, e3);
 const m2 = Matter.Composite.allBodies(e3.world).find(b => b.label === 'm=1kg');
