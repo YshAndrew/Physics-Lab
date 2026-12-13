@@ -1,7 +1,7 @@
 # Physics-Lab 开发指导
 
 > 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
-> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（18 套件 177 断言）+ `src/selftest.html`（浏览器 11 断言）。
+> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（19 套件 193 断言）+ `src/selftest.html`（浏览器 13 断言）。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
 
 ## 0. 共享底层契约（先读，所有模块都依赖）
@@ -604,3 +604,14 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 **三层门禁**：Node 177 → 浏览器 11 → 手工真机；deploy.yml 门禁后 Pages。
 **外部阻塞**：教师静力学意见 / DeepSeek Key（CORS 未实测，兜底+MCP 旁路）/ D 🔴 排期。任一到位按对应章节承接，勿改冻结口径。
 **原文即仓库**：交接四文档原文=DEV_GUIDE.md / docs/HACKATHON_PLAN.md / docs/ACCEPTANCE.md / docs/PITCH_QA.md，直接读文件，不走链接；云盘镜像（若存在）仅可选副本，不与仓库同步义务绑定。
+
+## 42. M38 画布双模式（v3.22.0，U 已交付）
+
+**模式**：`S.viewMode` = infinite（默认）/ boxed，localStorage 记忆；顶栏 #btn-viewmode 切换；facade `setViewMode/viewMode/_cam/_gizmo`。
+**无限地面**：loop 每帧 `followGroundInfinite()` 把 ground 的 x 滑到相机中心（static setPosition 不 impart 速度，静置物体不被拖走）= 左右无限；`clampCamMode()` 用 `LC.clampInfiniteCam(cam,zoom,groundY,W,H,160)` 钳 cam.y 下界（地面线屏幕 y ≥ H-160）。**钳制只挂在用户相机移动处**：pan 分支/pinch/zoomAt/跟随之后；**绝不每帧绝对钳制**——曾每帧钳制把 demo 初始相机拽走，导致手柄探针算好的屏幕目标落空误命中（缩放比 3.8/8.6 假回归）。预设/loadPreset/frameScene/resetView 不受钳制。
+**受限视野**：入场 `setFollow(false)+frameScene()+rebuildViewWalls()`（后者只算 `S.boxedRect` 世界矩形，**不建 static 墙**）；loop 相机/视口 key 变化时重算矩形；render 画蓝色屏幕边界框；`stepPhysics` 在 solvePulleys 后调 `LC.boxedBounds(M,engine,rect,0.6)` 解析钳制+反射；applyDrag 也钳成员位置。pan/pinch/zoomAt 在 boxed 直接 return（锁定）。
+**🔴 已验证死路（勿重踩）**：
+1. Matter static 屏幕墙：42.5px/step 高速球直接穿过（tunneling）；17px/step 碰墙法向反推（vx 不反反增）；rest 0.6 不生效。解析钳制唯一可靠。
+2. `body.bounds` 含**速度膨胀**（Engine.update/setPosition 后 bounds 扩 velocity）：做几何半宽会高速提前反弹/钳偏；**用 `body.vertices` 的 min/max** 求半宽。
+3. 序列化必须过滤边界体（若将来恢复 static 墙方案）；当前解析方案无边界体，serializeScene 的 view_wall 过滤保留作防御。
+**验证**：m38 16 断言（钳制/反射/static 不受影响/序列化过滤）；selftest 13/13（受限 25m/s 碰边 flipped+inside、无限下 pan groundScreenY=limit）；桌面实证 837→833=limit、右 pan 地面跟随差 0、上 pan +700 自由、boxed pan/zoom 锁、切回无限边界清除。

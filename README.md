@@ -2,7 +2,7 @@
 
 ![GitHub Pages](https://img.shields.io/badge/hosted%20on-GitHub%20Pages-blue)
 ![Matter.js](https://img.shields.io/badge/physics-Matter.js_0.20-amber)
-![Tests](https://img.shields.io/badge/tests-177_assertions-brightgreen)
+![Tests](https://img.shields.io/badge/tests-193_assertions-brightgreen)
 ![Offline](https://img.shields.io/badge/offline-ready-success)
 
 一个面向**高中力学学习**的交互式二维物理实验室，基于 [Matter.js](https://brm.io/matter-js/)，直接在浏览器中运行，无需安装、**完全离线可用**。
@@ -21,7 +21,8 @@
 - **课堂交付（v3.6）**：图线一键导出 PNG；滑轮耦合进序列化/撤销/导出导入（存盘恢复不丢约束）；`registerRelation` 让插件贡献关系曲线。
 - **连接体与绳进阶（v3.7）**：斜面+滑轮经典预设(a=4.9/T=9.8 精确)；广义滑轮约束(沿绳切向)；绳材质一键切换(棉绳/橡皮绳/钢丝)+`registerRopePreset`；绳断裂模型(张力超阈值断 joint，阈值可序列化)。
 - **鲁棒与自学闭环（v3.8）**：序列化索引对齐(含 NaN 过滤不漂移)；断裂后下游链独立成绳；阿特伍德测 g 预设(读 a 反推 g=9.81)；扩展示例补 registerRelation/registerRopePreset。
-- **浏览器回归页（v3.21.1）**：`src/selftest.html` 打开即自动跑 11 项 S15/S16+物理体检断言（需 http 服务），结果表格+JSON，零依赖可重复。
+- **画布双模式（v3.22）**：默认无限地面（地面左右无限、下 pan 受限、上/左/右无限）；顶栏一键切受限视野（屏幕四边实体边界、碰边反弹、拖拽不出界、平移缩放锁定）。
+- **浏览器回归页（v3.21.1）**：`src/selftest.html` 打开即自动跑 13 项 S15/S16/M38+物理体检断言（需 http 服务），结果表格+JSON，零依赖可重复。
 - **画布变换手柄（v3.21）**：面板「变换」按钮后拖角手柄缩放/拖圆手柄旋转/拖物体移动；平台/斜面天生静态无开关防误点；受力分析置面板底部限高滚动止抖；iPad 小地图左置不被面板遮。
 - **约束拖拽/初速投影（v3.20）**：杆上/张紧绳上拖拽与摇杆初速按约束投影（不穿模）；松弛方向自由；暂停拖拽链节随动。
 - **探究闭环（v3.9）**：绳面板「剪断成两段」(中段剪断各自独立)；斜面滑轮平衡条件预设(m₂g=m₁g·sinθ)；滑轮张力读数改自由侧(含摩擦场景正确)。
@@ -85,7 +86,7 @@
 ├── src/
 │   ├── index.html          ← 应用层（UI/渲染/输入，自写 CSS，零外部依赖）
 │   ├── lab-core.js         ← 纯逻辑核心（单位制/受力分析/序列化/撤销/场景预设/绳求解器）
-│   ├── selftest.html       ← 浏览器回归页（11 断言，打开即跑）
+│   ├── selftest.html       ← 浏览器回归页（13 断言，打开即跑）
 │   └── vendor/matter.min.js← 本地化物理引擎（离线可用，CDN 兜底）
 ├── mcp/
 │   ├── server.mjs          ← 零依赖 MCP stdio server（复用 lab-core，18 tools）
@@ -144,7 +145,7 @@
 # 或本地服务器：
 npm run dev            # npx serve src → http://localhost:3000
 
-# 运行全部回归测试（18 套件 177 断言）：
+# 运行全部回归测试（19 套件 193 断言）：
 npm ci
 npm test
 
@@ -169,11 +170,11 @@ cd src && python3 -m http.server 8765   # 或 npm run dev
 
 - **U（主代码）**：本 README + `DEV_GUIDE.md` §0 共享契约 / §39 变换手柄 / §40 回归 harness；改 `lab-core.js` 必须 bump `?v=` 并跑 `npm test`。
 - **D（攻坚，持 GPT Plus）**：`DEV_GUIDE.md` 难度标记 🔴🟡🟢 清单（§24.1 约束-接触同环、§30.1 动滑轮省力 2 倍、§35 曲面定量子步、§37 绳 capstan/质量分布等）；已验证死路同章列出，勿重踩。
-- **T（测试）**：`docs/USER_TEST.md` 任务卡 S1–S16 + SUS 简表；自动化先跑 `src/selftest.html`（11 断言）与 `npm test`（177 断言），FAIL 按实测列复现。
+- **T（测试）**：`docs/USER_TEST.md` 任务卡 S1–S16 + SUS 简表；自动化先跑 `src/selftest.html`（13 断言）与 `npm test`（193 断言），FAIL 按实测列复现。
 - **三层回归门禁**：Node 177 断言 → 浏览器回归页 11 断言 → 手工任务卡真机手感；`.github/workflows/deploy.yml` 测试门禁后 Pages 部署。
 - **交接原文清单（全部已直接写入仓库文件，不依赖任何外部链接）**：`DEV_GUIDE.md`（开发指导/攻坚清单/Matter 坑/交接冻结清单）、`docs/HACKATHON_PLAN.md`（排期与里程碑）、`docs/ACCEPTANCE.md`（验收矩阵+已知限制）、`docs/PITCH_QA.md`（答辩 Q&A）、`docs/USER_TEST.md`（教师/学生任务卡+SUS）、`docs/DEMO_SCRIPT.md`（课堂演示脚本）、`docs/API.md`（开发者 API 契约）、`docs/OPTIMIZATION.md`（优化清单与状态）、`CHANGELOG.md`（全版本记录）、`mcp/README.md` 与 `mcp/mcp.config.example.json`（MCP 填配置即用）。飞书云盘如有镜像仅为可选副本，交接一律以仓库原文为准。
 - **外部阻塞项（交接后待输入）**：教师对静力学手动受力图的进一步意见；DeepSeek Key（浏览器直连 CORS 实测，当前无 Key 走本地兜底+MCP 旁路）；D 的 🔴 攻坚排期。
-- **冻结基线**：v3.21.2（交接审计版），14 预设 / 18 MCP tools / 177+11 断言全绿。
+- **冻结基线**：v3.21.2（交接审计版），14 预设 / 18 MCP tools / 193+13 断言全绿。
 
 ## License
 

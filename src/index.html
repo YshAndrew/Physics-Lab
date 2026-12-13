@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.21.2"></script>
+<script src="lab-core.js?v=3.22.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -424,7 +424,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     <span id="zoom-val" class="value-mono" style="min-width:42px;text-align:center;">100%</span>
     <button id="btn-zoom-in" class="ctrl-btn icon-only" title="放大 (+)" aria-label="放大"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg></button>
     <div class="sep-v"></div>
-    <button id="btn-reset-view" class="ctrl-btn icon-only" title="视角回正 (0)：回到默认视角并停止跟随" aria-label="视角回正"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M21 12a9 9 0 1 0-3 6.7L21 16"/><path d="M21 21v-5h-5"/></svg></button>
+    <button id="btn-viewmode" class="ctrl-btn icon-only" title="无限地面（点击切到受限视野）" aria-label="画布模式" aria-pressed="false"><svg class="vm-inf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 19h20"/><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/></svg><svg class="vm-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="3"/></svg></button><button id="btn-reset-view" class="ctrl-btn icon-only" title="视角回正 (0)：回到默认视角并停止跟随" aria-label="视角回正"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M21 12a9 9 0 1 0-3 6.7L21 16"/><path d="M21 21v-5h-5"/></svg></button>
     <button id="btn-grid" class="ctrl-btn icon-only toggled" title="网格 (G)" aria-label="切换网格" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg></button>
     <button id="btn-forces" class="ctrl-btn icon-only toggled" title="受力箭头" aria-label="切换受力箭头" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/><line x1="5" y1="19" x2="19" y2="19"/></svg></button>
     <button id="btn-decomp" class="ctrl-btn icon-only" title="正交分解（选中物体）" aria-label="切换正交分解" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V4"/><path d="M4 20h16"/><path d="M4 20L18 6" stroke-dasharray="3"/><path d="M18 6v14" stroke-dasharray="3"/><path d="M18 6H4" stroke-dasharray="3"/></svg></button>
@@ -942,6 +942,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <li><b>缩放</b>：滚轮 / + − / 双指捏合。</li>
         <li><b>跟随 (L)</b>：镜头锁定选中物体，飞走也自动居中；手动平移会自动停止跟随。</li>
         <li><b>视角回正 (0)</b>：一键回到默认视角并停止跟随——跟随落体太久找不到原位时用这个。</li>
+        <li><b>画布双模式</b>：顶栏「画布模式」钮切换。<b>无限地面</b>（默认）：地面左右无限延伸、视角可无限上升/左/右，但不能一直钻到地面以下；<b>受限视野</b>：屏幕四边是实体边界（蓝色边界框），物体碰边反弹过不去、拖拽也出不去，平移/缩放锁定（再点切回）。</li>
         <li><b>情境引导</b>：物体持续掉出视野时顶部提示条给「跟随它/回正视角/不再提示」；设置「关闭所有引导」可一次性退出首次引导与全部情境提示（记忆到本地）。</li>
         <li><b>抛掷释放默认开</b>：拖拽物体松手即按拖动速度抛出；不需要时在设置关闭。</li>
         <li><b>聚焦 (F)</b>：把选中物体移到屏幕中心（一次性）。</li>
@@ -1080,7 +1081,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.21.2';
+const APP_VERSION = '3.22.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -1119,6 +1120,7 @@ const S = {
   panelSnap: null, mmZoom: 1, uiHz: 10,
   width: 0, height: 0, dpr: 1,
   camera: { x: 0, y: 0, zoom: 1 },
+  viewMode: 'infinite', // M38 画布模式：infinite 无限地面(默认) / boxed 受限视野
   running: true, timeScale: 1,
   simTime: 0,
   // M7 关系图线：实时 X-Y 采样 + 关系函数扫描
@@ -1236,6 +1238,10 @@ function init() {
     S.sessionInitial = snapshot(); S.history.push(S.sessionInitial); frameScene(); toast('已恢复上次保存的场景', 'success');
   }
 
+  // M38 画布模式：默认无限地面，记忆用户选择
+  try { S.viewMode = localStorage.getItem('physics-lab-viewmode') === 'boxed' ? 'boxed' : 'infinite'; } catch (e) {}
+  setViewMode(S.viewMode, true);
+
   updateCounts(); updateZoomDisplay(); syncPlaybackUI();
   S.running = true;
   S.lastFpsT = performance.now();
@@ -1297,14 +1303,59 @@ function visibleWorld() {
 }
 function applyCamera(ctx) { ctx.translate(S.camera.x, S.camera.y); ctx.scale(S.camera.zoom, S.camera.zoom); }
 function zoomAt(factor, cx, cy) {
+  if (S.viewMode === 'boxed') return; // M38 受限视野锁缩放
   cx = cx != null ? cx : S.width / 2; cy = cy != null ? cy : S.height / 2;
   const before = screenToWorld(cx, cy);
   S.camera.zoom = LC.clamp(S.camera.zoom * factor, 0.2, 5);
   const after = screenToWorld(cx, cy);
   S.camera.x += (after.x - before.x) * S.camera.zoom;
   S.camera.y += (after.y - before.y) * S.camera.zoom;
+  clampCamMode(); // M38 无限地面下 pan/缩放钳制
   updateZoomDisplay();
 }
+/* ---------------- M38 画布双模式 ---------------- */
+function removeViewWalls() {
+  const M = window.Matter;
+  M.Composite.allBodies(S.engine.world).filter(b => b.label === 'view_wall').forEach(b => M.Composite.remove(S.engine.world, b));
+}
+function rebuildViewWalls() {
+  removeViewWalls();
+  if (S.viewMode !== 'boxed') { S.boxedRect = null; return; }
+  const tl = screenToWorld(0, 0), br = screenToWorld(S.width, S.height);
+  S.boxedRect = { x0: tl.x, y0: tl.y, x1: br.x, y1: br.y }; // 解析边界（不用 static 墙：高速穿模/法向异常）
+}
+function setViewMode(mode, silent) {
+  S.viewMode = mode === 'boxed' ? 'boxed' : 'infinite';
+  try { localStorage.setItem('physics-lab-viewmode', S.viewMode); } catch (e) {}
+  if (S.viewMode === 'boxed') { setFollow(false); frameScene(); rebuildViewWalls(); } // 入场先取景，保证物体在墙内
+  else { removeViewWalls(); S._camKey = null; }
+  syncViewModeBtn();
+  if (!silent) toast(S.viewMode === 'boxed' ? '受限视野：屏幕四边为实体墙，物体碰边反弹；平移/缩放已锁定' : '无限地面：地面左右无限延伸，视角可无限上升/左/右，不能一直钻到地面以下');
+}
+function clampCamMode() {
+  if (S.viewMode !== 'infinite') return;
+  const g = window.Matter.Composite.allBodies(S.engine.world).find(b => b.label === 'ground');
+  if (!g) return;
+  S.camera.y = LC.clampInfiniteCam(S.camera, S.camera.zoom, g.position.y, S.width, S.height, 160).y;
+}
+function followGroundInfinite() {
+  if (S.viewMode !== 'infinite') return;
+  const M = window.Matter;
+  const g = M.Composite.allBodies(S.engine.world).find(b => b.label === 'ground');
+  if (!g) return;
+  const cx = (S.width / 2 - S.camera.x) / S.camera.zoom;
+  if (Math.abs(g.position.x - cx) > 1) M.Body.setPosition(g, { x: cx, y: g.position.y });
+}
+function syncViewModeBtn() {
+  const b = $('btn-viewmode'); if (!b) return;
+  b.setAttribute('aria-pressed', S.viewMode === 'boxed' ? 'true' : 'false');
+  b.title = S.viewMode === 'boxed' ? '受限视野（点击切到无限地面）：屏幕四边实体墙，碰边反弹' : '无限地面（点击切到受限视野）：地面无限、下 pan 受限';
+  b.classList.toggle('active', S.viewMode === 'boxed');
+  const ib = b.querySelector('.vm-box'), ii = b.querySelector('.vm-inf');
+  if (ib) ib.style.display = S.viewMode === 'boxed' ? '' : 'none';
+  if (ii) ii.style.display = S.viewMode === 'boxed' ? 'none' : '';
+}
+
 // 视角回正：回到默认原点视角（zoom 100%、世界原点居中）并停止跟随，
 // 解决"跟随落体太久找不到原来位置"的问题。与"自动取景 frameScene"区分。
 function setGuidesOff(on) {
@@ -1525,18 +1576,21 @@ function setupInput() {
       const r = canvas.getBoundingClientRect();
       const cx = (pts[0].x + pts[1].x) / 2 - r.left, cy = (pts[0].y + pts[1].y) / 2 - r.top;
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      if (S.pinch.dist > 0) {
+      if (S.pinch.dist > 0 && S.viewMode !== 'boxed') {
         S.camera.zoom = LC.clamp(S.pinch.zoom * dist / S.pinch.dist, 0.2, 5);
         S.camera.x = cx - S.pinch.centerWorld.x * S.camera.zoom;
         S.camera.y = cy - S.pinch.centerWorld.y * S.camera.zoom;
+        clampCamMode(); // M38 捏合缩放钳制
         updateZoomDisplay();
       }
       return;
     }
     // 平移
     if (S.pan) {
+      if (S.viewMode === 'boxed') return; // M38 受限视野锁平移
       S.camera.x = S.pan.cam.x + (sp.x - S.pan.start.x);
       S.camera.y = S.pan.cam.y + (sp.y - S.pan.start.y);
+      clampCamMode(); // M38 下 pan 钳制
       if (S.emptyTap && Math.hypot(sp.x - S.emptyTap.start.x, sp.y - S.emptyTap.start.y) > 4) S.emptyTap.moved = true;
       return;
     }
@@ -1787,6 +1841,16 @@ function applyDrag() {
   if (d.group.length === 1 && !d.group[0].wasStatic) { const pj = LC.projectDrag(window.Matter, S.engine, d.group[0].b, { x: d.target.x, y: d.target.y }); dx = pj.x - d.start.x; dy = pj.y - d.start.y; }
   d.group.forEach(m => window.Matter.Body.setPosition(m.b, { x: m.start.x + dx, y: m.start.y + dy }));
   d.group.forEach(m => { if (m.meta) { m.meta.cx = m.metaStart.cx + dx; m.meta.cy = m.metaStart.cy + dy; } }); // 重建/序列化中心同步
+  if (S.viewMode === 'boxed' && S.boxedRect) { // M38 拖拽也不出边界
+    const r = S.boxedRect;
+    d.group.forEach(m => {
+      let mnx = Infinity, mxx = -Infinity, mny = Infinity, mxy = -Infinity;
+      for (const v of m.b.vertices) { if (v.x < mnx) mnx = v.x; if (v.x > mxx) mxx = v.x; if (v.y < mny) mny = v.y; if (v.y > mxy) mxy = v.y; }
+      const hw = (mxx - mnx) / 2, hh = (mxy - mny) / 2;
+      const x = LC.clamp(m.b.position.x, r.x0 + hw, r.x1 - hw), y = LC.clamp(m.b.position.y, r.y0 + hh, r.y1 - hh);
+      if (x !== m.b.position.x || y !== m.b.position.y) window.Matter.Body.setPosition(m.b, { x, y });
+    });
+  }
   LC.enforceRopes(window.Matter, S.engine, 2, { compressSlack: true }); // 暂停拖拽时链节随端点随动，绳形/当前长读数保持真实
 }
 
@@ -2069,6 +2133,7 @@ function restoreSnapshot(data) {
   LC.deserializeScene(window.Matter, S.engine, data);
   S.trails.clear();
   deselectBody();
+  setViewMode(S.viewMode, true); // M38 屏幕墙不入序列化，恢复后重建
   if (data.extra && data.extra.timeScale) {
     S.timeScale = data.extra.timeScale;
     $('timescale-slider').value = S.timeScale;
@@ -2284,6 +2349,7 @@ function setupUI() {
 
   // 镜头跟随 / 关闭面板
   $('btn-follow').addEventListener('click', () => setFollow(!S.follow));
+  $('btn-viewmode').addEventListener('click', () => setViewMode(S.viewMode === 'boxed' ? 'infinite' : 'boxed'));
   $('ov-hint-follow').addEventListener('click', () => { if (S._ovBody) { selectBody(S._ovBody); setFollow(true); } $('ov-hint').classList.remove('show'); });
   $('ov-hint-reset').addEventListener('click', () => { resetView(); $('ov-hint').classList.remove('show'); });
   $('ov-hint-off').addEventListener('click', () => setGuidesOff(true));
@@ -4155,6 +4221,7 @@ function stepPhysics() {
   window.Matter.Engine.update(S.engine, FIXED_DT);
   LC.enforceRopes(window.Matter, S.engine); // 理想绳不可伸长（M31）
   LC.solvePulleys(window.Matter, S.engine, FIXED_DT / 1000);
+  if (S.viewMode === 'boxed' && S.boxedRect) LC.boxedBounds(window.Matter, S.engine, S.boxedRect, 0.6); // M38 受限视野边界反弹
   LC.trackAccel(window.Matter, S.engine, FIXED_DT / 1000);
   const broken = LC.checkRopeBreak(window.Matter, S.engine);
   if (broken.length) { toast('绳断裂！张力超过阈值'); scheduleAutosave(); }
@@ -4195,7 +4262,14 @@ function loop(now) {
     const ty = S.height / 2 - b.position.y * S.camera.zoom;
     S.camera.x += (tx - S.camera.x) * 0.2;
     S.camera.y += (ty - S.camera.y) * 0.2;
+    clampCamMode(); // M38 跟随也不钻到地面以下
   }
+  // M38：无限地面=地面随相机 x 延伸+下 pan 钳制；受限视野=相机/视口变化时重建屏幕墙
+  followGroundInfinite();
+  if (S.viewMode === 'boxed') {
+    const key = S.camera.zoom + '|' + S.camera.x + '|' + S.camera.y + '|' + S.width + '|' + S.height;
+    if (key !== S._camKey) { S._camKey = key; rebuildViewWalls(); }
+  } else S._camKey = null;
 
   S.frames++;
   if (now - S.lastFpsT >= 500) {
@@ -4205,6 +4279,7 @@ function loop(now) {
   }
 
   render();
+  if (S.viewMode === 'boxed') { const c = S.ctx; c.save(); c.strokeStyle = 'hsla(205,80%,60%,0.55)'; c.lineWidth = 2; c.strokeRect(1, 1, S.width - 2, S.height - 2); c.restore(); } // M38 受限视野边界框
   updatePanelSnap();
 
   if (now - S.lastUiT > 1000 / S.uiHz) {
@@ -4520,6 +4595,9 @@ window.PhysicsLab = {
   setAirDrag: (on, k, model) => { S.airDrag.on = !!on; if (k != null) S.airDrag.k = k; if (model) S.airDrag.model = model; },
   setFrictionless: (on) => { S.frictionless = !!on; },
   _debug: () => ({ transform: S.transform, sel: S.selection.length, gizmo: !!S.gizmo, handles: gizmoHandles(), drag: !!S.drag }), // 插件/自动化诊断
+  setViewMode: m => setViewMode(m), viewMode: () => S.viewMode,
+  _cam: () => ({ x: S.camera.x, y: S.camera.y, zoom: S.camera.zoom, mode: S.viewMode }), // M38 自动化诊断
+  _gizmo: () => S.gizmo ? { cx: S.gizmo.cx, cy: S.gizmo.cy, mode: S.gizmo.mode, sx: S.gizmo.sx, sy: S.gizmo.sy } : null, // 手柄诊断
 };
 
 /* ---------------- 启动 ---------------- */

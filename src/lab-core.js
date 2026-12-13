@@ -622,7 +622,7 @@
 
   function serializeScene(engine, extra) {
     // 与 deserialize 同口径过滤非法坐标，保证 constraints/pulleys 索引对齐（修索引漂移）
-    const bodies = Matter_allBodies(engine).filter(b => Number.isFinite(b.position.x) && Number.isFinite(b.position.y));
+    const bodies = Matter_allBodies(engine).filter(b => Number.isFinite(b.position.x) && Number.isFinite(b.position.y) && b.label !== 'view_wall'); // M38 屏幕墙不入序列化
     const constraints = Matter_allConstraints(engine);
     const idx = new Map();
     bodies.forEach((b, i) => idx.set(b, i));
@@ -1396,8 +1396,46 @@
     return { rel: r, params: p, points: pts };
   }
 
+  /* ---------------- M38 画布双模式（纯函数，浏览器/Node/MCP 共用） ---------------- */
+  // 无限地面：下 pan 钳制——地面线在屏幕上不得高于 H-margin（视角不能一直钻到地面以下）；上/左/右无限。
+  function clampInfiniteCam(cam, zoom, groundY, W, H, margin) {
+    const m = margin == null ? 160 : margin;
+    const minY = H - m - groundY * zoom;
+    return { x: cam.x, y: Math.max(cam.y, minY), zoom: zoom };
+  }
+  // M38 受限视野：解析边界钳制+反射。Matter static 墙对高速球会穿模/法向异常（实测 42.5px/step 直接穿过、
+  // 低速碰墙法向反推），故边界用解析法保证"任何速度都过不去+反弹可控"；screenWallSpecs 保留供渲染/插件参考。
+  function boxedBounds(Matter, engine, rect, rest) {
+    let hits = 0;
+    for (const b of Matter.Composite.allBodies(engine.world)) {
+      if (b.isStatic) continue;
+      // 几何半宽用 vertices（bounds 含速度膨胀，高速时会提前反弹/钳偏）
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const v of b.vertices) { if (v.x < minX) minX = v.x; if (v.x > maxX) maxX = v.x; if (v.y < minY) minY = v.y; if (v.y > maxY) maxY = v.y; }
+      const hw = (maxX - minX) / 2, hh = (maxY - minY) / 2;
+      let x = b.position.x, y = b.position.y, vx = b.velocity.x, vy = b.velocity.y, hit = false;
+      if (x - hw < rect.x0) { x = rect.x0 + hw; vx = Math.abs(vx) * rest; hit = true; }
+      else if (x + hw > rect.x1) { x = rect.x1 - hw; vx = -Math.abs(vx) * rest; hit = true; }
+      if (y - hh < rect.y0) { y = rect.y0 + hh; vy = Math.abs(vy) * rest; hit = true; }
+      else if (y + hh > rect.y1) { y = rect.y1 - hh; vy = -Math.abs(vy) * rest; hit = true; }
+      if (hit) { Matter.Body.setPosition(b, { x, y }); Matter.Body.setVelocity(b, { x: vx, y: vy }); hits++; }
+    }
+    return hits;
+  }
+  // 受限视野：屏幕四边实体墙规格（内表面贴屏幕边、厚 t 世界单位），供渲染/插件参考。
+  function screenWallSpecs(rect, t) {
+    const w = rect.x1 - rect.x0, h = rect.y1 - rect.y0;
+    return [
+      { x: (rect.x0 + rect.x1) / 2, y: rect.y0 - t / 2, w: w + 2 * t, h: t },
+      { x: (rect.x0 + rect.x1) / 2, y: rect.y1 + t / 2, w: w + 2 * t, h: t },
+      { x: rect.x0 - t / 2, y: (rect.y0 + rect.y1) / 2, w: t, h: h },
+      { x: rect.x1 + t / 2, y: (rect.y0 + rect.y1) / 2, w: t, h: h },
+    ];
+  }
+
   return {
     G0, PX_PER_M, VEL_TO_MS, IMPULSE_TO_N, FORCE_TO_MATTER, SPRING_K_TO_MATTER,
+    clampInfiniteCam, screenWallSpecs, boxedBounds,
     clamp, num, polygonCentroid, rampVertices, createRampBody, anchorWorld,
     CURVE_DEFAULTS, createCurve, curveParts, setCurve, deleteCurve,
     projectDrag, projectVelocity, enforceRopes,

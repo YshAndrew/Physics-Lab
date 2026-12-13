@@ -72,6 +72,7 @@
     var f = await frame(1280, 800);
     var win = f.contentWindow, doc = f.contentDocument, PL = win.PhysicsLab;
     var M = win.Matter, LC = PL.core;
+    PL.setViewMode('infinite'); // 防 localStorage 残留模式污染
 
     // 1) 14 预设 180 步 NaN 体检（不渲染，纯引擎）
     var bad = [];
@@ -155,12 +156,45 @@
     var pd = LC.projectDrag(M, PL.engine(), ball2, cand);
     var pv = LC.projectVelocity(M, PL.engine(), ball2, { x: 0, y: 300 });
     record('S15 张紧绳拖拽/摇杆投影钳制', Math.abs(pd.y - ball2.position.y) < 2 && pv.y <= 1, { dragDy: +(pd.y - ball2.position.y).toFixed(2), joyVy: +pv.y.toFixed(2) });
+
+    // 6b) M38 受限视野：高速球碰边反弹且不出屏
+    PL.loadPreset('freefall'); PL.pause();
+    PL.setViewMode('boxed');
+    var bb = PL.bodies().find(function(b){ return !b.isStatic; });
+    M.Body.setPosition(bb, { x: 0, y: -350 });
+    PL.setVelocity(bb.id, 25, 0);
+    var flipped = false, inside = true;
+    for (var q = 0; q < 150; q++){
+      PL.step();
+      var bq = PL.byId(bb.id);
+      if (bq.velocity.x < -1) flipped = true;
+      var spq = PL.worldToScreen(bq.position.x, bq.position.y);
+      if (spq.x < -8 || spq.x > 1280 + 8 || spq.y < -8 || spq.y > 800 + 8) inside = false;
+    }
+    record('M38 受限视野碰边反弹不出屏', flipped && inside, { flipped: flipped, inside: inside });
+    // 6c) M38 无限地面：下 pan 钳制 + 地面随相机延伸
+    PL.setViewMode('infinite');
+    PL.loadPreset('freefall'); PL.pause(); // 干净初态，防 6b 残留相机/选中污染
+    var g0 = PL.bodies().find(function(b){ return b.label === 'ground'; });
+    var cam0 = PL._cam();
+    // 模拟下 pan：指针拖拽（pan 钳制在 loop 每帧执行）
+    var cv2 = doc.getElementById('canvas');
+    var shim2 = win.Element.prototype.setPointerCapture;
+    win.Element.prototype.setPointerCapture = function(){};
+    function pe2(t, x, y){ cv2.dispatchEvent(new win.PointerEvent(t, { pointerId: 11, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, buttons: 1 })); }
+    pe2('pointerdown', 300, 650); await frames(win, 1);
+    pe2('pointermove', 300, 50); await frames(win, 1);
+    pe2('pointerup', 300, 50); await frames(win, 2);
+    var cam1 = PL._cam();
+    var gs = g0.position.y * cam1.zoom + cam1.y;
+    record('M38 无限地面下 pan 钳制', gs >= 800 - 161, { groundScreenY: Math.round(gs), limit: 640 });
+    win.Element.prototype.setPointerCapture = shim2;
     f.remove();
 
     // 7) S16-4 iPad：小地图左置可见且不与面板叠
     var fi = await frame(1024, 768);
     var wi = fi.contentWindow, di = fi.contentDocument, PI = wi.PhysicsLab;
-    PI.loadPreset('freefall'); PI.pause();
+    PI.setViewMode('infinite'); PI.loadPreset('freefall'); PI.pause();
     PI.select(PI.bodies().find(function(b){ return !b.isStatic; }));
     await frames(wi, 30);
     var mm = di.getElementById('minimap').getBoundingClientRect();
@@ -172,7 +206,7 @@
     // 8) S16 手机 390：面板 fit 无横溢
     var fp = await frame(390, 844);
     var wp = fp.contentWindow, dp = fp.contentDocument, PP = wp.PhysicsLab;
-    PP.loadPreset('freefall'); PP.pause();
+    PP.setViewMode('infinite'); PP.loadPreset('freefall'); PP.pause();
     PP.select(PP.bodies().find(function(b){ return !b.isStatic; }));
     await frames(wp, 30);
     var pr = dp.getElementById('prop-panel').getBoundingClientRect();
