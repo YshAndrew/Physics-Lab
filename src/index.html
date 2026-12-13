@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.11.1"></script>
+<script src="lab-core.js?v=3.12.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -806,8 +806,13 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div id="sweep-params"></div>
       <div id="sweep-formula" class="muted" style="font-size:12px;margin:6px 0"></div>
       <canvas id="sweep-canvas" width="560" height="260" style="width:100%;display:block"></canvas>
-      <div class="muted" style="font-size:11px;margin-top:6px">拖动滑块时，上一条曲线以浅色保留作对比（ghost），直观看出"参数变了曲线怎么变"。</div>
-      <div class="srow" style="margin-top:6px"><button id="sweep-png" class="mini-btn">导出PNG</button></div>
+      <div class="muted" style="font-size:11px;margin-top:6px">拖动滑块时上一条曲线以浅色虚线保留（ghost）；点「📌 保留当前曲线」可叠画最多 4 条不同参数曲线对比（带图例，导出 PNG 自带图例）。</div>
+      <div class="srow" style="margin-top:6px;gap:6px;flex-wrap:wrap;">
+        <button id="sweep-pin" class="mini-btn" title="把当前曲线保留下来叠画对比（最多4条）">📌 保留当前曲线</button>
+        <button id="sweep-clear" class="mini-btn" title="清空已保留曲线">清空叠画</button>
+        <button id="sweep-png" class="mini-btn">导出PNG</button>
+      </div>
+      <div id="sweep-legend" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;"></div>
     </div>
   </div>
   <div id="quiz-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="自测题">
@@ -929,7 +934,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <ul>
         <li><b>实时关系图线</b>：顶栏折线图标或按 <b>G</b>（移动端底栏「图线」）。任选两个物理量作 X/Y（t、x、y、h、vx、vy、v、a、Ek、Ep、E、p、N、f、T、F合、θ），播放即自动描点，如 v–t 看匀变速直线、Ek–h 看能量转化。</li>
         <li>图线跟随<b>选中物体</b>；未选中时取首个可动物体。换物体/换坐标自动重新记录；「暂停记录」可冻结曲线观察。</li>
-        <li><b>函数图线</b>：顶栏曲线图标（移动端底栏「函数」）。16 条高中力学关系（a–F、a–m、v–t、h–t、v–h、F–Δx、T–L、R–θ、H–θ、f–N、a–θ、Ek–v、p–v、F–v…），拖滑块改变常量时<b>上一条曲线以浅色虚线保留</b>，直接回答"一个量变了另一个量怎么变"。</li>
+        <li><b>函数图线</b>：顶栏曲线图标（移动端底栏「函数」）。16 条高中力学关系（a–F、a–m、v–t、h–t、v–h、F–Δx、T–L、R–θ、H–θ、f–N、a–θ、Ek–v、p–v、F–v…），拖滑块改变常量时<b>上一条曲线以浅色虚线保留</b>；点「📌 保留当前曲线」可<b>叠画最多 4 条</b>不同参数曲线（彩色图例+chips 可单条移除），导出 PNG 自带图例，直接回答"一个量变了另一个量怎么变"。</li>
         <li>投影模式下两图均可用，适合课堂边讲边画。</li>
       </ul>
       <h3>🌬️ 理想化设置（重要）</h3>
@@ -1023,7 +1028,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.11.1';
+const APP_VERSION = '3.12.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -1066,7 +1071,7 @@ const S = {
   simTime: 0,
   // M7 关系图线：实时 X-Y 采样 + 关系函数扫描
   plot: { open: false, x: 't', y: 'v', buf: [], max: 1500, hold: false, origin: null },
-  sweep: { rel: 'n2-aF', params: {}, ghost: null },
+  sweep: { rel: 'n2-aF', params: {}, ghost: null, history: [] },
   ropeDefaults: { segLen: 0.16, stiffness: 0.9, damping: 0.1, density: 0.2, radius: 4, mode: 'virtual' },
   showTension: true,
   tool: 'select',
@@ -2144,9 +2149,20 @@ function setupUI() {
   $('plot-clear').addEventListener('click', () => { plotReset(); drawPlot(); });
   $('plot-png').addEventListener('click', () => { $('plot-canvas').toBlob(b => b && download(b, 'physics-plot.png'), 'image/png'); });
   $('sweep-png').addEventListener('click', () => { $('sweep-canvas').toBlob(b => b && download(b, 'physics-relation.png'), 'image/png'); });
+  $('sweep-pin').addEventListener('click', () => {
+    const cur = LC.relationCurve(S.sweep.rel, S.sweep.params);
+    if (!cur) return;
+    const label = sweepParamLabel(cur.params);
+    if (S.sweep.history.some(h => h.label === label)) { toast('该参数曲线已保留', 'info'); return; }
+    S.sweep.history.push({ pts: cur.points, label, color: SWEEP_COLORS[S.sweep.history.length % SWEEP_COLORS.length] });
+    if (S.sweep.history.length > 4) S.sweep.history.shift();
+    sweepRenderChips(); sweepDraw();
+    toast('已保留曲线，可改参数再保留对比', 'info');
+  });
+  $('sweep-clear').addEventListener('click', () => { S.sweep.history = []; sweepRenderChips(); sweepDraw(); });
   $('plot-hold').addEventListener('click', () => { S.plot.hold = !S.plot.hold; $('plot-hold').textContent = S.plot.hold ? '继续记录' : '暂停记录'; $('plot-hold').classList.toggle('toggled', S.plot.hold); });
   LC.RELATIONS.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; $('sweep-rel').appendChild(o); });
-  $('sweep-rel').addEventListener('change', e => { S.sweep.rel = e.target.value; S.sweep.params = {}; S.sweep.ghost = null; sweepBuildParams(); sweepDraw(); });
+  $('sweep-rel').addEventListener('change', e => { S.sweep.rel = e.target.value; S.sweep.params = {}; S.sweep.ghost = null; S.sweep.history = []; sweepRenderChips(); sweepBuildParams(); sweepDraw(); });
   $('btn-sweep').addEventListener('click', openSweep);
   $('m-btn-sweep').addEventListener('click', openSweep);
 
@@ -3600,6 +3616,24 @@ function drawXY(cv, series, opts) {
     ctx.fillStyle = opts.marker.color || '#ffd166';
     ctx.beginPath(); ctx.arc(X(opts.marker.x), Y(opts.marker.y), 3.2, 0, 7); ctx.fill();
   }
+  // 图例（叠画对比）：画在 canvas 内，导出 PNG 自带
+  if (opts.legend && opts.legend.length) {
+    ctx.font = '10px system-ui';
+    const lw = Math.max(...opts.legend.map(l => ctx.measureText(l.label).width)) + 34;
+    const lh = opts.legend.length * 14 + 8;
+    const lx = W - R - lw - 4, ly = T + 4;
+    ctx.fillStyle = 'hsla(215,40%,10%,0.82)';
+    ctx.strokeStyle = 'hsla(210,30%,50%,0.35)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(lx, ly, lw, lh, 6) : ctx.rect(lx, ly, lw, lh); ctx.fill(); ctx.stroke();
+    opts.legend.forEach((l, i) => {
+      const cy = ly + 12 + i * 14;
+      ctx.strokeStyle = l.color; ctx.lineWidth = 2; ctx.setLineDash(l.dash || []);
+      ctx.beginPath(); ctx.moveTo(lx + 6, cy - 3); ctx.lineTo(lx + 22, cy - 3); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = 'hsl(210,15%,85%)'; ctx.textAlign = 'left';
+      ctx.fillText(l.label, lx + 27, cy);
+    });
+    ctx.textAlign = 'center';
+  }
 }
 function drawPlot() {
   const P = S.plot;
@@ -3631,13 +3665,35 @@ function sweepBuildParams() {
     box.appendChild(row);
   });
 }
+const SWEEP_COLORS = ['hsl(45 90% 60%)', 'hsl(205 80% 62%)', 'hsl(280 70% 66%)', 'hsl(20 90% 62%)'];
+function sweepParamLabel(params) {
+  const r = LC.RELATIONS.find(x => x.id === S.sweep.rel);
+  return r.params.map(p => p.key + '=' + fmtN(params[p.key] != null ? params[p.key] : p.def)).join(' ');
+}
+function sweepRenderChips() {
+  const box = $('sweep-legend'); box.innerHTML = '';
+  S.sweep.history.forEach((h, i) => {
+    const chip = document.createElement('span');
+    chip.style.cssText = 'display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:3px 8px;border-radius:999px;background:hsl(215 25% 16%);border:1px solid hsl(215 20% 28%);color:hsl(210 15% 85%);';
+    const dot = document.createElement('i');
+    dot.style.cssText = 'width:10px;height:3px;border-radius:2px;background:' + h.color + ';display:inline-block;';
+    const tx = document.createElement('span'); tx.textContent = h.label;
+    const rm = document.createElement('button');
+    rm.textContent = '✕'; rm.title = '移除该曲线'; rm.setAttribute('aria-label', '移除曲线 ' + h.label);
+    rm.style.cssText = 'background:none;border:0;color:hsl(0 70% 70%);cursor:pointer;font-size:11px;padding:0 0 0 2px;';
+    rm.addEventListener('click', () => { S.sweep.history.splice(i, 1); sweepRenderChips(); sweepDraw(); });
+    chip.append(dot, tx, rm); box.appendChild(chip);
+  });
+}
 function sweepDraw() {
   const cur = LC.relationCurve(S.sweep.rel, S.sweep.params);
   if (!cur) return;
-  const series = [];
-  if (S.sweep.ghost) series.push({ pts: S.sweep.ghost, color: 'hsla(205,60%,60%,0.35)', width: 1.2, dash: [4, 3] });
+  const series = [], legend = [];
+  S.sweep.history.forEach(h => { series.push({ pts: h.pts, color: h.color, width: 1.6 }); legend.push({ color: h.color, label: h.label }); });
+  if (S.sweep.ghost) { series.push({ pts: S.sweep.ghost, color: 'hsla(205,60%,60%,0.35)', width: 1.2, dash: [4, 3] }); legend.push({ color: 'hsla(205,60%,60%,0.6)', label: '上一条', dash: [4, 3] }); }
   series.push({ pts: cur.points, color: 'hsl(150 70% 55%)', width: 2 });
-  drawXY($('sweep-canvas'), series, { zero: true, xLabel: cur.rel.x.label + ' / ' + cur.rel.x.unit, yLabel: cur.rel.y.label + ' / ' + cur.rel.y.unit });
+  legend.push({ color: 'hsl(150 70% 55%)', label: '当前 ' + sweepParamLabel(cur.params) });
+  drawXY($('sweep-canvas'), series, { zero: true, xLabel: cur.rel.x.label + ' / ' + cur.rel.x.unit, yLabel: cur.rel.y.label + ' / ' + cur.rel.y.unit, legend });
   const ps = cur.rel.params.map(p => p.key + '=' + fmtN(cur.params[p.key])).join('，');
   $('sweep-formula').textContent = cur.rel.formula + (ps ? '　（' + ps + '）' : '');
 }
@@ -3651,6 +3707,7 @@ function togglePlot(on) {
 function openSweep() {
   $('sweep-rel').value = S.sweep.rel;
   S.sweep.ghost = null;
+  sweepRenderChips();
   sweepBuildParams(); sweepDraw();
   $('sweep-modal').classList.add('show');
   trapFocus($('sweep-modal'));

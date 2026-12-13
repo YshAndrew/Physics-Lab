@@ -420,3 +420,11 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 摇杆 pointer 事件 `touch-action:none` + pointerdown stopPropagation，触摸拖拽设速度已实证；与画布双指平移不冲突（摇杆在面板内，不在 canvas-wrap）。
 - 移动端面板打开时小地图按 `syncMobileHud` 隐藏（避免 clutter），属设计取舍；若用户要求常显，改该函数并复核底栏/比例尺遮挡。
 - 预设卡片**无 data-preset 属性**，自动化测试按 `.pc-name` 文本匹配点击；监听为 click。
+
+## 27. M17 扫描图多曲线叠画（v3.12.0）
+已交付：`S.sweep.history[]`（{pts,label,color}，上限 4，重复 label 去重）；`#sweep-pin` 保留当前、`#sweep-clear` 清空、`#sweep-legend` chips 单条移除；`sweepDraw` 组装 series=history+ghost+当前，`drawXY` 新增 `opts.legend` 在 canvas 右上画图例框（导出 PNG 自带）；切换关系清空 history；openSweep 保留 history 仅清 ghost。
+配色 `SWEEP_COLORS` 4 色循环；label 由 `sweepParamLabel` 生成（key=value 串）。
+### 27.1 给 D 的攻坚点
+- 🟡 **仿真扫描图**：不止解析关系曲线，把"改参数→跑仿真→测稳态量"自动批量扫描成散点/曲线（如 a–θ 实测点叠加理论线），验证仿真与公式一致；需后台快速步进+稳态判定。
+- 🟡 **叠画曲线导出 CSV**：每条曲线参数+采样点打包，供学生作业/报告引用。
+- 🟢 **图例交互**：点图例条目高亮/隐藏对应曲线；双击 chip 重命名。
