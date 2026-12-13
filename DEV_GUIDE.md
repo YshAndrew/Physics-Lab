@@ -1,7 +1,7 @@
 # Physics-Lab 开发指导
 
 > 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
-> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（111 断言）。
+> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（123 断言）。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
 
 ## 0. 共享底层契约（先读，所有模块都依赖）
@@ -230,7 +230,7 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 本地：`cd src && python3 -m http.server 8765` → http://localhost:8765/index.html（无构建）。
 - 测试：`npm test`。MCP 自检：`node tests/mcp.test.mjs`；演示：`node scripts/mcp-demo.mjs`；Node 插件示例：`node examples/plugin-example.mjs`。
 - 部署：push main 触发 Pages（workflow scope 已授权）。远程 `YshAndrew/Physics-Lab`。
-- 浏览器缓存：改 lab-core 后 bump `?v=`（当前 3.0.0）或硬 reload。
+- 浏览器缓存：改 lab-core 后 bump `?v=`（当前 3.7.0）或硬 reload。
 
 ### 15.3 已知限制 / 未决（交给 D/T）
 - 🔴 DeepSeek 浏览器直连 CORS 未实测；受限靠可配 baseURL 中转或本地兜底（§12.1）。
@@ -334,3 +334,24 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 🟡 **序列化索引漂移**：deserialize 会过滤 NaN body，导致 constraints/pulleys 的索引与 serialize 时不一致（既有约定）。建议 serialize 改为对"过滤后集合"建索引，或存 body id + label 双键回退。
 - 🟡 **图线导出增强**：SVG 导出（矢量进课件）、导出含公式/参数/ghost 图例的完整页（而非裸 canvas）。
 - 🟢 **registerRelation 示例**：examples/plugin-example.mjs 增一条自定义关系注册演示。
+
+## 22. M11 连接体经典 + 绳进阶（v3.7.0）
+已交付：
+- **广义滑轮约束**：`makePulley(Matter,engine,pulley,a,b,opts)` 支持 `opts.tA/tB` 固定单位切向；未指定则用「轮心→物体」动态方向。`solvePulleys` 沿切向做速度投影 uA+uB=0（等张力冲量）+ 位置沿切向等分修正；T=ma(a·t−g·t.y)。序列化 pulleys 带 tA/tB。
+- **斜面+滑轮预设 ramp-pulley**：tA=(−cosθ,−sinθ) 沿斜面向上、tB=(0,−1) 竖直；实测 a=4.85≈4.905、T=9.97≈9.81。
+- **绳材质 ROPE_PRESETS + registerRopePreset**：棉绳/橡皮绳/钢丝；面板「材质」下拉 → ropeRebuild(patch)。
+- **断裂 checkRopeBreak**：meta.break>0 且 maxT>阈值 → 删最大张力 joint，阈值清零；app/MCP 每步调用；阈值存 plugin.rope.break 随序列化往返。
+- tests/m11 12 断言（合计 123）。
+
+### 22.1 踩坑记录
+- **切向不能用「轮心→物体」**：阿特伍德两侧绳应竖直（轮缘切点），用轮心方向会引入水平分量使 a 偏小（实测 2.92 vs 3.27）。竖直场景显式传 tA=tB=(0,−1)，斜面场景传沿斜面单位向量。
+- **接触瞬态**：斜面块刚体接触需 ~25 步稳定，瞬时 _accel 抖动大；断言用速度斜率（v(t2)−v(t1)）/(t2−t1) 而非单步 accel。
+- **行程窗口**：悬挂块下落会触地/触轮，断言窗口取落地前（斜面滑轮 25→40 步；阿特伍德 20 步内）。
+- **断裂阈值清零**：断后若不清零会逐节连断刷屏；一次断裂置 break=0。
+
+### 22.2 给 D 的攻坚点
+- 🔴 **动滑轮**：轮随物体移动，约束 2·s轮=sA+sB，T=W/2；需动态切向+轮运动学，预设「动滑轮提重物」。
+- 🟡 **绳质量效应**：重绳两侧张力不等（差=绳重），理想约束与链节模型混合并给「轻绳近似」误差提示。
+- 🟡 **capstan 摩擦**：T₂=T₁e^{μθ}，可滑/不打滑切换。
+- 🟡 **断裂后两段独立**：目前断 joint 后两段仍共享 ropeId（面板/受力按整绳）；应拆成两个 ropeId 各自管理。
+- 🟢 **连接体预设扩充**：双斜面滑轮、斜面+摩擦+滑轮（判断滑动方向）、阿特伍德测 g。

@@ -22,6 +22,7 @@ function step(n) {
     Engine.update(engine, STEP);
     LabCore.solvePulleys(Matter, engine, STEP / 1000);
     LabCore.trackAccel(Matter, engine, STEP / 1000);
+    LabCore.checkRopeBreak(Matter, engine);
   }
 }
 function bodies() { return Composite.allBodies(engine.world); }
@@ -126,7 +127,7 @@ rl.on('line', line => {
   const { id, method, params } = msg;
   try {
     if (method === 'initialize') {
-      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.6.0' } });
+      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.7.0' } });
     } else if (method === 'notifications/initialized' || method === 'initialized') { /* no response */ }
     else if (method === 'ping') respond(id, {});
     else if (method === 'tools/list') respond(id, { tools: TOOLS });
