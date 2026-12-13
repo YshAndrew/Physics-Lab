@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.20.1"></script>
+<script src="lab-core.js?v=3.20.2"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -786,7 +786,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div class="onboard-tip"><span class="ob-ico">🧰</span><span><b>创建</b>：左下选工具 → 画布上拖拽画形状（单击=默认尺寸）。斜面/平台/方块/圆选中后可在右侧改<b>尺寸、位置、角度</b>。</span></div>
       <div class="onboard-tip"><span class="ob-ico">✋</span><span><b>移动画布</b>：移动端<b>双指拖动</b>（选了创建工具时双指照样平移/缩放）；桌面用<b>中键</b>或<b>空格+拖拽</b>。平移不会取消选中。</span></div>
       <div class="onboard-tip"><span class="ob-ico">🎯</span><span><b>视角跟踪</b>：选中物体按 <b>L</b>（或面板准星）镜头锁定跟随，物体飞走也自动居中；右上<b>回正</b>一键回到原点视角。物体掉出视野时会<b>自动提示</b>跟随/回正；设置里可<b>关闭所有引导</b>。</span></div>
-      <div class="onboard-tip"><span class="ob-ico">📐</span><span><b>看受力</b>：底部开关受力类型，播放即显示真实牛顿力箭头；右侧数据面板含<b>能量条</b>。空气阻力默认<b>关</b>（理想化）。</span></div>
+      <div class="onboard-tip"><span class="ob-ico">📐</span><span><b>看受力</b>：底部开关受力类型，播放即显示真实牛顿力箭头；右侧数据面板含<b>能量条</b>。空气阻力默认<b>关</b>、绳默认<b>理想不可拉伸</b>（题目口径）。</span></div>
       <div class="onboard-tip"><span class="ob-ico">🕹️</span><span><b>摇杆/吸附</b>：属性面板拖<b>圆摇杆</b>直接设初速度；点<b>磁铁</b>把面板吸附到物体上跟着走；<b>空格</b>或 <b>.</b> 暂停；右下<b>小地图</b>可缩放/点击跳转。</span></div>
       <div class="onboard-tip"><span class="ob-ico">📚</span><span><b>场景库</b>：左上「场景库」一键加载 14 个教学实验；左上还有<b>撤销/重做</b>。详细说明书点左上 <b>?</b>。</span></div>
       <div class="row" style="justify-content:flex-end;margin-top:14px;gap:8px;">
@@ -962,6 +962,14 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <p><span style="color:hsl(150,60%,55%);">● f 摩擦力</span>：沿接触面，含静摩擦（斜面静止 f=mg·sinθ）与动摩擦</p>
       <p><span style="color:hsl(280,70%,70%);">● F弹 弹簧弹力</span> = k·Δx，拉伸收缩、压缩外推</p>
       <p><span style="color:hsl(45,85%,60%);">● T 杆/绳张力</span>：动力学反推（单摆最低点 T=mg+mv²/L）</p>
+      <h3>🪢 绳与约束</h3>
+      <ul>
+        <li><b>默认理想轻质不可拉伸细绳</b>（题目口径）：刚度 1、线密度 0.02 kg/m；棉绳/钢丝同样不可拉伸，橡皮绳才明显伸长。材质一键切换。</li>
+        <li><b>自然长 vs 当前拉伸长</b>：滑条/数值框显示<b>自然长</b>（恒定不抖）；「当前拉伸长」只读行单独显示实测跨距并标「张紧」。</li>
+        <li><b>约束投影</b>：固定在杆上/张紧绳上的物体，拖拽与摇杆初速按约束投影（不穿模）；松弛方向自由。弹簧不受限。</li>
+        <li><b>画面整洁</b>：链节默认不画受力箭头，整绳按张力着色（蓝→红）+端点/最大张力读数；选中任一链节=整绳参数置顶。</li>
+        <li><b>剪断/断裂</b>：面板「剪断成两段」或设断裂阈值(N)；实体化可搭滑轮绕物体，虚拟化穿过物体。</li>
+      </ul>
       <p><span style="color:hsl(190,50%,55%);">● D 空气阻力</span>：开启后真实施加（线性 −kv 或二次 −kv²）</p>
       <p><span style="color:hsl(30,90%,60%);">● F 外加恒力</span>：属性面板设置，用于 F=ma 实验</p>
       <p>底部「受力过滤」可单独显示/隐藏某类力箭头。</p>
@@ -1070,7 +1078,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.20.1';
+const APP_VERSION = '3.20.2';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
