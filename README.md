@@ -28,7 +28,7 @@
 - **叠画对比（v3.12–3.13）**：函数扫描图保留最多 4 条参数曲线同图叠画(彩色图例+chips 高亮/移除)；导出 PNG 自带图例、导出 CSV 宽表(BOM)；download 挂载 DOM 更稳健。
 - **关系图线**：实时 X-Y 图(17 量任选) + 16 条关系函数扫描图(滑块 ghost 对比)，回答"一个量变另一个量怎么变"；MCP `relation_curve` 可供 AI 取数。
 - **受力可视化/多选（v3.1）**：受力箭头等比缩放（自动/手动）+ 画布受力比例尺；属性面板内受力分析（逐力 N/方向/ΣF 平衡）；多选（Shift 点选/框选/移动端开关）+ 组拖拽/删除/复制。
-- **自学辅助（M5）**：自测题即时反馈；学习路径进度；实验报告导出 .md/.html（含截图）；受力明细在属性面板逐力展示（v3.11 起概念卡移除）。
+- **自学辅助（M5）**：自测题即时反馈；学习路径进度；实验报告导出 .md/.html（含截图，v3.14 起附函数叠画采样表）；受力明细在属性面板逐力展示（v3.11 起概念卡移除）。
 - **开发者平台（M4）**：`registerPreset/registerTemplate/registerForceType` 注册即进场景库/模板；事件总线 `on/off/emit`；公共 facade `window.PhysicsLab` 驱动整个实验室；契约见 [docs/API.md](docs/API.md)，示例见 [examples/](examples/)。
 - **AI 自学导师（M3）**：DeepSeek / OpenAI 兼容直连，baseURL/模型/Key 可配、Key 仅存浏览器本地；流式对话 + 分级提示（提示/思路/解答）；无 Key/断网/跨域自动本地规则兜底；自学任务单（观察什么/为什么/试一试）。
 - **内置 MCP server（M3）**：零依赖 stdio，复用 lab-core，14 个 tools，agent 填配置即用（见 [mcp/README.md](mcp/README.md)）。

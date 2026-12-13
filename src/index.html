@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.13.0"></script>
+<script src="lab-core.js?v=3.14.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -1029,7 +1029,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.13.0';
+const APP_VERSION = '3.14.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -3991,6 +3991,26 @@ function buildReport() {
         const gBack = a * (m1.mass + m2.mass) / (m1.mass - m2.mass);
         lines.push('- 测 g：读 a=' + a.toFixed(2) + ' m/s² → g=a(m₁+m₂)/(m₁−m₂)=' + gBack.toFixed(2) + ' m/s²（标准 9.81）');
       }
+    }
+  }
+  if (S.sweep.history.length) {
+    const cur = LC.relationCurve(S.sweep.rel, S.sweep.params);
+    if (cur) {
+      lines.push('');
+      lines.push('## 函数关系叠画（' + cur.rel.name + '）');
+      lines.push('- 公式：' + cur.rel.formula);
+      const cols = [{ label: '当前 ' + sweepParamLabel(cur.params), pts: cur.points }].concat(S.sweep.history.map(h => ({ label: h.label, pts: h.pts })));
+      lines.push('- 采样对比（' + cur.rel.x.label + '/' + cur.rel.x.unit + ' → ' + cur.rel.y.label + '/' + cur.rel.y.unit + '）：');
+      lines.push('');
+      lines.push('| ' + cur.rel.x.label + ' | ' + cols.map(c => c.label).join(' | ') + ' |');
+      lines.push('|---|' + cols.map(() => '---|').join(''));
+      const n = cur.points.length;
+      [0, 0.25, 0.5, 0.75, 1].forEach(t => {
+        const i = Math.min(n - 1, Math.round(t * (n - 1)));
+        lines.push('| ' + fmtN(cur.points[i].x) + ' | ' + cols.map(c => fmtN(c.pts[i] ? c.pts[i].y : 0)).join(' | ') + ' |');
+      });
+      lines.push('');
+      lines.push('（完整数据见函数图线「导出CSV」）');
     }
   }
   lines.push('');

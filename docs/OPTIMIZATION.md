@@ -155,3 +155,4 @@
 | K14 | M17 扫描图多曲线叠画(保留4条/彩色图例/chips移除/PNG带图例) | v3.12 | ✅ |
 | K15 | M18 叠画CSV宽表导出(BOM)+chips高亮+download挂载DOM | v3.13 | ✅ |
 | K16 | M19 收尾体检：390宽图线弹窗审计+USER_TEST S8/T11+DEMO加演+README/PLAN同步 | v3.13 | ✅ |
+| K17 | M20 实验报告附「函数关系叠画」采样表(md/html)，与CSV同源 | v3.14 | ✅ |
