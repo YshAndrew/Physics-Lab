@@ -156,6 +156,7 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 /* 属性面板 */
 #prop-panel { position: absolute; right: 16px; bottom: 150px; width: 264px; z-index: 10; overflow: hidden; transition: opacity .2s, transform .2s; }
 #prop-panel.hidden-panel { opacity: 0; pointer-events: none; transform: translateX(10px); }
+#prop-panel .hidden-panel { display: none; }
 #prop-panel .pbody { padding: 12px; display: flex; flex-direction: column; gap: 10px; max-height: 56vh; overflow-y: auto; }
 .prop-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .prop-row .label-sm { flex-shrink: 0; }
@@ -219,6 +220,20 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 #help-modal p { font-size: 13px; line-height: 1.6; color: hsl(210 15% 85%); margin: 4px 0; }
 .kbd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; font-size: 12px; color: hsl(210 15% 85%); padding-left: 8px; }
 .kbd-grid b { color: hsl(205 80% 75%); font-family: var(--mono); font-weight: 500; }
+/* 场景库 / 首次引导 模态 */
+.modal-overlay { position: fixed; inset: 0; z-index: 1600; display: none; align-items: center; justify-content: center; background: hsla(215,40%,4%,0.7); backdrop-filter: blur(4px); }
+.modal-overlay.show { display: flex; }
+.modal-overlay .panel { padding: 22px; max-width: 620px; width: calc(100% - 32px); max-height: 85vh; overflow-y: auto; }
+.preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.preset-card { text-align: left; background: hsl(215 25% 14%); border: 1px solid hsl(215 20% 25%); border-radius: 10px; padding: 12px; cursor: pointer; color: hsl(210 15% 88%); transition: border-color .15s, transform .1s; }
+.preset-card:hover { border-color: hsl(205 80% 60%); transform: translateY(-1px); }
+.preset-card .pc-name { font-size: 14px; font-weight: 600; color: hsl(205 80% 75%); margin-bottom: 4px; }
+.preset-card .pc-desc { font-size: 12px; line-height: 1.5; color: hsl(215 15% 70%); }
+.onboard-tip { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid hsl(215 25% 20%); font-size: 13px; line-height: 1.6; color: hsl(210 15% 88%); }
+.onboard-tip:last-of-type { border-bottom: 0; }
+.onboard-tip .ob-ico { flex: 0 0 26px; height: 26px; border-radius: 8px; background: hsl(205 80% 60% / .15); color: hsl(205 80% 70%); display: flex; align-items: center; justify-content: center; font-size: 14px; }
+.onboard-tip b { color: hsl(45 90% 65%); }
+@media (max-width: 640px) { .preset-grid { grid-template-columns: 1fr; } }
 
 /* 错误覆盖层 */
 #boot-error { position: fixed; inset: 0; z-index: 3000; display: none; align-items: center; justify-content: center; background: var(--bg); }
@@ -276,6 +291,11 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
   #data-panel { display: none !important; }
   .kbd-grid { grid-template-columns: 1fr; }
   #help-modal .panel { padding: 16px; }
+  /* 顶栏按钮增多：窄屏隐藏文字仅留图标，并允许换行防溢出 */
+  .abs-tl { flex-wrap: wrap; max-width: calc(100vw - 24px); row-gap: 6px; }
+  .abs-tl .ctrl-btn span { display: none; }
+  .abs-tr { flex-wrap: wrap; max-width: calc(100vw - 24px); row-gap: 6px; justify-content: flex-end; }
+  .modal-overlay .panel { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -301,6 +321,9 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
       <span>重置</span>
     </button>
+    <button id="btn-undo" class="ctrl-btn icon-only" title="撤销 (Ctrl+Z)" aria-label="撤销"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button id="btn-redo" class="ctrl-btn icon-only" title="重做 (Ctrl+Y)" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <button id="btn-presets" class="ctrl-btn" title="教学场景库" aria-label="打开教学场景库"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>场景库</span></button>
     <button id="btn-help" class="ctrl-btn icon-only" title="帮助 (?)" aria-label="打开帮助">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
     </button>
@@ -317,6 +340,8 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
     <button id="btn-reset-view" class="ctrl-btn icon-only" title="视角回正 (0)：回到默认视角并停止跟随" aria-label="视角回正"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M21 12a9 9 0 1 0-3 6.7L21 16"/><path d="M21 21v-5h-5"/></svg></button>
     <button id="btn-grid" class="ctrl-btn icon-only toggled" title="网格 (G)" aria-label="切换网格" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg></button>
     <button id="btn-forces" class="ctrl-btn icon-only toggled" title="受力箭头" aria-label="切换受力箭头" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/><line x1="5" y1="19" x2="19" y2="19"/></svg></button>
+    <div class="sep-v"></div>
+    <button id="btn-settings" class="ctrl-btn icon-only toggled" title="全局设置面板" aria-label="开关设置面板" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
 
   <!-- 数据面板 -->
@@ -369,13 +394,25 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
   <!-- 右下：属性面板 -->
   <div id="prop-panel" class="panel hidden-panel">
     <div class="panel-header" id="prop-panel-header">
-      <span class="panel-title">物体属性</span>
+      <span class="panel-title" id="prop-title">物体属性</span>
       <button class="collapse-btn" id="btn-follow" title="镜头跟随锁定 (L)" aria-label="镜头跟随" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
       <button class="collapse-btn" id="btn-close-prop" title="关闭面板 (Esc)" aria-label="关闭属性面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       <button class="collapse-btn" id="collapse-prop" aria-label="折叠属性面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 15l-6-6-6 6"/></svg></button>
     </div>
     <div class="pbody" id="prop-panel-body">
+      <div id="prop-body-rows">
       <div class="prop-row"><span class="label-sm">类型</span><span id="prop-type" class="value-mono">—</span></div>
+      <div class="prop-row"><span class="label-sm">位置 x (m)</span><input type="number" id="prop-x" step="0.1" aria-label="水平位置"></div>
+      <div class="prop-row"><span class="label-sm" title="竖直位置，向下为正">位置 y (m)</span><input type="number" id="prop-y" step="0.1" aria-label="竖直位置"></div>
+      <div class="prop-row"><span class="label-sm">角度 (°)</span><input type="number" id="prop-angle" step="5" aria-label="旋转角度"></div>
+      <div id="prop-size-wh">
+        <div class="prop-row"><span class="label-sm">宽 (m)</span><input type="number" id="prop-w" step="0.1" min="0.05" max="20" aria-label="宽度"></div>
+        <div class="prop-row"><span class="label-sm">高 (m)</span><input type="number" id="prop-h" step="0.1" min="0.05" max="20" aria-label="高度"></div>
+      </div>
+      <div id="prop-size-r" class="hidden-panel">
+        <div class="prop-row"><span class="label-sm">半径 (m)</span><input type="number" id="prop-r" step="0.05" min="0.05" max="10" aria-label="半径"></div>
+      </div>
+      <div class="sep-v" style="width:auto;height:1px;margin:2px 0;"></div>
       <div>
         <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">质量 (kg)</span><input type="number" id="prop-mass" step="0.1" min="0.1" max="200" aria-label="质量"></div>
         <input type="range" id="prop-mass-range" min="0.1" max="50" step="0.1" value="1" aria-label="质量滑块">
@@ -399,11 +436,31 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
         <button id="btn-duplicate" class="ctrl-btn small"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>复制</button>
         <button id="btn-delete-prop" class="ctrl-btn danger small"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0l-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg>删除</button>
       </div>
+      </div>
+      <div id="prop-constraint-rows" class="hidden-panel">
+        <div class="prop-row"><span class="label-sm">类型</span><span id="con-type" class="value-mono">—</span></div>
+        <div>
+          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">长度 (m)</span><input type="number" id="con-length" step="0.1" min="0.1" max="30" aria-label="约束长度"></div>
+          <input type="range" id="con-length-range" min="0.1" max="10" step="0.1" value="1" aria-label="长度滑块">
+        </div>
+        <div id="con-k-row">
+          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">劲度 k (N/m)</span><input type="number" id="con-k" step="1" min="1" max="500" aria-label="弹簧劲度系数"></div>
+          <input type="range" id="con-k-range" min="1" max="200" step="1" value="20" aria-label="劲度滑块">
+        </div>
+        <div class="prop-row"><span class="label-sm">阻尼</span><input type="number" id="con-damping" step="0.01" min="0" max="1" aria-label="阻尼"></div>
+        <div class="prop-grid2">
+          <button id="btn-delete-con" class="ctrl-btn danger small">删除约束</button>
+        </div>
+      </div>
     </div>
   </div>
 
   <!-- 底部：全局设置 + 操作 -->
   <div id="settings-panel" class="abs-bc panel">
+    <div class="panel-header" id="settings-header" style="cursor:default;">
+      <span class="panel-title">全局设置</span>
+      <button class="collapse-btn" id="btn-close-settings" title="关闭设置面板" aria-label="关闭设置面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
     <div class="srow">
       <div class="slider-group"><span class="label-sm">重力</span><input type="range" id="gravity-slider" min="0" max="30" step="0.1" value="9.81" aria-label="重力加速度"><span id="gravity-val" class="value-mono" style="min-width:74px;text-align:right;">9.81 m/s²</span></div>
       <div class="slider-group"><span class="label-sm">时间流速</span><input type="range" id="timescale-slider" min="0.1" max="3" step="0.1" value="1" aria-label="时间流速"><span id="timescale-val" class="value-mono" style="min-width:38px;text-align:right;">1.0x</span></div>
@@ -430,9 +487,6 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
       </div>
       <div class="sep-v"></div>
       <div class="row gap-1">
-        <button id="btn-undo" class="ctrl-btn icon-only" title="撤销 (Ctrl+Z)" aria-label="撤销"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
-        <button id="btn-redo" class="ctrl-btn icon-only" title="重做 (Ctrl+Y)" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
-        <select id="preset-select" aria-label="教学场景库" title="教学场景库"></select>
         <button id="btn-save" class="ctrl-btn small" title="保存到浏览器">保存</button>
         <button id="btn-export" class="ctrl-btn small" title="导出场景 JSON">导出</button>
         <button id="btn-import" class="ctrl-btn small" title="导入场景 JSON">导入</button>
@@ -479,6 +533,37 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
   <div id="toast-wrap" aria-live="polite"></div>
 
   <!-- 帮助弹窗 -->
+  <!-- 教学场景库（独立入口） -->
+  <div id="preset-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="教学场景库">
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;">
+        <h2 class="panel-title" style="margin:0;padding:0;border:0;font-size:15px;">📚 教学场景库</h2>
+        <button id="btn-preset-close" class="ctrl-btn icon-only" aria-label="关闭场景库"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <p style="font-size:12px;color:hsl(215 15% 65%);margin:6px 0 0;">点击卡片加载对应实验，自动取景并开始播放。</p>
+      <div class="preset-grid" id="preset-grid"></div>
+    </div>
+  </div>
+
+  <!-- 首次操作引导 -->
+  <div id="onboard-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="快速上手">
+    <div class="panel" style="max-width:480px;">
+      <div class="row" style="justify-content:space-between;">
+        <h2 class="panel-title" style="margin:0;padding:0;border:0;font-size:16px;">👋 30 秒认识 Physics-Lab</h2>
+        <button id="btn-onboard-close" class="ctrl-btn icon-only" aria-label="关闭引导"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div class="onboard-tip"><span class="ob-ico">🧰</span><span><b>创建</b>：左下选工具 → 画布上拖拽画形状（单击=默认尺寸）。斜面/平台/方块/圆选中后可在右侧改<b>尺寸、位置、角度</b>。</span></div>
+      <div class="onboard-tip"><span class="ob-ico">✋</span><span><b>移动画布</b>：移动端<b>双指拖动</b>（选了创建工具时双指照样平移/缩放）；桌面用<b>中键</b>或<b>空格+拖拽</b>。平移不会取消选中。</span></div>
+      <div class="onboard-tip"><span class="ob-ico">🎯</span><span><b>视角跟踪</b>：选中物体按 <b>L</b>（或面板准星）镜头锁定跟随，物体飞走也自动居中；右上<b>回正</b>一键回到原点视角。</span></div>
+      <div class="onboard-tip"><span class="ob-ico">📐</span><span><b>看受力</b>：底部开关受力类型，播放即显示真实牛顿力箭头；右侧数据面板含<b>能量条</b>。空气阻力默认<b>关</b>（理想化）。</span></div>
+      <div class="onboard-tip"><span class="ob-ico">📚</span><span><b>场景库</b>：左上「场景库」一键加载 8 个教学实验；左上还有<b>撤销/重做</b>。详细说明书点左上 <b>?</b>。</span></div>
+      <div class="row" style="justify-content:flex-end;margin-top:14px;gap:8px;">
+        <button id="btn-onboard-help" class="ctrl-btn small">看完整说明书</button>
+        <button id="btn-onboard-start" class="ctrl-btn primary">开始探索</button>
+      </div>
+    </div>
+  </div>
+
   <div id="help-modal" role="dialog" aria-modal="true" aria-label="帮助">
     <div class="panel">
       <div class="row" style="justify-content:space-between;margin-bottom:8px;">
@@ -487,24 +572,26 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
       </div>
       <h3>🚀 30 秒上手</h3>
       <ul>
-        <li>① 底部「📚 教学场景库」选一个实验（如自由落体），自动开始播放。</li>
+        <li>① 左上「📚 场景库」选一个实验（如自由落体），自动开始播放。</li>
         <li>② 点任意物体选中 → 右侧出现「物体属性」与「实时数据」面板。</li>
         <li>③ 点右上「受力」按钮显示真实牛顿力箭头。</li>
         <li>④ 空格暂停/继续；暂停后可拖拽物体、改参数、按 → 单步观察。</li>
       </ul>
       <h3>🖥️ 界面布局</h3>
       <ul>
+        <li><b>左上</b>：播放/单步/重置、<b>撤销/重做</b>、<b>场景库</b>、帮助(?)。</li>
         <li><b>左侧</b>：创建工具栏（几何体 / 约束 / 选择 / 删除）。</li>
-        <li><b>右上</b>：缩放、视角回正、网格、受力开关。</li>
-        <li><b>右侧</b>：选中后显示「物体属性」（改参数）与「实时数据」（m/v/a/能量等）。</li>
-        <li><b>底部</b>：重力/时间流速、受力过滤、显示开关、空气阻力、无摩擦、撤销、场景库、存档/导出/截图。</li>
+        <li><b>右上</b>：缩放、视角回正、网格、受力开关、<b>设置面板开关(齿轮)</b>。</li>
+        <li><b>右侧</b>：选中后显示「物体属性」（改参数/尺寸/位置）与「实时数据」（m/v/a/能量等）；点绳/杆/弹簧显示「约束属性」。</li>
+        <li><b>底部</b>：重力/时间流速、受力过滤、显示开关、空气阻力、无摩擦、存档/导出/截图（可用右上齿轮或面板✕收起）。</li>
         <li><b>右下小地图</b>：全局俯视，点击跳转；<b>左下比例尺</b>：1 米参考。</li>
       </ul>
       <h3>🧰 创建与编辑</h3>
       <ul>
         <li><b>创建物体</b>：选工具后在画布拖拽定尺寸（单击=默认尺寸）；预览实时标注尺寸/斜面倾角。</li>
         <li><b>创建约束</b>：弹簧/杆/绳索从物体 A 拖到物体 B；弹簧默认 k=20 N/m。</li>
-        <li><b>编辑属性</b>：选中后在右侧改质量/摩擦/弹性/初速度/恒力；「静态物体」开关使其固定。</li>
+        <li><b>编辑属性</b>：选中后在右侧改质量/摩擦/弹性/初速度/恒力，以及<b>位置 x/y、角度、尺寸</b>（斜面/平台/方块改宽高，圆改半径）；「静态物体」开关使其固定。</li>
+        <li><b>编辑约束</b>：直接<b>点击绳/杆/弹簧</b>选中 → 右侧改<b>长度</b>（绳索整组）、弹簧劲度 k、阻尼；可删除约束。</li>
         <li><b>右键 / 长按</b>：复制、切换静态、聚焦、删除。</li>
       </ul>
       <h3>🎮 视图操作（找不到物体看这里）</h3>
@@ -541,7 +628,7 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
         <li><b>光滑无摩擦</b>：一键把所有接触摩擦设 0，做"光滑斜面/水平面"题目。</li>
       </ul>
       <h3>📚 教学场景库（8 个）</h3>
-      <p>综合演示 · 自由落体 · 斜面滑块 · 平抛运动 · 单摆 · 弹簧振子 · 碰撞与动量 · 牛顿第二定律。一键加载并自动取景。</p>
+      <p>左上「场景库」按钮打开：综合演示 · 自由落体 · 斜面滑块 · 平抛运动 · 单摆 · 弹簧振子 · 碰撞与动量 · 牛顿第二定律。点卡片一键加载并自动取景。</p>
       <h3>💾 存档与分享</h3>
       <ul>
         <li><b>自动保存</b>到浏览器，下次打开自动恢复；「保存」手动存。</li>
@@ -616,7 +703,7 @@ const S = {
   frictionless: false, // 光滑理想化：所有接触摩擦置 0
   follow: false, // 镜头跟随锁定选中物体
   forceFilters: { gravity: true, normal: true, friction: true, tension: true, spring: true, airResistance: true, applied: true },
-  selected: null, hover: null,
+  selected: null, selectedConstraint: null, hover: null,
   drag: null, create: null,
   pointers: new Map(), pinch: null, pan: null, emptyTap: null,
   spaceHeld: false, spacePanned: false,
@@ -815,6 +902,26 @@ function bodyAt(wx, wy) {
   }
   return null;
 }
+function distToSeg(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const L2 = dx * dx + dy * dy;
+  let t = L2 ? ((px - x1) * dx + (py - y1) * dy) / L2 : 0;
+  t = LC.clamp(t, 0, 1);
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+function constraintAt(wx, wy) {
+  const cons = window.Matter.Composite.allConstraints(S.engine.world);
+  const thr = 12 / S.camera.zoom;
+  let best = null, bestD = thr;
+  for (const c of cons) {
+    if (!c.bodyA || !c.bodyB) continue;
+    const p1 = LC.anchorWorld(c.bodyA, c.pointA, c.angleA);
+    const p2 = LC.anchorWorld(c.bodyB, c.pointB, c.angleB);
+    const d = distToSeg(wx, wy, p1.x, p1.y, p2.x, p2.y);
+    if (d < bestD) { bestD = d; best = c; }
+  }
+  return best;
+}
 
 /* ---------------- 输入：统一 Pointer Events ---------------- */
 function setupInput() {
@@ -864,6 +971,8 @@ function setupInput() {
         startDrag(body, wp);
         if (!isMouse) armLongPress(e, body);
       } else {
+        const con = constraintAt(wp.x, wp.y);
+        if (con) { selectConstraint(con); return; }
         // 空白：不立即取消选中。拖拽=平移（面板常驻），干净单击才取消选中
         S.emptyTap = { start: sp, moved: false };
         S.pan = { start: sp, cam: { x: S.camera.x, y: S.camera.y } };
@@ -872,6 +981,7 @@ function setupInput() {
       }
     } else if (S.tool === 'delete') {
       if (body) removeBody(body);
+      else { const con = constraintAt(wp.x, wp.y); if (con) removeConstraint(con); }
     } else if (['box', 'circle', 'ramp', 'platform'].includes(S.tool)) {
       S.create = { type: S.tool, start: wp, end: wp };
     } else if (['spring', 'rod', 'ropechain'].includes(S.tool)) {
@@ -1134,18 +1244,84 @@ function duplicateBody(body) {
 
 /* ---------------- 选择 ---------------- */
 function selectBody(body) {
-  S.selected = body;
+  S.selected = body; S.selectedConstraint = null;
+  $('prop-body-rows').classList.remove('hidden-panel');
+  $('prop-constraint-rows').classList.add('hidden-panel');
+  $('prop-title').textContent = '物体属性';
   if (window.innerWidth > 1366) $('prop-panel').classList.remove('hidden-panel');
   $('data-panel').classList.add('show');
   if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'flex';
   updatePropertyPanel();
 }
+function selectConstraint(con) {
+  S.selected = null; S.selectedConstraint = con;
+  setFollow(false);
+  $('prop-body-rows').classList.add('hidden-panel');
+  $('prop-constraint-rows').classList.remove('hidden-panel');
+  $('prop-title').textContent = '约束属性';
+  $('prop-panel').classList.remove('hidden-panel');
+  $('data-panel').classList.remove('show');
+  if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'flex';
+  updateConstraintPanel();
+}
 function deselectBody() {
-  S.selected = null;
+  S.selected = null; S.selectedConstraint = null;
   setFollow(false);
   $('prop-panel').classList.add('hidden-panel');
   $('data-panel').classList.remove('show');
   if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'none';
+}
+function ropeGroup(con) {
+  const id = con.plugin && con.plugin.ropeId;
+  if (!id) return [con];
+  return window.Matter.Composite.allConstraints(S.engine.world).filter(c => c.plugin && c.plugin.ropeId === id);
+}
+function removeConstraint(con) {
+  const M = window.Matter;
+  const group = ropeGroup(con);
+  const id = con.plugin && con.plugin.ropeId;
+  group.forEach(c => M.Composite.remove(S.engine.world, c));
+  if (id) M.Composite.allBodies(S.engine.world).filter(b => b.plugin && b.plugin.ropeId === id).forEach(b => M.Composite.remove(S.engine.world, b));
+  if (S.selectedConstraint === con || group.indexOf(S.selectedConstraint) >= 0) deselectBody();
+  pushHistory(); updateCounts();
+}
+// 尺寸调整：按局部顶点等比缩放（保留斜面朝向/旋转），圆改半径；重建刚体并重接约束
+function resizeBody(body, dims) {
+  const M = window.Matter;
+  const pos = { x: body.position.x, y: body.position.y }, ang = body.angle;
+  const vel = { x: body.velocity.x, y: body.velocity.y }, av = body.angularVelocity;
+  const opts = {
+    isStatic: body.isStatic, friction: body.friction, frictionStatic: body.frictionStatic,
+    restitution: body.restitution, density: body.density, label: body.label, angle: ang,
+  };
+  let nb;
+  if (body.circleRadius) {
+    nb = M.Bodies.circle(pos.x, pos.y, Math.max(2, dims.r), opts);
+  } else {
+    const lv = LC.localVertices(body);
+    const xs = lv.map(v => v.x), ys = lv.map(v => v.y);
+    const w0 = Math.max(...xs) - Math.min(...xs), h0 = Math.max(...ys) - Math.min(...ys);
+    const sx = (dims.w || w0) / w0, sy = (dims.h || h0) / h0;
+    const verts = lv.map(v => ({ x: v.x * sx, y: v.y * sy }));
+    const cen = LC.polygonCentroid(verts);
+    nb = M.Bodies.fromVertices(pos.x + cen.x, pos.y + cen.y, verts, opts);
+    if (!nb) return;
+    M.Body.setAngle(nb, ang); M.Body.setPosition(nb, pos);
+  }
+  nb.plugin = Object.assign({}, body.plugin);
+  M.Composite.remove(S.engine.world, body);
+  M.Composite.add(S.engine.world, nb);
+  M.Composite.allConstraints(S.engine.world).forEach(c => {
+    if (c.bodyA === body) c.bodyA = nb;
+    if (c.bodyB === body) c.bodyB = nb;
+  });
+  M.Body.setVelocity(nb, vel); M.Body.setAngularVelocity(nb, av);
+  if (nb.plugin) { nb.plugin._px = pos.x; nb.plugin._py = pos.y; nb.plugin._pa = ang; }
+  S.trails.delete(body.id);
+  if (S.selected === body) S.selected = nb;
+  if (S.hover === body) S.hover = nb;
+  if (S.drag && S.drag.body === body) S.drag.body = nb;
+  pushHistory(); updateCounts(); updatePropertyPanel();
 }
 
 /* ---------------- 历史 / 持久化 ---------------- */
@@ -1214,6 +1390,7 @@ function loadPreset(id, silent) {
   if (id === 'projectile' || id === 'pendulum') { S.showTrails = true; syncSwitch('sw-trails', true); }
   S.sessionInitial = snapshot();
   if (silent) { S.history.clear(); S.history.push(S.sessionInitial); }
+  else pushHistory(); // 压入"加载后"快照，撤销应先回到本场景初始而非上一个场景
   deselectBody(); frameScene();
   S.running = true; syncPlaybackUI();
   updateCounts(); updateUndoButtons(); scheduleAutosave();
@@ -1354,17 +1531,42 @@ function setupUI() {
   $('btn-undo').addEventListener('click', undo);
   $('btn-redo').addEventListener('click', redo);
 
-  // 场景库
-  const sel = $('preset-select');
-  const ph = document.createElement('option');
-  ph.value = ''; ph.textContent = '📚 教学场景库'; ph.disabled = true; ph.selected = true;
-  sel.appendChild(ph);
+  // 场景库（独立弹窗）
+  const grid = $('preset-grid');
   LC.PRESETS.forEach(p => {
-    const o = document.createElement('option');
-    o.value = p.id; o.textContent = p.name; o.title = p.desc;
-    sel.appendChild(o);
+    const card = document.createElement('button');
+    card.className = 'preset-card';
+    card.innerHTML = '<div class="pc-name"></div><div class="pc-desc"></div>';
+    card.querySelector('.pc-name').textContent = p.name;
+    card.querySelector('.pc-desc').textContent = p.desc || '';
+    card.addEventListener('click', () => { $('preset-modal').classList.remove('show'); loadPreset(p.id); });
+    grid.appendChild(card);
   });
-  sel.addEventListener('change', () => { if (sel.value) { loadPreset(sel.value); } });
+  $('btn-presets').addEventListener('click', () => $('preset-modal').classList.add('show'));
+  $('btn-preset-close').addEventListener('click', () => $('preset-modal').classList.remove('show'));
+  $('preset-modal').addEventListener('click', e => { if (e.target === $('preset-modal')) $('preset-modal').classList.remove('show'); });
+
+  // 设置面板开关
+  const settingsVisible = () => window.innerWidth <= 1366
+    ? $('settings-panel').classList.contains('show')
+    : $('settings-panel').style.display !== 'none';
+  const setSettingsVisible = on => {
+    if (window.innerWidth <= 1366) { $('settings-panel').style.display = ''; $('settings-panel').classList.toggle('show', on); }
+    else $('settings-panel').style.display = on ? '' : 'none';
+    $('btn-settings').classList.toggle('toggled', on);
+    $('btn-settings').setAttribute('aria-pressed', on);
+  };
+  $('btn-settings').addEventListener('click', () => setSettingsVisible(!settingsVisible()));
+  $('btn-close-settings').addEventListener('click', () => setSettingsVisible(false));
+
+  // 首次引导
+  const dismissOnboard = () => { $('onboard-modal').classList.remove('show'); try { localStorage.setItem('physics-lab-onboarded', '1'); } catch (e) {} };
+  $('btn-onboard-start').addEventListener('click', dismissOnboard);
+  $('btn-onboard-close').addEventListener('click', dismissOnboard);
+  $('btn-onboard-help').addEventListener('click', () => { dismissOnboard(); openHelp(); });
+  let onboarded = false;
+  try { onboarded = localStorage.getItem('physics-lab-onboarded') === '1'; } catch (e) {}
+  if (!onboarded) setTimeout(() => $('onboard-modal').classList.add('show'), 600);
 
   $('btn-save').addEventListener('click', () => { saveLocal(); toast('场景已保存到浏览器', 'success'); });
   $('btn-export').addEventListener('click', exportScene);
@@ -1395,7 +1597,7 @@ function setupUI() {
   });
 
   // 移动端面板开关
-  $('m-btn-settings').addEventListener('click', () => $('settings-panel').classList.toggle('show'));
+  $('m-btn-settings').addEventListener('click', () => setSettingsVisible(!settingsVisible()));
   $('m-btn-prop').addEventListener('click', () => $('prop-panel').classList.toggle('hidden-panel'));
 
   // 小地图点击跳转
@@ -1451,6 +1653,47 @@ function setupPropertyPanel() {
   bindProp('prop-fx', null, b => (b.plugin && b.plugin.fx) || 0, (b, v) => { (b.plugin || (b.plugin = {})).fx = v; }, -500, 500);
   bindProp('prop-fy', null, b => (b.plugin && b.plugin.fy) || 0, (b, v) => { (b.plugin || (b.plugin = {})).fy = v; }, -500, 500);
 
+  // 位置 / 角度 / 尺寸（尺寸重建刚体）
+  const PXM = LC.PX_PER_M;
+  const resetInterp = bb => { const pl = bb.plugin || (bb.plugin = {}); pl._px = bb.position.x; pl._py = bb.position.y; pl._pa = bb.angle; };
+  function bindNum(id, fn, push) {
+    $(id).addEventListener('change', () => {
+      if (!b()) return;
+      fn(b(), LC.num($(id).value, 0));
+      if (push !== false) { pushHistory(); updatePropertyPanel(); }
+    });
+  }
+  bindNum('prop-x', (bb, v) => { M.Body.setPosition(bb, { x: v * PXM, y: bb.position.y }); resetInterp(bb); });
+  bindNum('prop-y', (bb, v) => { M.Body.setPosition(bb, { x: bb.position.x, y: v * PXM }); resetInterp(bb); });
+  bindNum('prop-angle', (bb, v) => { M.Body.setAngle(bb, v * Math.PI / 180); resetInterp(bb); });
+  bindNum('prop-w', (bb, v) => resizeBody(bb, { w: Math.max(4, v * PXM) }), false);
+  bindNum('prop-h', (bb, v) => resizeBody(bb, { h: Math.max(4, v * PXM) }), false);
+  bindNum('prop-r', (bb, v) => resizeBody(bb, { r: Math.max(2, v * PXM) }), false);
+
+  // 约束：长度 / 劲度 / 阻尼 / 删除
+  const c = () => S.selectedConstraint;
+  const conTotal = () => ropeGroup(c()).reduce((s, x) => s + x.length, 0);
+  function bindCon(numId, rangeId, get, set, lo, hi) {
+    const numEl = $(numId), rangeEl = rangeId ? $(rangeId) : null;
+    const apply = (v, push) => {
+      if (!c()) return;
+      v = LC.clamp(LC.num(v, get()), lo, hi);
+      set(v);
+      numEl.value = +v.toFixed(2);
+      if (rangeEl) rangeEl.value = LC.clamp(v, +rangeEl.min, +rangeEl.max);
+      if (push) pushHistory();
+    };
+    numEl.addEventListener('change', () => apply(numEl.value, true));
+    if (rangeEl) {
+      rangeEl.addEventListener('input', () => apply(rangeEl.value, false));
+      rangeEl.addEventListener('change', () => apply(rangeEl.value, true));
+    }
+  }
+  bindCon('con-length', 'con-length-range', () => conTotal() / PXM, v => { const g = ropeGroup(c()); const per = Math.max(10, v * PXM) / g.length; g.forEach(x => x.length = per); }, 0.1, 30);
+  bindCon('con-k', 'con-k-range', () => (c().plugin && c().plugin.k) || 20, v => { ropeGroup(c()).forEach(x => { x.plugin = x.plugin || {}; x.plugin.k = v; }); }, 1, 500);
+  bindCon('con-damping', null, () => c().damping, v => { ropeGroup(c()).forEach(x => x.damping = v); }, 0, 1);
+  $('btn-delete-con').addEventListener('click', () => { if (c()) removeConstraint(c()); });
+
   $('prop-static').addEventListener('click', function () {
     if (!b()) return;
     M.Body.setStatic(b(), !b().isStatic);
@@ -1488,6 +1731,35 @@ function updatePropertyPanel() {
   set('prop-fy', (b.plugin && b.plugin.fy) || 0);
   $('prop-static').setAttribute('aria-checked', b.isStatic);
   $('prop-show-forces').setAttribute('aria-checked', !(b.plugin && b.plugin.showForces === false));
+  // 位置 / 角度 / 尺寸
+  set('prop-x', +(b.position.x / LC.PX_PER_M).toFixed(2));
+  set('prop-y', +(b.position.y / LC.PX_PER_M).toFixed(2));
+  set('prop-angle', +(b.angle * 180 / Math.PI).toFixed(1));
+  const isCircle = !!b.circleRadius;
+  $('prop-size-wh').classList.toggle('hidden-panel', isCircle);
+  $('prop-size-r').classList.toggle('hidden-panel', !isCircle);
+  if (isCircle) set('prop-r', +(b.circleRadius / LC.PX_PER_M).toFixed(2));
+  else {
+    const lv = LC.localVertices(b);
+    const xs = lv.map(v => v.x), ys = lv.map(v => v.y);
+    set('prop-w', +((Math.max(...xs) - Math.min(...xs)) / LC.PX_PER_M).toFixed(2));
+    set('prop-h', +((Math.max(...ys) - Math.min(...ys)) / LC.PX_PER_M).toFixed(2));
+  }
+}
+
+function updateConstraintPanel() {
+  const c = S.selectedConstraint;
+  if (!c) return;
+  const isSpring = c.label === 'spring';
+  const isRope = !!(c.plugin && c.plugin.ropeId);
+  $('con-type').textContent = isRope ? '绳索(整组)' : (c.label || '约束');
+  const total = ropeGroup(c).reduce((s, x) => s + x.length, 0) / LC.PX_PER_M;
+  const set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
+  set('con-length', +total.toFixed(2));
+  set('con-length-range', LC.clamp(total, 0.1, 10));
+  $('con-k-row').style.display = isSpring ? '' : 'none';
+  if (isSpring) { const k = (c.plugin && c.plugin.k) || 20; set('con-k', k); set('con-k-range', LC.clamp(k, 1, 200)); }
+  set('con-damping', +c.damping.toFixed(2));
 }
 
 /* ---------------- 导出 / 导入 / 截图 ---------------- */
@@ -1535,6 +1807,8 @@ function setupKeyboard() {
     const inInput = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
     if (e.key === 'Escape') {
       $('help-modal').classList.remove('show'); hideContextMenu();
+      $('preset-modal').classList.remove('show');
+      if ($('onboard-modal').classList.contains('show')) { $('onboard-modal').classList.remove('show'); try { localStorage.setItem('physics-lab-onboarded', '1'); } catch (err) {} }
       S.create = null; cancelDrag(); deselectBody(); setTool('select');
       if (inInput) e.target.blur();
       return;
