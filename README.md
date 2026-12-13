@@ -14,9 +14,10 @@
 
 ---
 
-## ✨ 3.1 核心特性
+## ✨ 3.5 核心特性
 
 - **绳索系统**：弹性/段长精度/线密度/粗细可调，长度联动链节数；实体化可搭滑轮绕物体，虚拟化穿过物体；选中链节=整绳。
+- **张力色带 + 理想滑轮（v3.5）**：绳按张力着色(蓝→红)+线宽加权+端点/最大张力读数；理想滑轮约束(绳不可伸长、两侧张力相等、只改方向)，阿特伍德预设 a=±3.27 m/s²、T=13.08 N 与理论精确一致。
 - **关系图线**：实时 X-Y 图(17 量任选) + 16 条关系函数扫描图(滑块 ghost 对比)，回答"一个量变另一个量怎么变"；MCP `relation_curve` 可供 AI 取数。
 - **受力可视化/多选（v3.1）**：受力箭头等比缩放（自动/手动）+ 画布受力比例尺；属性面板内受力分析（逐力 N/方向/ΣF 平衡）；多选（Shift 点选/框选/移动端开关）+ 组拖拽/删除/复制。
 - **自学辅助（M5）**：点击受力箭头看概念卡（概念/公式/误区）；自测题即时反馈；学习路径进度；实验报告导出 .md/.html（含截图）。
@@ -68,13 +69,18 @@
 │   ├── lab-core.js         ← 纯逻辑核心（单位制/受力分析/序列化/撤销/场景预设）
 │   └── vendor/matter.min.js← 本地化物理引擎（离线可用，CDN 兜底）
 ├── mcp/
-│   ├── server.mjs          ← 零依赖 MCP stdio server（复用 lab-core，14 tools）
+│   ├── server.mjs          ← 零依赖 MCP stdio server（复用 lab-core，18 tools）
 │   ├── mcp.config.example.json ← agent 填配置即用示例
 │   └── README.md           ← MCP 工具表/自检
 ├── tests/
 │   ├── physics-regression.test.mjs  ← 紧急 bug 回归（7 断言）
 │   ├── core.test.mjs                ← 核心逻辑（22 断言）
 │   ├── m2.test.mjs                  ← 模板/分解/批改（8 断言）
+│   ├── m4.test.mjs                  ← 扩展注册/facade（8 断言）
+│   ├── m5.test.mjs                  ← 自学/健壮性（4 断言）
+│   ├── m7.test.mjs                  ← 关系图线（26 断言）
+│   ├── m8.test.mjs                  ← 绳系统（14 断言）
+│   ├── m9.test.mjs                  ← 张力/理想滑轮（9 断言）
 │   └── mcp.test.mjs                 ← MCP 端到端（5 断言）
 ├── examples/
 │   ├── plugin-example.mjs  ← Node 扩展示例（注册预设/模板+事件）
@@ -108,7 +114,7 @@
 # 或本地服务器：
 npm run dev            # npx serve src → http://localhost:3000
 
-# 运行物理回归 + 核心逻辑测试（25 断言）：
+# 运行全部回归测试（103 断言）：
 npm ci
 npm test
 ```

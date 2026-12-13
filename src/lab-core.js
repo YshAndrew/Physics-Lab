@@ -392,6 +392,66 @@
     links.forEach(l => { Object.assign(l.plugin.rope, { stiffness: joints[0] ? joints[0].stiffness : l.plugin.rope.stiffness, damping: joints[0] ? joints[0].damping : l.plugin.rope.damping }); });
     return ropeInfo(engine, ropeId);
   }
+  /* ---------------- M9 理想滑轮：绳不可伸长、两侧张力相等、只改方向 ---------------- */
+  const _pulleys = new Map(); // engine → [{id,pulley,a,b,sum0,T}]
+  let _pulleySeq = 1;
+  function makePulley(Matter, engine, pulley, a, b) {
+    const list = _pulleys.get(engine) || [];
+    const p = { id: 'pulley_' + (_pulleySeq++), pulley, a, b, sum0: a.position.y + b.position.y, T: 0 };
+    list.push(p); _pulleys.set(engine, list);
+    return p;
+  }
+  function listPulleys(engine) {
+    return (_pulleys.get(engine) || []).map(p => ({ id: p.id, pulley: p.pulley.id, a: p.a.id, b: p.b.id, T: p.T }));
+  }
+  // 每步投影：速度约束 vA.y+vB.y=0（绳不可伸长），位置约束 yA+yB=常值；张力由 ma(g−aA) 读出
+  function solvePulleys(Matter, engine, dtSec) {
+    const list = _pulleys.get(engine) || [];
+    const g = engine.gravity.y * G0;
+    list.forEach(p => {
+      const ma = p.a.mass, mb = p.b.mass;
+      if (!isFinite(ma) || !isFinite(mb) || ma <= 0 || mb <= 0) return;
+      const inv = 1 / ma + 1 / mb;
+      const v = p.a.velocity.y + p.b.velocity.y;
+      const lambda = -v / inv;
+      Matter.Body.setVelocity(p.a, { x: p.a.velocity.x, y: p.a.velocity.y + lambda / ma });
+      Matter.Body.setVelocity(p.b, { x: p.b.velocity.x, y: p.b.velocity.y + lambda / mb });
+      const c = (p.a.position.y + p.b.position.y) - p.sum0;
+      Matter.Body.setPosition(p.a, { x: p.a.position.x, y: p.a.position.y - c / 2 });
+      Matter.Body.setPosition(p.b, { x: p.b.position.x, y: p.b.position.y - c / 2 });
+      const aA = (p.a.plugin && p.a.plugin._accel) ? p.a.plugin._accel.y : 0;
+      p.T = Math.max(0, ma * (g - aA));
+    });
+  }
+  // 绳张力估算：joint 张力 ≈ 下游链 Σ m(g−a) 沿 joint 方向投影（静/准静态精确，动态近似；忽略接触项）
+  function ropeTensions(engine, ropeId) {
+    const { links, joints } = ropeParts(engine, ropeId);
+    if (!joints.length) return null;
+    const g = engine.gravity.y * G0;
+    const isLink = b => b && b.plugin && b.plugin.ropeId === ropeId;
+    const idx = new Map(links.map((l, i) => [l, i]));
+    const lastJ = joints[joints.length - 1];
+    const terminal = lastJ.bodyB && !isLink(lastJ.bodyB) ? lastJ.bodyB : null; // 末端悬挂物计入所有上游 joint 的下游
+    const out = joints.map(j => {
+      let down = [];
+      if (isLink(j.bodyB)) { down = links.slice(idx.get(j.bodyB)); if (terminal) down = down.concat([terminal]); }
+      else if (j.bodyB) down = [j.bodyB];
+      let fx = 0, fy = 0;
+      down.forEach(b => {
+        const a = (b.plugin && b.plugin._accel) || { x: 0, y: 0 };
+        fx += b.mass * (0 - a.x); fy += b.mass * (g - a.y);
+      });
+      const p1 = anchorWorld(j.bodyA, j.pointA), p2 = anchorWorld(j.bodyB, j.pointB);
+      const len = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+      const T = Math.max(0, (fx * (p2.x - p1.x) + fy * (p2.y - p1.y)) / len);
+      return { T, p1, p2 };
+    });
+    return {
+      ropeId, tensions: out,
+      maxT: out.reduce((m, t) => Math.max(m, t.T), 0),
+      endA: out[0].T, endB: out[out.length - 1].T,
+    };
+  }
   // 重建绳：长度/段长/线密度/粗细/碰撞模式变化时按新参数重布链节，保留两端锚接
   function rebuildRope(Matter, engine, ropeId, patch) {
     const { links, joints } = ropeParts(engine, ropeId);
@@ -668,6 +728,17 @@
         Matter.Composite.add(engine.world, [g, b1, b2]);
       },
     },
+    {
+      id: 'pulley', name: '滑轮组(阿特伍德)', desc: '理想定滑轮+不可伸长绳+2kg/1kg：a=(m₁−m₂)g/(m₁+m₂)=3.27m/s²，两侧张力相等=13.1N（滑轮只改方向）',
+      build(Matter, engine) {
+        const g = ground(Matter, 2400);
+        const pulley = Matter.Bodies.circle(0, -160, 30, { isStatic: true, label: 'pulley', friction: 0.02 });
+        const m1 = setMass(Matter, box(Matter, -60, -60, 40, 40, { friction: 0.1, label: 'm=2kg' }), 2);
+        const m2 = setMass(Matter, box(Matter, 60, -60, 40, 40, { friction: 0.1, label: 'm=1kg' }), 1);
+        Matter.Composite.add(engine.world, [g, pulley, m1, m2]);
+        makePulley(Matter, engine, pulley, m1, m2);
+      },
+    },
   ];
 
   /* ---------------- M2: 正交分解 / 平衡 / 受力匹配 ---------------- */
@@ -927,6 +998,7 @@
     bindMatter, SCHEMA_VERSION,
     on, off, emit, EVENTS, registerPreset, registerTemplate, registerForceType, FORCE_TYPES,
     QUANTITIES, RELATIONS, relationCurve, sampleQuantity,
-    ROPE_DEFAULTS, ropeParts, ropeInfo, setRopeTuning, rebuildRope,
+    ROPE_DEFAULTS, ropeParts, ropeInfo, setRopeTuning, rebuildRope, ropeTensions,
+    makePulley, listPulleys, solvePulleys,
   };
 });

@@ -1,5 +1,40 @@
 # Changelog
 
+## 3.5.0 (2026-12-13)
+
+M9 绳张力可视化 + 理想滑轮约束。
+
+- **张力色带**：绳/滑轮绳按张力大小着色（蓝→红）+ 线宽加权；设置「张力色带」开关；绳面板与属性面板显示端点/最大张力读数(N)。
+- **理想滑轮约束**：`makePulley/solvePulleys/listPulleys`——绳不可伸长、两侧张力相等、滑轮只改方向；每步速度投影(vA.y+vB.y=0)+位置等分投影(yA+yB=常值)。
+- **滑轮组(阿特伍德)预设**：2kg/1kg 实测 a=±3.27 m/s²、T=13.08 N，与理论 (m₁−m₂)g/(m₁+m₂)、2m₁m₂g/(m₁+m₂) 精确一致；画布标注「T=…N(两侧相等)」。
+- facade 新增 `pulleys()/makePulley()`；MCP step 同步接入 solvePulleys。
+- tests/m9.test.mjs 9 断言（静挂绳张力梯度/轻绳处处相等/阿特伍德/绳长守恒/张力相等），合计 103 断言；DEV_GUIDE §20（含 D 攻坚：动滑轮/绳质量/capstan/序列化）。
+
+## 3.4.0 (2026-12-13)
+
+M8 绳系统重构（回应教师四点反馈）。
+
+- 弹性/阻尼可调（stiffness/damping 进 Constraint，原地调不重建）；改长度按段长重布链节(≤80)保留锚接。
+- 实体化/虚拟化：实体=同绳共享负 collisionFilter.group（彼此永不撞、与外物按 mask 撞）可搭滑轮绕物体；虚拟=mask 0 穿过物体。
+- 链节大小/质量由段长·线密度·粗细导出，不单独编辑；选中链节=整绳；绳参数面板置顶；整绳受力只列前 2 节+合计防刷屏。
+- ropeInfo.length 改实测跨距（显示伸长）；ropeTensions 下游链含末端悬挂物。
+
+## 3.3.0 (2026-12-13)
+
+M7 关系图线（教师反馈「两个物理量关系直接出函数图线」）。
+
+- 实时 X-Y 图：17 个物理量任选 X/Y，暂停单步也采样；面板可折叠、移动端压缩。
+- 关系函数扫描：16 条高中力学关系（v-t/v²-x/F-a/T-θ 等）参数扫描出函数曲线，ghost 虚线对比改参前后。
+- facade `getPlot/openPlot/openSweep/QUANTITIES/RELATIONS/relationCurve`；MCP 新增 list_relations/relation_curve/get_rope/set_rope（18 tools）。
+
+## 3.2.1 (2026-12-13)
+
+移动端常见宽高无遮挡实证与修复：390×844 等 8 组宽高 iframe 审计（elementFromPoint+矩形相交）；canvas 高度全 CSS（内联 height 会压过媒体查询）；版本号/CHANGELOG/DEV_GUIDE §17.1 同步。
+
+## 3.2.0 (2026-12-13)
+
+移动端适配 + 按钮布局重构：≤1366 顶栏去重下沉底栏(17+2 键)；≤480 视图组第二行、徽标/数据面板让位；≤520 高隐藏数据面板、图线压缩；safe-area 适配；按钮位置 rationale 见 DEV_GUIDE §17。
+
 ## 3.1.0 (2026-12-13)
 
 受力可视化与多选增强。

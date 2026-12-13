@@ -1,7 +1,7 @@
 # Physics-Lab 开发指导
 
 > 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
-> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（37 断言）。
+> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（103 断言）。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
 
 ## 0. 共享底层契约（先读，所有模块都依赖）
@@ -293,8 +293,30 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 根因与修法：① 旧 makeRope 刚度写死 0.6 且 con-k 只写 plugin.k 不落地 → 现 stiffness/damping 进 Constraint 并由 setRopeTuning 原地调；② 旧链节数=min(16, len/16.8px) 与长度弱耦合且改长度只缩放 joint.length → 现 rebuildRope 按 segLen 重布链节并保留锚接(pointA/pointB 局部坐标)；③ 旧 isSensor:true 全虚拟 → 现 mode solid 用同绳负 group 解决"链节互撞"老问题（Matter 规则：同负 group 永不互撞，与 group 0 外物按 mask 碰撞）；④ 链节尺寸/质量曾进通用属性面板 → 现 rope-sel 类隐藏尺寸/质量行，绳级参数面板 order:-1 置顶。
 序列化：bodies[].rope 存 meta；deserialize 用 ropeGid Map 保证同绳共享 group。
 ### 19.1 给 D 的攻坚点
-- 🔴 **滑轮组约束**：实体绳+滑轮目前靠碰撞近似；理想滑轮应让绳两侧张力相等、滑轮只改方向——用 Constraint 绕过滑轮切点+动滑轮运动学约束建模，与碰撞版对照误差。
+- 🔴 **滑轮组约束**：✅ v3.5 已交付理想滑轮（见 §20）；剩余：动滑轮省力 2 倍、绳质量效应、capstan 摩擦滑轮。
 - 🔴 **绳-物缠绕稳定性**：实体绳高速绕柱时链节穿透/抖动；提高 positionIterations、链节半径与段长比约束(segLen≥2.2r)、CCD 或子步。
-- 🟡 **绳张力可视化**：沿绳按 joint 冲量画张力色带+端点张力读数（教学：轻绳张力处处相等近似）。
+- 🟡 **绳张力可视化**：✅ v3.5 已交付色带+端点读数（见 §20）；剩余：断裂模型联动。
 - 🟡 **断裂模型**：张力超阈值删 joint 成两段绳（题目：绳断后运动）。
 - 🟢 **registerRopePreset**：绳默认参数预设(棉绳/橡皮绳/钢丝)一键切换。
+
+## 20. M9 绳张力可视化 + 理想滑轮（v3.5.0）
+已交付：
+- **张力色带**：`drawConstraints` 内每绳调一次 `LC.ropeTensions`（joint 索引 Map 缓存），色 `hsl(200−200·ratio)`、线宽 `lw·(1.6+2.4·ratio)`，ratio=T/30 钳制；设置「张力色带」开关 `S.showTension`；绳面板 `#rope-tension` + 属性面板绳分支填 endA/endB/max 读数。
+- **ropeTensions 语义**：joint 张力 ≈ 下游链 Σ m(g−a) 沿 joint 方向投影（静/准静态精确、动态近似、忽略接触项）；下游链**含末端悬挂物**（terminal concat，曾漏）；`ropeInfo.length` 为实测跨距(anchorWorld 距离和)而非 rest 和，才能显示伸长。
+- **理想滑轮**：`makePulley(Matter,engine,pulley,a,b)` 注册到模块级 `_pulleys` Map(engine→list)；`solvePulleys(Matter,engine,dtSec)` 每步做①速度投影 `vA.y+vB.y=0`（等张力冲量 λ=−(vA+vB)/(1/mA+1/mB)，Δv=λ/m）②位置投影 `yA+yB=sum0` **等分**修正(−c/2 each)③张力读数 `T=mA·(g−aA.y)`。`listPulleys` 返回 {id,pulley,a,b,T}。
+- **调用顺序（关键）**：`Engine.update → solvePulleys → trackAccel`。若 trackAccel 在 solve 之前，测到的是未约束加速度（a 偏大、T 算错甚至为 0）。app stepPhysics / MCP step / tests 三处都已对齐。
+- **pulley 预设**：轮 circle(0,−160,r30) static；m1=2kg(−60,−60)、m2=1kg(60,−60)；ground 2400。实测 a=±3.27、T=13.08 与理论精确一致。`drawPulleys` 画 质量块顶→轮切点(±r)→顶弧→另一块顶，统一张力色 + 「T=…N(两侧相等)」标注。
+- facade `pulleys()/makePulley(pulId,aId,bId)`；tests/m9 9 断言（合计 103）。
+
+### 20.1 踩坑记录（务必读）
+- **碰撞搭绳做阿特伍德是死路**：3 种几何全败（绳穿轮体卡死 a=0 / 绳不够长搭不住两块同落 / 短弧滑脱）。理想约束才是教学正解，不要再回碰撞近似。
+- **位置投影必须等分(−c/2)**，不能质量加权：质量加权会改变微分模（两侧相对运动），导致 m1 反而上升、T 算成 24N。质量加权只用于速度冲量（等张力）。
+- **测试 run 必须调 applyCustomForces(dragOn:false)**：Matter 默认 frictionAir=0.01 暗中阻尼，会让 a 从 3.27 衰减到 2.7；app/MCP 每步清零但裸测试不会。静挂绳准静态需 ~400 步（带空气阻尼）；无阻尼振荡不收敛，故 test1/2 用带阻尼 run、滑轮用 runP。
+- **滑轮行程有限**：轻侧上升约 50px 即接触滑轮（~33 步），断言窗口取 20 步；演示时提醒学生行程受限或把轮抬高。
+
+### 20.2 给 D 的攻坚点
+- 🔴 **动滑轮省力 2 倍**：扩展 solvePulleys 支持动滑轮（轮随物体移动），约束改为 2·y轮 = yA+yB 形式，张力读数 T=W/2；预设「动滑轮提重物」对照定滑轮。
+- 🔴 **绳质量效应**：理想滑轮目前绳无质量；重绳时两侧张力不等（T 差=绳重），用 ropeTensions 的链节模型与理想约束混合，给出「轻绳近似」误差提示。
+- 🟡 **capstan 摩擦滑轮**：绳绕轮包角 θ 时 T₂=T₁·e^{μθ}（欧拉公式），做成可滑/不打滑切换，教学「为什么系船桩绕几圈就拉不住」。
+- 🟡 **滑轮序列化**：`_pulleys` 注册表未进 serialize/deserialize（存盘后耦合丢失）。方案：serialize extra.pulleys=[{pulley,a,b}] body id；deserialize 后 byId 重建 makePulley；注意 sum0 用恢复后位置重算。
+- 🟢 **滑轮预设扩充**：滑轮组(多轮)、斜面+滑轮组合、阿特伍德测 g 实验（已知 m 测 a 反推 g）。

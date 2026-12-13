@@ -20,6 +20,7 @@ function step(n) {
   for (let i = 0; i < n; i++) {
     LabCore.applyCustomForces(Matter, engine, { dragOn: airDrag.on, dragK: airDrag.k, dragModel: airDrag.model });
     Engine.update(engine, STEP);
+    LabCore.solvePulleys(Matter, engine, STEP / 1000);
     LabCore.trackAccel(Matter, engine, STEP / 1000);
   }
 }
@@ -100,7 +101,8 @@ function callTool(name, a) {
     case 'get_rope': {
       const info = LabCore.ropeInfo(engine, a.ropeId);
       if (!info) throw new Error('未知绳索: ' + a.ropeId);
-      return text(info);
+      const tn = LabCore.ropeTensions(engine, a.ropeId);
+      return text(Object.assign({}, info, tn ? { tension: { endA: tn.endA, endB: tn.endB, maxT: tn.maxT } } : {}));
     }
     case 'set_rope': {
       const { ropeId, stiffness, damping, ...patch } = a;
@@ -124,7 +126,7 @@ rl.on('line', line => {
   const { id, method, params } = msg;
   try {
     if (method === 'initialize') {
-      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.4.0' } });
+      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.5.0' } });
     } else if (method === 'notifications/initialized' || method === 'initialized') { /* no response */ }
     else if (method === 'ping') respond(id, {});
     else if (method === 'tools/list') respond(id, { tools: TOOLS });
