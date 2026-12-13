@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=2.3.0"></script>
+<script src="lab-core.js?v=2.4.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -254,6 +254,14 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 .ai-msg.sys { background: hsl(45 90% 60% / .1); color: hsl(45 90% 70%); font-size: 11px; }
 #ai-task b { color: hsl(205 80% 75%); }
 #ai-panel input[type="text"], #ai-panel input[type="password"] { background: hsl(215 25% 14%); color: hsl(210 20% 85%); border: 1px solid hsl(215 20% 25%); border-radius: 6px; padding: 4px 6px; font-size: 12px; }
+.quiz-opt { text-align: left; padding: 8px 10px; font-size: 13px; border-radius: 8px; border: 1px solid hsl(215 20% 25%); background: hsl(215 25% 14%); color: hsl(210 15% 85%); cursor: pointer; }
+.quiz-opt:hover { border-color: hsl(205 80% 60%); }
+.quiz-opt.correct { border-color: hsl(140 70% 50%); background: hsl(140 40% 18%); }
+.quiz-opt.wrong { border-color: hsl(0 70% 55%); background: hsl(0 40% 18%); }
+.quiz-opt:disabled { cursor: default; opacity: .85; }
+.path-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid hsl(215 20% 22%); background: hsl(215 25% 13%); font-size: 13px; }
+.path-item .done { color: hsl(140 70% 55%); }
+.path-item button { margin-left: auto; }
 
 /* 错误覆盖层 */
 #boot-error { position: fixed; inset: 0; z-index: 3000; display: none; align-items: center; justify-content: center; background: var(--bg); }
@@ -345,6 +353,9 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     <button id="btn-redo" class="ctrl-btn icon-only" title="重做 (Ctrl+Y)" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
     <button id="btn-presets" class="ctrl-btn" title="教学场景库" aria-label="打开教学场景库"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>场景库</span></button>
     <button id="btn-templates" class="ctrl-btn" title="参数化题目模板" aria-label="打开题目模板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg><span>题目</span></button>
+    <button id="btn-quiz" class="ctrl-btn" title="当前场景自测题" aria-label="打开自测题"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>自测</span></button>
+    <button id="btn-path" class="ctrl-btn" title="学习路径" aria-label="打开学习路径"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 8l-2.5 5.5L8 16l2.5-5.5z"/></svg><span>路径</span></button>
+    <button id="btn-report" class="ctrl-btn" title="导出实验报告" aria-label="导出实验报告"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg><span>报告</span></button>
     <button id="btn-help" class="ctrl-btn icon-only" title="帮助 (?)" aria-label="打开帮助">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
     </button>
@@ -385,6 +396,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div id="eb-pe" style="width:0%;background:hsl(140 70% 55%);transition:width .1s;"></div>
     </div>
     <div class="drow"><span class="k">状态</span><span class="v" id="d-equil">—</span></div>
+    <div style="font-size:10px;color:var(--muted);margin-top:6px;">💡 点击受力箭头可查看概念卡</div>
   </div>
 
   <!-- 左下：创建工具栏 -->
@@ -654,6 +666,57 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     </div>
   </div>
 
+  <!-- M5: 概念卡 / 自测 / 学习路径 / 实验报告 -->
+  <div id="concept-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="力概念卡">
+    <div class="panel" style="max-width:440px;">
+      <div class="row" style="justify-content:space-between;">
+        <h2 class="panel-title" style="margin:0;padding:0;border:0;font-size:15px;" id="concept-title">概念卡</h2>
+        <button class="ctrl-btn icon-only" data-close="concept-modal" aria-label="关闭概念卡"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div id="concept-formula" style="font-family:var(--mono);font-size:16px;color:hsl(45 90% 65%);margin:10px 0;"></div>
+      <div id="concept-desc" style="font-size:13px;line-height:1.7;color:hsl(210 15% 85%);"></div>
+      <div id="concept-mis" style="font-size:12px;line-height:1.6;color:hsl(0 70% 70%);margin-top:10px;background:hsl(0 40% 18%);border-radius:8px;padding:8px;"></div>
+    </div>
+  </div>
+  <div id="quiz-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="自测题">
+    <div class="panel" style="max-width:480px;">
+      <div class="row" style="justify-content:space-between;">
+        <h2 class="panel-title" style="margin:0;padding:0;border:0;font-size:15px;">📝 自测 · <span id="quiz-scene"></span></h2>
+        <button class="ctrl-btn icon-only" data-close="quiz-modal" aria-label="关闭自测"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div id="quiz-progress" style="font-size:11px;color:var(--muted);margin:6px 0;"></div>
+      <div id="quiz-q" style="font-size:14px;line-height:1.6;margin:8px 0;"></div>
+      <div id="quiz-opts" class="col gap-1"></div>
+      <div id="quiz-feedback" style="font-size:12px;line-height:1.6;margin-top:10px;"></div>
+      <div class="row gap-1" style="margin-top:10px;">
+        <button id="btn-quiz-next" class="ctrl-btn primary small hidden-panel">下一题 →</button>
+      </div>
+    </div>
+  </div>
+  <div id="path-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="学习路径">
+    <div class="panel" style="max-width:480px;">
+      <div class="row" style="justify-content:space-between;">
+        <h2 class="panel-title" style="margin:0;padding:0;border:0;font-size:15px;">🧭 学习路径</h2>
+        <button class="ctrl-btn icon-only" data-close="path-modal" aria-label="关闭学习路径"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin:6px 0;">建议顺序：先建立"力与运动"直觉，再学能量与动量。通过自测标记进度。</p>
+      <div id="path-list" class="col gap-1"></div>
+    </div>
+  </div>
+  <div id="report-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="实验报告">
+    <div class="panel" style="max-width:520px;">
+      <div class="row" style="justify-content:space-between;">
+        <h2 class="panel-title" style="margin:0;padding:0;border:0;font-size:15px;">📄 实验报告</h2>
+        <button class="ctrl-btn icon-only" data-close="report-modal" aria-label="关闭报告"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div id="report-preview" style="font-size:12px;line-height:1.7;max-height:50vh;overflow-y:auto;background:hsl(215 25% 12%);border-radius:8px;padding:10px;margin:8px 0;white-space:pre-wrap;"></div>
+      <div class="row gap-1">
+        <button id="btn-report-md" class="ctrl-btn small">下载 .md</button>
+        <button id="btn-report-html" class="ctrl-btn primary small">下载 .html（含截图）</button>
+      </div>
+    </div>
+  </div>
+
   <div id="help-modal" role="dialog" aria-modal="true" aria-label="帮助">
     <div class="panel">
       <div class="row" style="justify-content:space-between;margin-bottom:8px;">
@@ -742,6 +805,13 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <li><b>无 Key/断网/跨域</b>时自动用本地规则提示兜底，功能不中断。</li>
         <li><b>MCP</b>：仓库 <code>mcp/server.mjs</code> 为零依赖 stdio server，支持 MCP 的 agent 填 <code>mcp/mcp.config.example.json</code> 即可加载场景/查受力/施力/步进（见 mcp/README.md）。</li>
       </ul>
+      <h3>📝 自测 / 🧭 路径 / 📄 报告 / 💳 概念卡</h3>
+      <ul>
+        <li><b>概念卡</b>：直接<b>点击受力箭头</b>弹出该力的概念、公式与常见误区（点物体本身仍是选中）。</li>
+        <li><b>自测</b>（顶栏）：当前场景 2 道选择题，即时反馈+解析；全对自动标记学习路径进度。</li>
+        <li><b>路径</b>（顶栏）：自由落体→抛体→牛二→斜面→单摆→弹簧→碰撞→综合，按序加载并显示✓进度。</li>
+        <li><b>报告</b>（顶栏）：汇总场景/理想化/选中物体 m·v·a·Eₖ·p·受力·ΣF，导出 .md 或 .html（含截图）。</li>
+      </ul>
       <h3>💾 存档与分享</h3>
       <ul>
         <li><b>自动保存</b>到浏览器，下次打开自动恢复；「保存」手动存。</li>
@@ -793,8 +863,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.4.0';
 const APP_CHANGELOG = {
+  '2.4.0': {
+    label: 'M5 自学辅助+健壮性',
+    detail: '• 概念卡：点击受力箭头弹出力的概念/公式/常见误区\n• 自测题：8场景各2题即时反馈+全对标记学习路径\n• 学习路径：自由落体→抛体→牛二→斜面→单摆→弹簧→碰撞→综合\n• 实验报告：数据+受力+结论导出.md/.html(含截图)\n• 导入校验：丢弃NaN/Infinity坐标、钳制超大值、过滤非法顶点\n• 渲染视口裁剪；模态焦点陷阱+通用关闭',
+  },
   '2.3.0': {
     label: 'M4 开发者平台',
     detail: '• 扩展注册：registerPreset/registerTemplate/registerForceType，注册即进场景库/模板弹窗\n• 事件总线 on/off/emit（preset/template/scene/select/step/force/register），插件异常隔离\n• 公共 facade window.PhysicsLab：加载/序列化/施力/初速/步进/理想化/查询，供插件与控制台驱动\n• docs/API.md 契约+examples 插件示例+scripts/mcp-demo.mjs 演示脚本\n• tests/m4.test.mjs 8 断言（合计50）',
@@ -953,6 +1027,11 @@ function resizeCanvas() {
 
 /* ---------------- 相机 / 坐标 ---------------- */
 const screenToWorld = (sx, sy) => ({ x: (sx - S.camera.x) / S.camera.zoom, y: (sy - S.camera.y) / S.camera.zoom });
+function visibleWorld() {
+  const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight, pad = 120;
+  const tl = screenToWorld(-pad, -pad), br = screenToWorld(w + pad, h + pad);
+  return { x0: tl.x, y0: tl.y, x1: br.x, y1: br.y };
+}
 function applyCamera(ctx) { ctx.translate(S.camera.x, S.camera.y); ctx.scale(S.camera.zoom, S.camera.zoom); }
 function zoomAt(factor, cx, cy) {
   cx = cx != null ? cx : S.width / 2; cy = cy != null ? cy : S.height / 2;
@@ -1093,6 +1172,10 @@ function setupInput() {
 
     const body = bodyAt(wp.x, wp.y);
     if (S.tool === 'select') {
+      if (!body || body.isStatic) {
+        const fh = forceHitAt(wp.x, wp.y);
+        if (fh && S.forceMode !== 'manual') { openConcept(fh); return; }
+      }
       if (body) {
         if (S.forceMode === 'manual' && S.selected === body && !body.isStatic) {
           S.manualDraft = { body, cur: wp };
@@ -1728,6 +1811,17 @@ function setupUI() {
   $('ai-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('btn-ai-send').click(); } });
   document.querySelectorAll('.ai-hint').forEach(b => b.addEventListener('click', () => { setAiTab('chat'); aiSend('', +b.dataset.level); }));
 
+  // M5: 自学辅助 + 通用关闭 + 焦点陷阱
+  $('btn-quiz').addEventListener('click', openQuiz);
+  $('btn-quiz-next').addEventListener('click', nextQuiz);
+  $('btn-path').addEventListener('click', () => { renderPath(); $('path-modal').classList.add('show'); });
+  $('btn-report').addEventListener('click', openReport);
+  $('btn-report-md').addEventListener('click', () => { download(new Blob([buildReport()], { type: 'text/markdown' }), 'physics-lab-report.md'); toast('实验报告已导出 .md', 'success'); });
+  $('btn-report-html').addEventListener('click', downloadReportHtml);
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => $(b.dataset.close).classList.remove('show')));
+  ['concept-modal', 'quiz-modal', 'path-modal', 'report-modal'].forEach(id => $(id).addEventListener('click', e => { if (e.target === $(id)) $(id).classList.remove('show'); }));
+  document.addEventListener('keydown', trapFocus);
+
   // 设置面板开关
   const settingsVisible = () => window.innerWidth <= 1366
     ? $('settings-panel').classList.contains('show')
@@ -2322,6 +2416,7 @@ function setupKeyboard() {
       $('preset-modal').classList.remove('show');
       $('template-modal').classList.remove('show');
       $('ai-panel').classList.remove('show');
+      ['concept-modal', 'quiz-modal', 'path-modal', 'report-modal'].forEach(id => $(id).classList.remove('show'));
       if (S.projection) setProjection(false);
       if ($('onboard-modal').classList.contains('show')) { $('onboard-modal').classList.remove('show'); try { localStorage.setItem('physics-lab-onboarded', '1'); } catch (err) {} }
       S.create = null; cancelDrag(); deselectBody(); setTool('select');
@@ -2528,7 +2623,9 @@ function interpBody(b) {
 }
 function drawBodies(ctx) {
   const bodies = window.Matter.Composite.allBodies(S.engine.world);
+  const vw = visibleWorld();
   bodies.forEach(body => {
+    if (body.bounds.max.x < vw.x0 || body.bounds.min.x > vw.x1 || body.bounds.max.y < vw.y0 || body.bounds.min.y > vw.y1) return; // 视口裁剪
     const sel = body === S.selected, hov = body === S.hover;
     const stroke = sel ? COLORS.selectedStroke : hov ? COLORS.hoverStroke : body.isStatic ? COLORS.staticStroke : COLORS.bodyStroke;
     const fill = body.isStatic ? COLORS.staticFill : COLORS.bodyFill;
@@ -2625,8 +2722,11 @@ function drawForces(ctx) {
   const bodies = window.Matter.Composite.allBodies(S.engine.world);
   const g = S.engine.gravity.y * LC.G0;
   const pxPerN = 2.2, maxLen = 140;
+  const vw = visibleWorld();
+  S._forceHits = [];
   bodies.forEach(body => {
     if (body.isStatic) return;
+    if (body.bounds.max.x < vw.x0 || body.bounds.min.x > vw.x1 || body.bounds.max.y < vw.y0 || body.bounds.min.y > vw.y1) return;
     if (body.plugin && body.plugin.showForces === false) return;
     const dragK = S.airDrag.k * body.mass;
     const forces = LC.analyzeForces(S.engine, body, {
@@ -2646,6 +2746,7 @@ function drawForces(ctx) {
       const sx = f.px + px * perp, sy = f.py + py * perp;
       drawArrow(ctx, sx, sy, sx + ux * len, sy + uy * len, FORCE_META[f.type].color, 2.5 / S.camera.zoom,
         f.label + ' ' + f.mag.toFixed(1) + 'N');
+      S._forceHits.push({ x1: sx, y1: sy, x2: sx + ux * len, y2: sy + uy * len, type: f.type });
     });
   });
 }
@@ -2911,6 +3012,189 @@ function loop(now) {
       }
     }
   }
+}
+
+/* ---------------- M5: 自学辅助（概念卡/自测/路径/报告）+ 健壮性/可访问性 ---------------- */
+const CONCEPTS = {
+  gravity: { name: '重力 G', formula: 'G = m·g', desc: '地球对物体的吸引力，方向竖直向下，作用点可画在重心。g≈9.81 m/s²，与质量成正比、与运动状态无关。', mis: '误区：失重≠不受重力。自由落体/抛体仍受重力，只是支持力为 0。' },
+  normal: { name: '支持力 N', formula: 'N ⊥ 接触面', desc: '接触面垂直向外的弹力，是被动力：大小由平衡/牛顿第二定律决定，不一定等于 mg。斜面上 N=mg·cosθ。', mis: '误区：N 总等于 mg。只有水平面且竖直方向无加速度时才成立。' },
+  friction: { name: '摩擦力 f', formula: '静 f≤μN；动 f=μN', desc: '沿接触面、阻碍相对运动（趋势）。静摩擦是被动力，大小由平衡决定（斜面静止 f=mg·sinθ）；滑动后才用 μN。', mis: '误区：摩擦力总与运动方向相反。它阻碍的是"相对接触面"的运动，可以是动力（如传送带）。' },
+  tension: { name: '张力 T', formula: '沿绳/杆方向', desc: '绳只能拉不能压，张力沿绳指向绳收缩方向；杆可拉可压。单摆最低点 T=mg+mv²/L（提供向心力）。', mis: '误区：单摆张力总等于 mg。最低点需额外向心力，T>mg。' },
+  spring: { name: '弹簧弹力 F', formula: 'F = −k·x（胡克）', desc: '与形变量成正比、指向平衡位置。x 为相对原长的形变；串联/并联劲度不同。', mis: '误区：x 是弹簧总长。x 应为相对原长的伸长/压缩量。' },
+  drag: { name: '空气阻力 f', formula: '线性 f∝v；二次 f∝v²', desc: '与速度反向，随速度增大；终端速度时 f=mg。理想化题目常忽略（本实验室默认关）。', mis: '误区：阻力恒定。它随速度变化，故加速度也变化。' },
+  applied: { name: '外加恒力 F', formula: 'ΣF = m·a', desc: '人为施加的恒力（属性面板 Fx/Fy）。与其余力合成后决定加速度。', mis: '误区：有力就有速度。力决定加速度（速度变化），不直接决定速度。' },
+};
+const QUIZZES = {
+  freefall: [
+    { q: '忽略阻力，1kg 与 5kg 球从同高同时释放，谁先落地？', o: ['1kg 先', '5kg 先', '同时落地', '取决于形状'], a: 2, e: '重力加速度 g 与质量无关，h=½gt² 相同故同时落地。' },
+    { q: '自由落体下落中加速度如何变？', o: ['不断增大', '不断减小', '保持 g 不变', '先增后减'], a: 2, e: '忽略阻力时只受重力，a=g 恒定。' },
+  ],
+  projectile: [
+    { q: '平抛最高点竖直速度为 0，此时合速度？', o: ['为 0', '等于水平初速 v₀', '等于 g', '无法确定'], a: 1, e: '水平匀速 v₀ 不变，最高点竖直分量 0，合速度=v₀≠0。' },
+    { q: '平抛落地时间由什么决定？', o: ['水平初速', '抛出高度', '质量', '初速与高度共同'], a: 1, e: 't=√(2h/g) 只由高度决定（水平竖直独立）。' },
+  ],
+  ramp: [
+    { q: '30° 斜面静止滑块，支持力 N=？', o: ['mg', 'mg·sin30°', 'mg·cos30°', 'μmg'], a: 2, e: '垂直斜面平衡：N=mg·cosθ。' },
+    { q: '滑块开始下滑的条件？', o: ['μ>tanθ', 'μ<tanθ', 'μ=tanθ', '与 μ 无关'], a: 1, e: 'mg·sinθ>μ·mg·cosθ → tanθ>μ 才下滑。' },
+  ],
+  pendulum: [
+    { q: '单摆周期与摆球质量关系？', o: ['质量越大周期越大', '质量越大周期越小', '无关', '成正比'], a: 2, e: 'T≈2π√(L/g) 与 m 无关。' },
+    { q: '单摆最低点绳张力 T 与 mg 关系？', o: ['T=mg', 'T<mg', 'T>mg', 'T=0'], a: 2, e: '最低点需向心力：T=mg+mv²/L>mg。' },
+  ],
+  spring: [
+    { q: '弹簧振子周期 T=？', o: ['2π√(k/m)', '2π√(m/k)', '2π·m/k', '2π·k/m'], a: 1, e: 'T=2π√(m/k)。' },
+    { q: '振子过平衡位置时弹力？', o: ['最大', '为 0', '等于 mg', '方向不变'], a: 1, e: '平衡位置形变 x=0，F=−kx=0（速度最大）。' },
+  ],
+  collision: [
+    { q: '碰撞过程守恒量（无外力）？', o: ['动能一定守恒', '动量一定守恒', '速度守恒', '都不守恒'], a: 1, e: '系统动量守恒；动能仅弹性碰撞守恒。' },
+    { q: '等质量弹性正碰，运动球碰静止球后？', o: ['一起运动', '交换速度', '都静止', '反弹'], a: 1, e: '等质量弹性正碰交换速度。' },
+  ],
+  newton2: [
+    { q: '相同 F 下 2kg 与 1kg 加速度比？', o: ['2:1', '1:2', '1:1', '4:1'], a: 1, e: 'a=F/m，质量加倍加速度减半 → 1:2。' },
+    { q: '合力为 0 时物体？', o: ['一定静止', '一定匀速', '静止或匀速直线', '加速'], a: 2, e: '平衡态：保持原有静止或匀速直线运动。' },
+  ],
+  demo: [
+    { q: '斜面静止滑块摩擦力方向？', o: ['沿斜面向下', '沿斜面向上', '竖直向上', '水平'], a: 1, e: '阻碍下滑趋势，沿斜面向上，f=mg·sinθ。' },
+    { q: '单摆摆动中机械能（忽略阻力）？', o: ['不断减小', '守恒', '不断增大', '只在最低点守恒'], a: 1, e: '只有重力做功，机械能守恒（动能/势能互转）。' },
+  ],
+};
+const PATH_ORDER = ['freefall', 'projectile', 'newton2', 'ramp', 'pendulum', 'spring', 'collision', 'demo'];
+const PATH_STORE = 'physics-lab-path';
+function pathDone() { try { return JSON.parse(localStorage.getItem(PATH_STORE) || '[]'); } catch (e) { return []; } }
+function markPath(id) { const d = pathDone(); if (d.indexOf(id) < 0) { d.push(id); try { localStorage.setItem(PATH_STORE, JSON.stringify(d)); } catch (e) {} } }
+
+function forceHitAt(x, y) {
+  const hits = S._forceHits || [];
+  const tol = 10 / S.camera.zoom;
+  for (const h of hits) {
+    const dx = h.x2 - h.x1, dy = h.y2 - h.y1;
+    const L2 = dx * dx + dy * dy || 1;
+    let t = ((x - h.x1) * dx + (y - h.y1) * dy) / L2; t = Math.max(0, Math.min(1, t));
+    const px = h.x1 + t * dx, py = h.y1 + t * dy;
+    if (Math.hypot(x - px, y - py) < tol) return h.type;
+  }
+  return null;
+}
+function openConcept(type) {
+  const c = CONCEPTS[type]; if (!c) return;
+  $('concept-title').textContent = '💳 ' + c.name;
+  $('concept-formula').textContent = c.formula;
+  $('concept-desc').textContent = c.desc;
+  $('concept-mis').textContent = c.mis;
+  $('concept-modal').classList.add('show');
+}
+
+const quizState = { list: [], i: 0, score: 0, scene: null };
+function openQuiz() {
+  const id = (S.activeTemplate && S.activeTemplate.id) || S.lastPreset || 'demo';
+  quizState.scene = id;
+  quizState.list = QUIZZES[id] || QUIZZES.demo;
+  quizState.i = 0; quizState.score = 0;
+  $('quiz-scene').textContent = (LC.PRESETS.find(p => p.id === id) || LC.TEMPLATES.find(t => t.id === id) || { name: '综合' }).name;
+  renderQuiz();
+  $('quiz-modal').classList.add('show');
+}
+function renderQuiz() {
+  const q = quizState.list[quizState.i];
+  $('quiz-progress').textContent = '第 ' + (quizState.i + 1) + ' / ' + quizState.list.length + ' 题 · 得分 ' + quizState.score;
+  $('quiz-q').textContent = q.q;
+  $('quiz-feedback').textContent = '';
+  $('btn-quiz-next').classList.add('hidden-panel');
+  const box = $('quiz-opts'); box.innerHTML = '';
+  q.o.forEach((opt, i) => {
+    const b = document.createElement('button');
+    b.className = 'quiz-opt'; b.textContent = String.fromCharCode(65 + i) + '. ' + opt;
+    b.addEventListener('click', () => answerQuiz(i, b));
+    box.appendChild(b);
+  });
+}
+function answerQuiz(i, btn) {
+  const q = quizState.list[quizState.i];
+  const opts = [...$('quiz-opts').children];
+  opts.forEach(o => o.disabled = true);
+  opts[q.a].classList.add('correct');
+  if (i === q.a) { quizState.score++; $('quiz-feedback').innerHTML = '<span style="color:hsl(140 70% 60%);">✓ 正确。</span> ' + q.e; }
+  else { btn.classList.add('wrong'); $('quiz-feedback').innerHTML = '<span style="color:hsl(0 70% 65%);">✗ 不对。</span> ' + q.e; }
+  $('quiz-progress').textContent = '第 ' + (quizState.i + 1) + ' / ' + quizState.list.length + ' 题 · 得分 ' + quizState.score;
+  $('btn-quiz-next').classList.remove('hidden-panel');
+  $('btn-quiz-next').textContent = quizState.i + 1 < quizState.list.length ? '下一题 →' : '完成 ✓';
+}
+function nextQuiz() {
+  if (quizState.i + 1 < quizState.list.length) { quizState.i++; renderQuiz(); return; }
+  const total = quizState.list.length;
+  if (quizState.score === total) markPath(quizState.scene);
+  $('quiz-q').textContent = '完成！得分 ' + quizState.score + ' / ' + total + (quizState.score === total ? '（全对，已标记学习路径进度）' : '（回顾错题后再试）');
+  $('quiz-opts').innerHTML = '';
+  $('quiz-feedback').textContent = '';
+  $('btn-quiz-next').classList.add('hidden-panel');
+}
+function renderPath() {
+  const done = pathDone();
+  const box = $('path-list'); box.innerHTML = '';
+  PATH_ORDER.forEach((id, i) => {
+    const p = LC.PRESETS.find(x => x.id === id); if (!p) return;
+    const row = document.createElement('div');
+    row.className = 'path-item';
+    row.innerHTML = '<span class="done">' + (done.indexOf(id) >= 0 ? '✓' : (i + 1)) + '</span><span></span>';
+    row.children[1].textContent = p.name;
+    const b = document.createElement('button');
+    b.className = 'ctrl-btn small'; b.textContent = '加载';
+    b.addEventListener('click', () => { $('path-modal').classList.remove('show'); loadPreset(id); });
+    row.appendChild(b);
+    box.appendChild(row);
+  });
+}
+
+function buildReport() {
+  const sc = snapshot();
+  const sel = S.selected;
+  const g = S.engine.gravity.y * LC.G0;
+  const lines = [];
+  lines.push('# Physics-Lab 实验报告');
+  lines.push('生成时间：' + new Date().toLocaleString('zh-CN'));
+  lines.push('场景：' + ((S.activeTemplate && S.activeTemplate.id) || S.lastPreset || '自定义'));
+  lines.push('理想化：空气阻力=' + (S.airDrag.on ? '开(' + S.airDrag.model + ',k=' + S.airDrag.k + ')' : '关') + '；无摩擦=' + (S.frictionless ? '开' : '关'));
+  lines.push('物体数：' + sc.bodies.length);
+  if (sel) {
+    const k = LC.kinematics(sel);
+    const fs = LC.analyzeForces(S.engine, sel, { g, accel: sel.plugin && sel.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * sel.mass, dragModel: S.airDrag.model });
+    const bal = LC.balanceOf(fs);
+    lines.push('');
+    lines.push('## 选中物体：' + sel.label);
+    lines.push('- 质量 m=' + sel.mass.toFixed(2) + ' kg');
+    lines.push('- 速度 v=' + k.speed.toFixed(2) + ' m/s（vx=' + k.vx.toFixed(2) + ', vy=' + k.vy.toFixed(2) + '）');
+    lines.push('- 加速度 a=' + k.aMag.toFixed(2) + ' m/s²');
+    lines.push('- 动能 Eₖ=' + k.ke.toFixed(2) + ' J；动量 p=' + (sel.mass * k.speed).toFixed(2) + ' kg·m/s');
+    lines.push('- 受力：' + fs.map(f => f.label + '=' + f.mag.toFixed(2) + 'N').join('、'));
+    lines.push('- 合力 ΣF=' + bal.mag.toFixed(2) + 'N → ' + (bal.balanced ? '平衡' : '非平衡'));
+  }
+  lines.push('');
+  lines.push('## 结论提示');
+  lines.push('结合受力与运动数据，用 ΣF=ma 与能量守恒解释现象；忽略阻力时机械能守恒。');
+  return lines.join('\n');
+}
+function openReport() {
+  $('report-preview').textContent = buildReport();
+  $('report-modal').classList.add('show');
+}
+function downloadReportHtml() {
+  const md = buildReport();
+  const img = canvas.toDataURL('image/png');
+  const html = '<!doctype html><meta charset="utf-8"><title>Physics-Lab 实验报告</title><body style="font-family:system-ui;max-width:800px;margin:24px auto;line-height:1.7;"><pre style="white-space:pre-wrap;">' + md.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre><h3>场景截图</h3><img style="max-width:100%;border:1px solid #ccc;" src="' + img + '"></body>';
+  download(new Blob([html], { type: 'text/html' }), 'physics-lab-report.html');
+  toast('实验报告已导出（含截图）', 'success');
+}
+
+/* 可访问性：模态焦点陷阱 + 通用 data-close */
+function trapFocus(e) {
+  if (e.key !== 'Tab') return;
+  const open = [...document.querySelectorAll('.modal-overlay.show, #help-modal.show')].pop();
+  if (!open) return;
+  const f = open.querySelectorAll('button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
+  if (!f.length) return;
+  const first = f[0], last = f[f.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 }
 
 /* ---------------- M4: 公共开发者 API（window.PhysicsLab） ----------------

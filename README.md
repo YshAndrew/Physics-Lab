@@ -2,7 +2,7 @@
 
 ![GitHub Pages](https://img.shields.io/badge/hosted%20on-GitHub%20Pages-blue)
 ![Matter.js](https://img.shields.io/badge/physics-Matter.js_0.20-amber)
-![Tests](https://img.shields.io/badge/tests-50_assertions-brightgreen)
+![Tests](https://img.shields.io/badge/tests-54_assertions-brightgreen)
 ![Offline](https://img.shields.io/badge/offline-ready-success)
 
 一个面向**高中力学学习**的交互式二维物理实验室，基于 [Matter.js](https://brm.io/matter-js/)，直接在浏览器中运行，无需安装、**完全离线可用**。
@@ -14,8 +14,9 @@
 
 ---
 
-## ✨ 2.3 核心特性
+## ✨ 2.4 核心特性
 
+- **自学辅助（M5）**：点击受力箭头看概念卡（概念/公式/误区）；自测题即时反馈；学习路径进度；实验报告导出 .md/.html（含截图）。
 - **开发者平台（M4）**：`registerPreset/registerTemplate/registerForceType` 注册即进场景库/模板；事件总线 `on/off/emit`；公共 facade `window.PhysicsLab` 驱动整个实验室；契约见 [docs/API.md](docs/API.md)，示例见 [examples/](examples/)。
 - **AI 自学导师（M3）**：DeepSeek / OpenAI 兼容直连，baseURL/模型/Key 可配、Key 仅存浏览器本地；流式对话 + 分级提示（提示/思路/解答）；无 Key/断网/跨域自动本地规则兜底；自学任务单（观察什么/为什么/试一试）。
 - **内置 MCP server（M3）**：零依赖 stdio，复用 lab-core，14 个 tools，agent 填配置即用（见 [mcp/README.md](mcp/README.md)）。

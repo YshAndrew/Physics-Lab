@@ -414,7 +414,9 @@
     if (!data || !Array.isArray(data.bodies)) throw new Error('无效场景数据');
     Matter.Composite.clear(engine.world, false);
     engine.gravity.y = (data.gravity != null ? data.gravity : G0) / G0;
-    const bodies = data.bodies.map(bd => {
+    const bodies = data.bodies.filter(bd => bd && Number.isFinite(bd.x) && Number.isFinite(bd.y)).map(bd => {
+      bd = Object.assign({}, bd, { x: clamp(bd.x, -1e6, 1e6), y: clamp(bd.y, -1e6, 1e6) });
+      if (Array.isArray(bd.verts)) bd.verts = bd.verts.filter(v => v && Number.isFinite(v.x) && Number.isFinite(v.y));
       const opts = {
         isStatic: !!bd.isStatic, isSensor: !!bd.isSensor,
         friction: num(bd.friction, 0.1), frictionStatic: num(bd.frictionStatic, 0.5),
