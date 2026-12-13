@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.12.0"></script>
+<script src="lab-core.js?v=3.13.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -806,11 +806,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div id="sweep-params"></div>
       <div id="sweep-formula" class="muted" style="font-size:12px;margin:6px 0"></div>
       <canvas id="sweep-canvas" width="560" height="260" style="width:100%;display:block"></canvas>
-      <div class="muted" style="font-size:11px;margin-top:6px">拖动滑块时上一条曲线以浅色虚线保留（ghost）；点「📌 保留当前曲线」可叠画最多 4 条不同参数曲线对比（带图例，导出 PNG 自带图例）。</div>
+      <div class="muted" style="font-size:11px;margin-top:6px">拖动滑块时上一条曲线以浅色虚线保留（ghost）；点「📌 保留当前曲线」可叠画最多 4 条不同参数曲线对比（带图例，导出 PNG 自带图例）；点 chips 高亮单条、导出 CSV 拿数据。</div>
       <div class="srow" style="margin-top:6px;gap:6px;flex-wrap:wrap;">
         <button id="sweep-pin" class="mini-btn" title="把当前曲线保留下来叠画对比（最多4条）">📌 保留当前曲线</button>
         <button id="sweep-clear" class="mini-btn" title="清空已保留曲线">清空叠画</button>
         <button id="sweep-png" class="mini-btn">导出PNG</button>
+        <button id="sweep-csv" class="mini-btn" title="导出叠画曲线数据（x+当前+各保留曲线）">导出CSV</button>
       </div>
       <div id="sweep-legend" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;"></div>
     </div>
@@ -934,7 +935,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <ul>
         <li><b>实时关系图线</b>：顶栏折线图标或按 <b>G</b>（移动端底栏「图线」）。任选两个物理量作 X/Y（t、x、y、h、vx、vy、v、a、Ek、Ep、E、p、N、f、T、F合、θ），播放即自动描点，如 v–t 看匀变速直线、Ek–h 看能量转化。</li>
         <li>图线跟随<b>选中物体</b>；未选中时取首个可动物体。换物体/换坐标自动重新记录；「暂停记录」可冻结曲线观察。</li>
-        <li><b>函数图线</b>：顶栏曲线图标（移动端底栏「函数」）。16 条高中力学关系（a–F、a–m、v–t、h–t、v–h、F–Δx、T–L、R–θ、H–θ、f–N、a–θ、Ek–v、p–v、F–v…），拖滑块改变常量时<b>上一条曲线以浅色虚线保留</b>；点「📌 保留当前曲线」可<b>叠画最多 4 条</b>不同参数曲线（彩色图例+chips 可单条移除），导出 PNG 自带图例，直接回答"一个量变了另一个量怎么变"。</li>
+        <li><b>函数图线</b>：顶栏曲线图标（移动端底栏「函数」）。16 条高中力学关系（a–F、a–m、v–t、h–t、v–h、F–Δx、T–L、R–θ、H–θ、f–N、a–θ、Ek–v、p–v、F–v…），拖滑块改变常量时<b>上一条曲线以浅色虚线保留</b>；点「📌 保留当前曲线」可<b>叠画最多 4 条</b>不同参数曲线（彩色图例+chips 可单条移除、点 chip 高亮单条），导出 PNG 自带图例、导出 CSV 拿数据，直接回答"一个量变了另一个量怎么变"。</li>
         <li>投影模式下两图均可用，适合课堂边讲边画。</li>
       </ul>
       <h3>🌬️ 理想化设置（重要）</h3>
@@ -1028,7 +1029,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.12.0';
+const APP_VERSION = '3.13.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -1071,7 +1072,7 @@ const S = {
   simTime: 0,
   // M7 关系图线：实时 X-Y 采样 + 关系函数扫描
   plot: { open: false, x: 't', y: 'v', buf: [], max: 1500, hold: false, origin: null },
-  sweep: { rel: 'n2-aF', params: {}, ghost: null, history: [] },
+  sweep: { rel: 'n2-aF', params: {}, ghost: null, history: [], hl: null },
   ropeDefaults: { segLen: 0.16, stiffness: 0.9, damping: 0.1, density: 0.2, radius: 4, mode: 'virtual' },
   showTension: true,
   tool: 'select',
@@ -2159,10 +2160,11 @@ function setupUI() {
     sweepRenderChips(); sweepDraw();
     toast('已保留曲线，可改参数再保留对比', 'info');
   });
-  $('sweep-clear').addEventListener('click', () => { S.sweep.history = []; sweepRenderChips(); sweepDraw(); });
+  $('sweep-clear').addEventListener('click', () => { S.sweep.history = []; S.sweep.hl = null; sweepRenderChips(); sweepDraw(); });
+  $('sweep-csv').addEventListener('click', sweepCSV);
   $('plot-hold').addEventListener('click', () => { S.plot.hold = !S.plot.hold; $('plot-hold').textContent = S.plot.hold ? '继续记录' : '暂停记录'; $('plot-hold').classList.toggle('toggled', S.plot.hold); });
   LC.RELATIONS.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; $('sweep-rel').appendChild(o); });
-  $('sweep-rel').addEventListener('change', e => { S.sweep.rel = e.target.value; S.sweep.params = {}; S.sweep.ghost = null; S.sweep.history = []; sweepRenderChips(); sweepBuildParams(); sweepDraw(); });
+  $('sweep-rel').addEventListener('change', e => { S.sweep.rel = e.target.value; S.sweep.params = {}; S.sweep.ghost = null; S.sweep.history = []; S.sweep.hl = null; sweepRenderChips(); sweepBuildParams(); sweepDraw(); });
   $('btn-sweep').addEventListener('click', openSweep);
   $('m-btn-sweep').addEventListener('click', openSweep);
 
@@ -2841,8 +2843,10 @@ function download(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
+  a.style.display = 'none';
+  document.body.appendChild(a); // 部分浏览器要求 anchor 在 DOM 内才触发下载
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
 }
 function exportScene() {
   const data = snapshot();
@@ -3660,6 +3664,7 @@ function sweepBuildParams() {
       S.sweep.ghost = prev ? prev.points : null; // 保留上一条曲线作对比
       S.sweep.params[p.key] = LC.num(input.value, p.def);
       span.textContent = fmtN(S.sweep.params[p.key]) + ' ' + p.unit;
+      sweepRenderChips();
       sweepDraw();
     });
     box.appendChild(row);
@@ -3672,30 +3677,58 @@ function sweepParamLabel(params) {
 }
 function sweepRenderChips() {
   const box = $('sweep-legend'); box.innerHTML = '';
-  S.sweep.history.forEach((h, i) => {
+  const mk = (color, label, active, onClick, onRemove) => {
     const chip = document.createElement('span');
-    chip.style.cssText = 'display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:3px 8px;border-radius:999px;background:hsl(215 25% 16%);border:1px solid hsl(215 20% 28%);color:hsl(210 15% 85%);';
+    chip.style.cssText = 'display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:3px 8px;border-radius:999px;background:hsl(215 25% 16%);border:1px solid ' + (active ? color : 'hsl(215 20% 28%)') + ';color:hsl(210 15% 85%);cursor:pointer;';
+    chip.title = '点击高亮该曲线（再点取消）';
     const dot = document.createElement('i');
-    dot.style.cssText = 'width:10px;height:3px;border-radius:2px;background:' + h.color + ';display:inline-block;';
-    const tx = document.createElement('span'); tx.textContent = h.label;
-    const rm = document.createElement('button');
-    rm.textContent = '✕'; rm.title = '移除该曲线'; rm.setAttribute('aria-label', '移除曲线 ' + h.label);
-    rm.style.cssText = 'background:none;border:0;color:hsl(0 70% 70%);cursor:pointer;font-size:11px;padding:0 0 0 2px;';
-    rm.addEventListener('click', () => { S.sweep.history.splice(i, 1); sweepRenderChips(); sweepDraw(); });
-    chip.append(dot, tx, rm); box.appendChild(chip);
+    dot.style.cssText = 'width:10px;height:3px;border-radius:2px;background:' + color + ';display:inline-block;';
+    const tx = document.createElement('span'); tx.textContent = label;
+    chip.append(dot, tx);
+    if (onRemove) {
+      const rm = document.createElement('button');
+      rm.textContent = '✕'; rm.title = '移除该曲线'; rm.setAttribute('aria-label', '移除曲线 ' + label);
+      rm.style.cssText = 'background:none;border:0;color:hsl(0 70% 70%);cursor:pointer;font-size:11px;padding:0 0 0 2px;';
+      rm.addEventListener('click', e => { e.stopPropagation(); onRemove(); });
+      chip.appendChild(rm);
+    }
+    chip.addEventListener('click', onClick);
+    box.appendChild(chip);
+  };
+  S.sweep.history.forEach((h, i) => {
+    mk(h.color, h.label, S.sweep.hl === i, () => { S.sweep.hl = S.sweep.hl === i ? null : i; sweepRenderChips(); sweepDraw(); },
+      () => { S.sweep.history.splice(i, 1); if (S.sweep.hl === i) S.sweep.hl = null; sweepRenderChips(); sweepDraw(); });
   });
+  const cur = LC.relationCurve(S.sweep.rel, S.sweep.params);
+  if (cur) mk('hsl(150 70% 55%)', '当前 ' + sweepParamLabel(cur.params), S.sweep.hl === 'cur', () => { S.sweep.hl = S.sweep.hl === 'cur' ? null : 'cur'; sweepRenderChips(); sweepDraw(); });
 }
+function sweepFade(c) { return c.replace('hsl(', 'hsla(').replace(')', ',0.22)'); }
 function sweepDraw() {
   const cur = LC.relationCurve(S.sweep.rel, S.sweep.params);
   if (!cur) return;
+  const hl = S.sweep.hl;
   const series = [], legend = [];
-  S.sweep.history.forEach(h => { series.push({ pts: h.pts, color: h.color, width: 1.6 }); legend.push({ color: h.color, label: h.label }); });
+  S.sweep.history.forEach((h, i) => {
+    const on = hl === i, dim = hl != null && !on;
+    series.push({ pts: h.pts, color: dim ? sweepFade(h.color) : h.color, width: on ? 3 : 1.6 });
+    legend.push({ color: dim ? sweepFade(h.color) : h.color, label: h.label });
+  });
   if (S.sweep.ghost) { series.push({ pts: S.sweep.ghost, color: 'hsla(205,60%,60%,0.35)', width: 1.2, dash: [4, 3] }); legend.push({ color: 'hsla(205,60%,60%,0.6)', label: '上一条', dash: [4, 3] }); }
-  series.push({ pts: cur.points, color: 'hsl(150 70% 55%)', width: 2 });
-  legend.push({ color: 'hsl(150 70% 55%)', label: '当前 ' + sweepParamLabel(cur.params) });
+  const curOn = hl === 'cur', curDim = hl != null && !curOn;
+  series.push({ pts: cur.points, color: curDim ? sweepFade('hsl(150 70% 55%)') : 'hsl(150 70% 55%)', width: curOn ? 3 : 2 });
+  legend.push({ color: curDim ? sweepFade('hsl(150 70% 55%)') : 'hsl(150 70% 55%)', label: '当前 ' + sweepParamLabel(cur.params) });
   drawXY($('sweep-canvas'), series, { zero: true, xLabel: cur.rel.x.label + ' / ' + cur.rel.x.unit, yLabel: cur.rel.y.label + ' / ' + cur.rel.y.unit, legend });
   const ps = cur.rel.params.map(p => p.key + '=' + fmtN(cur.params[p.key])).join('，');
   $('sweep-formula').textContent = cur.rel.formula + (ps ? '　（' + ps + '）' : '');
+}
+function sweepCSV() {
+  const cur = LC.relationCurve(S.sweep.rel, S.sweep.params);
+  if (!cur) return;
+  const cols = [{ label: '当前 ' + sweepParamLabel(cur.params), pts: cur.points }].concat(S.sweep.history.map(h => ({ label: h.label, pts: h.pts })));
+  const n = cur.points.length;
+  const lines = ['x,' + cols.map(c => '"' + c.label.replace(/"/g, '""') + '"').join(',')];
+  for (let i = 0; i < n; i++) lines.push(cur.points[i].x + ',' + cols.map(c => (c.pts[i] ? c.pts[i].y : '')).join(','));
+  download(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }), 'physics-relation.csv');
 }
 function togglePlot(on) {
   S.plot.open = on == null ? !S.plot.open : on;
@@ -3707,6 +3740,7 @@ function togglePlot(on) {
 function openSweep() {
   $('sweep-rel').value = S.sweep.rel;
   S.sweep.ghost = null;
+  S.sweep.hl = null;
   sweepRenderChips();
   sweepBuildParams(); sweepDraw();
   $('sweep-modal').classList.add('show');
