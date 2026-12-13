@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js"></script>
+<script src="lab-core.js?v=2.1.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -234,6 +234,18 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 .onboard-tip .ob-ico { flex: 0 0 26px; height: 26px; border-radius: 8px; background: hsl(205 80% 60% / .15); color: hsl(205 80% 70%); display: flex; align-items: center; justify-content: center; font-size: 14px; }
 .onboard-tip b { color: hsl(45 90% 65%); }
 @media (max-width: 640px) { .preset-grid { grid-template-columns: 1fr; } }
+/* 课堂投影模式：隐藏编辑 UI、放大数据 */
+body.projection #panel-create, body.projection #settings-panel, body.projection #prop-panel,
+body.projection #minimap, body.projection #mobile-bar { display: none !important; }
+body.projection #data-panel { font-size: 15px; }
+body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
+/* 手动受力列表 / 题目讲解 */
+.manual-row { display: flex; gap: 6px; align-items: center; }
+.manual-row select { flex: 0 0 64px; background: hsl(215 25% 14%); color: hsl(210 20% 85%); border: 1px solid hsl(215 20% 25%); border-radius: 6px; font-size: 11px; padding: 2px; }
+.manual-row .mag { flex: 1; font-family: var(--mono); font-size: 11px; color: hsl(210 15% 80%); }
+#template-steps ol { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.7; color: hsl(210 15% 85%); }
+#template-params .prop-row input { width: 90px; }
+#template-grid .preset-card { padding: 10px; }
 
 /* 错误覆盖层 */
 #boot-error { position: fixed; inset: 0; z-index: 3000; display: none; align-items: center; justify-content: center; background: var(--bg); }
@@ -324,6 +336,7 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
     <button id="btn-undo" class="ctrl-btn icon-only" title="撤销 (Ctrl+Z)" aria-label="撤销"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
     <button id="btn-redo" class="ctrl-btn icon-only" title="重做 (Ctrl+Y)" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
     <button id="btn-presets" class="ctrl-btn" title="教学场景库" aria-label="打开教学场景库"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>场景库</span></button>
+    <button id="btn-templates" class="ctrl-btn" title="参数化题目模板" aria-label="打开题目模板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg><span>题目</span></button>
     <button id="btn-help" class="ctrl-btn icon-only" title="帮助 (?)" aria-label="打开帮助">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
     </button>
@@ -340,6 +353,8 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
     <button id="btn-reset-view" class="ctrl-btn icon-only" title="视角回正 (0)：回到默认视角并停止跟随" aria-label="视角回正"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M21 12a9 9 0 1 0-3 6.7L21 16"/><path d="M21 21v-5h-5"/></svg></button>
     <button id="btn-grid" class="ctrl-btn icon-only toggled" title="网格 (G)" aria-label="切换网格" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg></button>
     <button id="btn-forces" class="ctrl-btn icon-only toggled" title="受力箭头" aria-label="切换受力箭头" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/><line x1="5" y1="19" x2="19" y2="19"/></svg></button>
+    <button id="btn-decomp" class="ctrl-btn icon-only" title="正交分解（选中物体）" aria-label="切换正交分解" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V4"/><path d="M4 20h16"/><path d="M4 20L18 6" stroke-dasharray="3"/><path d="M18 6v14" stroke-dasharray="3"/><path d="M18 6H4" stroke-dasharray="3"/></svg></button>
+    <button id="btn-projection" class="ctrl-btn icon-only" title="课堂投影模式（隐藏编辑UI/放大）" aria-label="切换投影模式" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></button>
     <div class="sep-v"></div>
     <button id="btn-settings" class="ctrl-btn icon-only toggled" title="全局设置面板" aria-label="开关设置面板" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
@@ -427,6 +442,16 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
       </div>
       <div class="prop-row"><span class="label-sm">静态物体</span><button id="prop-static" class="switch" role="switch" aria-checked="false" aria-label="静态物体"></button></div>
       <div class="prop-row"><span class="label-sm">显示受力</span><button id="prop-show-forces" class="switch" role="switch" aria-checked="true" aria-label="显示受力"></button></div>
+      <div id="manual-rows" class="hidden-panel">
+        <div class="sep-v" style="width:auto;height:1px;margin:2px 0;"></div>
+        <p style="font-size:11px;color:hsl(45 90% 65%);line-height:1.5;margin:2px 0;">教学作图：在选中物体上<b>拖拽</b>画力箭头（暂停时）。下方可改名/删除，点检查对照真实受力。</p>
+        <div id="manual-list" class="col gap-1"></div>
+        <div class="prop-grid2">
+          <button id="btn-manual-check" class="ctrl-btn small">检查受力图</button>
+          <button id="btn-manual-clear" class="ctrl-btn danger small">清空</button>
+        </div>
+        <p id="manual-feedback" style="font-size:11px;line-height:1.5;margin:4px 0;color:hsl(210 15% 80%);"></p>
+      </div>
       <div class="sep-v" style="width:auto;height:1px;margin:2px 0;"></div>
       <div class="prop-row"><span class="label-sm">初速度 vx (m/s)</span><input type="number" id="prop-vx" step="0.5" min="-30" max="30" aria-label="水平初速度"></div>
       <div class="prop-row"><span class="label-sm">初速度 vy (m/s)</span><input type="number" id="prop-vy" step="0.5" min="-30" max="30" aria-label="竖直初速度"></div>
@@ -485,6 +510,10 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
       <div class="row gap-2" title="光滑理想化：一键将所有接触摩擦设为 0">
         <span class="label-sm">光滑无摩擦</span><button id="sw-frictionless" class="switch" role="switch" aria-checked="false" aria-label="光滑无摩擦"></button>
       </div>
+      <div class="row gap-2" title="仿真受力=引擎真实力；教学作图=手动画标准受力图（不驱动仿真）">
+        <span class="label-sm">受力模式</span>
+        <select id="force-mode" aria-label="受力模式"><option value="sim">仿真受力</option><option value="manual">教学作图</option></select>
+      </div>
       <div class="sep-v"></div>
       <div class="row gap-1">
         <button id="btn-save" class="ctrl-btn small" title="保存到浏览器">保存</button>
@@ -533,6 +562,24 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
   <div id="toast-wrap" aria-live="polite"></div>
 
   <!-- 帮助弹窗 -->
+  <!-- 参数化题目模板 -->
+  <div id="template-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="参数化题目模板">
+    <div class="panel" style="max-width:680px;">
+      <div class="row" style="justify-content:space-between;">
+        <h2 class="panel-title" style="margin:0;padding:0;border:0;font-size:15px;">📝 参数化题目模板</h2>
+        <button id="btn-template-close" class="ctrl-btn icon-only" aria-label="关闭题目模板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div class="preset-grid" id="template-grid" style="grid-template-columns:repeat(3,1fr);"></div>
+      <div id="template-params" class="col gap-1" style="margin-top:12px;"></div>
+      <p id="template-problem" style="font-size:13px;line-height:1.6;color:hsl(210 15% 88%);background:hsl(215 25% 14%);border-radius:8px;padding:10px;margin:10px 0;"></p>
+      <div class="row gap-2" style="justify-content:flex-end;">
+        <button id="btn-template-steps" class="ctrl-btn small">显示分步讲解</button>
+        <button id="btn-template-load" class="ctrl-btn primary">加载题目到画布</button>
+      </div>
+      <div id="template-steps" class="hidden-panel" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
   <!-- 教学场景库（独立入口） -->
   <div id="preset-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="教学场景库">
     <div class="panel">
@@ -629,6 +676,22 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
       </ul>
       <h3>📚 教学场景库（8 个）</h3>
       <p>左上「场景库」按钮打开：综合演示 · 自由落体 · 斜面滑块 · 平抛运动 · 单摆 · 弹簧振子 · 碰撞与动量 · 牛顿第二定律。点卡片一键加载并自动取景。</p>
+      <h3>📝 参数化题目模板（把题目搬进演示）</h3>
+      <ul>
+        <li>左上「题目」打开模板：斜面滑块(m/θ/μ)、平抛(v₀/h)、单摆(L/m/θ₀)。填参数即生成场景，并在画布标注已知量(m/θ/μ/v₀/h/L)。</li>
+        <li>弹窗显示<b>题目文本</b>与<b>分步讲解</b>（受力→正交分解→判断→求解），数值随参数实时重算。</li>
+      </ul>
+      <h3>✏️ 教学作图（静力学手动受力图）</h3>
+      <ul>
+        <li>底部「受力模式」切到<b>教学作图</b>（自动暂停）：在选中物体上<b>拖拽</b>画力箭头，白色显示，可改名(G/N/f/T/F弹/F)/删除。</li>
+        <li>「检查受力图」对照引擎真实受力：提示缺少/多余/大小方向不符，并给 ΣF 平衡判定。教学作图<b>不驱动仿真</b>，纯标注。</li>
+        <li>切回<b>仿真受力</b>即显示引擎真实牛顿力箭头。</li>
+      </ul>
+      <h3>📐 正交分解 / 📽 投影模式</h3>
+      <ul>
+        <li><b>正交分解</b>（右上图标）：选中物体后把每个力沿水平/竖直虚线分解，标 Fx/Fy 分量值。</li>
+        <li><b>投影模式</b>（右上图标）：隐藏编辑 UI、放大数据与标注，适合课堂投影；Esc 或再点退出。</li>
+      </ul>
       <h3>💾 存档与分享</h3>
       <ul>
         <li><b>自动保存</b>到浏览器，下次打开自动恢复；「保存」手动存。</li>
@@ -680,8 +743,12 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 (function () {
 'use strict';
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 const APP_CHANGELOG = {
+  '2.1.0': {
+    label: 'M2 教学核心',
+    detail: '• 参数化题目模板(斜面/平抛/单摆)：填参数生成场景+已知量标注+题目文本+分步讲解\n• 教学作图(静力学手动受力图)：拖拽画力/改名/检查对照真实受力/ΣF平衡判定\n• 正交分解：选中物体力沿水平/竖直虚线分解标分量\n• 课堂投影模式：隐藏编辑UI放大数据\n• 场景库独立弹窗、设置可关闭、撤销重做外置、首次引导\n• 物体尺寸/位置/角度可调，绳杆弹簧长度可调\n• 低倍速渲染插值消除卡顿；移动端适配\n• 修复撤销跳回上一场景、引擎内置frictionAir暗中阻尼',
+  },
   '2.0.0': {
     label: '全面升级',
     detail: '• 修复支持力方向反转、斜面预览错位等 16 项 bug\n• 受力箭头显示真实牛顿值（接触冲量换算）\n• 8 个高中力学教学场景 + 实时数据面板\n• 运动轨迹 / 速度加速度矢量 / 单步 / 撤销重做\n• 初速度与恒力设置（平抛、F=ma 实验）\n• 场景自动保存 / 导出导入 / 截图\n• 统一 Pointer Events，双端一致；完全离线可用\n• 可访问性：键盘操作、屏幕阅读器、减弱动画',
@@ -704,6 +771,8 @@ const S = {
   follow: false, // 镜头跟随锁定选中物体
   forceFilters: { gravity: true, normal: true, friction: true, tension: true, spring: true, airResistance: true, applied: true },
   selected: null, selectedConstraint: null, hover: null,
+  forceMode: 'sim', showDecomp: false, projection: false,
+  knownLabels: [], activeTemplate: null, manualDraft: null, tplId: null, tplParams: {},
   drag: null, create: null,
   pointers: new Map(), pinch: null, pan: null, emptyTap: null,
   spaceHeld: false, spacePanned: false,
@@ -967,9 +1036,13 @@ function setupInput() {
     const body = bodyAt(wp.x, wp.y);
     if (S.tool === 'select') {
       if (body) {
-        selectBody(body);
-        startDrag(body, wp);
-        if (!isMouse) armLongPress(e, body);
+        if (S.forceMode === 'manual' && S.selected === body && !body.isStatic) {
+          S.manualDraft = { body, cur: wp };
+        } else {
+          selectBody(body);
+          startDrag(body, wp);
+          if (!isMouse) armLongPress(e, body);
+        }
       } else {
         const con = constraintAt(wp.x, wp.y);
         if (con) { selectConstraint(con); return; }
@@ -993,6 +1066,7 @@ function setupInput() {
   canvas.addEventListener('pointermove', e => {
     const sp = posOf(e), wp = screenToWorld(sp.x, sp.y);
     if (S.pointers.has(e.pointerId)) S.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+    if (S.manualDraft) { S.manualDraft.cur = wp; return; }
 
     // 捏合
     if (S.pinch && S.pointers.size >= 2) {
@@ -1042,6 +1116,7 @@ function setupInput() {
   function endPointer(e) {
     S.pointers.delete(e.pointerId);
     if (S.pinch) { if (S.pointers.size < 2) S.pinch = null; return; }
+    if (S.manualDraft) { const d = S.manualDraft; S.manualDraft = null; commitManualForce(d); return; }
     if (S.pan) {
       S.pan = null; wrap.classList.remove('panning');
       if (S.emptyTap && !S.emptyTap.moved) deselectBody();
@@ -1252,6 +1327,7 @@ function selectBody(body) {
   $('data-panel').classList.add('show');
   if (window.innerWidth <= 1366) $('m-btn-prop').style.display = 'flex';
   updatePropertyPanel();
+  renderManualList();
 }
 function selectConstraint(con) {
   S.selected = null; S.selectedConstraint = con;
@@ -1326,7 +1402,7 @@ function resizeBody(body, dims) {
 
 /* ---------------- 历史 / 持久化 ---------------- */
 function snapshot() {
-  return LC.serializeScene(S.engine, { timeScale: S.timeScale, running: S.running, airDrag: { ...S.airDrag }, frictionless: S.frictionless });
+  return LC.serializeScene(S.engine, { timeScale: S.timeScale, running: S.running, airDrag: { ...S.airDrag }, frictionless: S.frictionless, knownLabels: S.knownLabels, activeTemplate: S.activeTemplate, forceMode: S.forceMode });
 }
 function pushHistory() {
   S.history.push(snapshot());
@@ -1345,6 +1421,11 @@ function restoreSnapshot(data) {
   }
   if (data.extra && data.extra.airDrag) { S.airDrag = { on: !!data.extra.airDrag.on, k: LC.num(data.extra.airDrag.k, 0.5), model: data.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear' }; syncDragUI(); }
   S.frictionless = !!(data.extra && data.extra.frictionless); $('sw-frictionless').setAttribute('aria-checked', S.frictionless);
+  S.knownLabels = (data.extra && data.extra.knownLabels) || [];
+  S.activeTemplate = (data.extra && data.extra.activeTemplate) || null;
+  S.forceMode = (data.extra && data.extra.forceMode) || 'sim';
+  $('force-mode').value = S.forceMode;
+  $('manual-rows').classList.toggle('hidden-panel', S.forceMode !== 'manual');
   updateCounts(); updateUndoButtons(); scheduleAutosave();
 }
 function syncDragUI() {
@@ -1387,6 +1468,7 @@ function loadPreset(id, silent) {
   S.airDrag.on = false; syncDragUI(); // 教学预设默认理想化（无空气阻力）
   S.frictionless = false; $('sw-frictionless').setAttribute('aria-checked', false);
   S.trails.clear();
+  S.knownLabels = []; S.activeTemplate = null;
   if (id === 'projectile' || id === 'pendulum') { S.showTrails = true; syncSwitch('sw-trails', true); }
   S.sessionInitial = snapshot();
   if (silent) { S.history.clear(); S.history.push(S.sessionInitial); }
@@ -1545,6 +1627,22 @@ function setupUI() {
   $('btn-presets').addEventListener('click', () => $('preset-modal').classList.add('show'));
   $('btn-preset-close').addEventListener('click', () => $('preset-modal').classList.remove('show'));
   $('preset-modal').addEventListener('click', e => { if (e.target === $('preset-modal')) $('preset-modal').classList.remove('show'); });
+
+  // M2: 题目模板 / 受力模式 / 作图 / 分解 / 投影
+  $('btn-templates').addEventListener('click', openTemplates);
+  $('btn-template-close').addEventListener('click', () => $('template-modal').classList.remove('show'));
+  $('template-modal').addEventListener('click', e => { if (e.target === $('template-modal')) $('template-modal').classList.remove('show'); });
+  $('btn-template-load').addEventListener('click', loadTemplate);
+  $('btn-template-steps').addEventListener('click', () => {
+    const box = $('template-steps');
+    box.classList.toggle('hidden-panel');
+    $('btn-template-steps').textContent = box.classList.contains('hidden-panel') ? '显示分步讲解' : '隐藏分步讲解';
+  });
+  $('force-mode').addEventListener('change', e => setForceMode(e.target.value));
+  $('btn-manual-check').addEventListener('click', manualCheck);
+  $('btn-manual-clear').addEventListener('click', () => { const b = S.selected; if (b && b.plugin) { b.plugin.manualForces = []; pushHistory(); renderManualList(); $('manual-feedback').textContent = ''; } });
+  $('btn-decomp').addEventListener('click', () => setDecomp(!S.showDecomp));
+  $('btn-projection').addEventListener('click', () => setProjection(!S.projection));
 
   // 设置面板开关
   const settingsVisible = () => window.innerWidth <= 1366
@@ -1762,6 +1860,185 @@ function updateConstraintPanel() {
   set('con-damping', +c.damping.toFixed(2));
 }
 
+/* ---------------- M2: 题目模板 / 教学作图 / 正交分解 / 投影 ---------------- */
+const MANUAL_PX_PER_N = 2.2;
+function tplById(id) { return LC.TEMPLATES.find(t => t.id === id); }
+function openTemplates() {
+  const grid = $('template-grid');
+  if (!grid.childElementCount) {
+    LC.TEMPLATES.forEach(t => {
+      const card = document.createElement('button');
+      card.className = 'preset-card'; card.dataset.tpl = t.id;
+      card.innerHTML = '<div class="pc-name"></div><div class="pc-desc"></div>';
+      card.querySelector('.pc-name').textContent = t.name;
+      card.querySelector('.pc-desc').textContent = t.desc;
+      card.addEventListener('click', () => selectTemplate(t.id));
+      grid.appendChild(card);
+    });
+  }
+  if (!S.tplId) selectTemplate(LC.TEMPLATES[0].id);
+  $('template-modal').classList.add('show');
+}
+function selectTemplate(id) {
+  S.tplId = id;
+  const t = tplById(id);
+  document.querySelectorAll('#template-grid .preset-card').forEach(c => c.style.borderColor = c.dataset.tpl === id ? 'hsl(205 80% 60%)' : '');
+  const box = $('template-params'); box.innerHTML = '';
+  S.tplParams = {};
+  t.params.forEach(p => {
+    S.tplParams[p.key] = p.def;
+    const row = document.createElement('div'); row.className = 'prop-row';
+    row.innerHTML = '<span class="label-sm"></span><input type="number">';
+    row.querySelector('.label-sm').textContent = p.label + (p.unit ? ' (' + p.unit + ')' : '');
+    const inp = row.querySelector('input');
+    inp.min = p.min; inp.max = p.max; inp.step = p.step; inp.value = p.def;
+    inp.addEventListener('input', () => { S.tplParams[p.key] = LC.clamp(LC.num(inp.value, p.def), p.min, p.max); refreshTemplateText(); });
+    box.appendChild(row);
+  });
+  $('template-steps').classList.add('hidden-panel');
+  refreshTemplateText();
+}
+function refreshTemplateText() {
+  const t = tplById(S.tplId); if (!t) return;
+  $('template-problem').textContent = t.problem(S.tplParams);
+  const steps = $('template-steps');
+  steps.innerHTML = '<ol>' + t.steps(S.tplParams).map(s => '<li></li>').join('') + '</ol>';
+  [...steps.querySelectorAll('li')].forEach((li, i) => li.textContent = t.steps(S.tplParams)[i]);
+}
+function loadTemplate() {
+  const t = tplById(S.tplId); if (!t) return;
+  const p = { ...S.tplParams };
+  pushHistory();
+  window.Matter.Composite.clear(S.engine.world, false);
+  const info = t.build(window.Matter, S.engine, p) || {};
+  S.engine.gravity.y = 1;
+  S.airDrag.on = false; syncDragUI();
+  S.frictionless = false; $('sw-frictionless').setAttribute('aria-checked', false);
+  S.trails.clear();
+  S.knownLabels = info.known || [];
+  S.activeTemplate = { id: t.id, params: p };
+  S.sessionInitial = snapshot();
+  pushHistory();
+  deselectBody(); frameScene();
+  if (info.focus) selectBody(info.focus);
+  S.running = true; syncPlaybackUI();
+  updateCounts(); updateUndoButtons(); scheduleAutosave();
+  $('template-modal').classList.remove('show');
+  toast('已加载题目：' + t.name, 'success');
+}
+function setForceMode(mode) {
+  S.forceMode = mode;
+  $('force-mode').value = mode;
+  $('manual-rows').classList.toggle('hidden-panel', mode !== 'manual');
+  if (mode === 'manual' && S.running) togglePlay(); // 作图在暂停下进行
+  if (mode === 'manual') toast('教学作图：暂停后在选中物体上拖拽画力', 'info');
+  renderManualList();
+}
+function commitManualForce(d) {
+  const b = d.body;
+  const fx = (d.cur.x - b.position.x) / MANUAL_PX_PER_N;
+  const fy = (d.cur.y - b.position.y) / MANUAL_PX_PER_N;
+  const mag = Math.hypot(fx, fy);
+  if (mag < 1) return;
+  const pl = b.plugin || (b.plugin = {});
+  pl.manualForces = pl.manualForces || [];
+  const label = Math.abs(fy) > Math.abs(fx) ? (fy > 0 ? 'G' : 'N') : 'F';
+  pl.manualForces.push({ label, fx, fy });
+  pushHistory(); renderManualList();
+}
+function renderManualList() {
+  const list = $('manual-list'); if (!list) return;
+  list.innerHTML = '';
+  const b = S.selected;
+  const fs = (b && b.plugin && b.plugin.manualForces) || [];
+  fs.forEach((f, i) => {
+    const row = document.createElement('div'); row.className = 'manual-row';
+    const sel = document.createElement('select');
+    ['G', 'N', 'f', 'T', 'F弹', 'F'].forEach(L => { const o = document.createElement('option'); o.value = L; o.textContent = L; sel.appendChild(o); });
+    sel.value = f.label;
+    sel.addEventListener('change', () => { f.label = sel.value; pushHistory(); });
+    const mag = document.createElement('span'); mag.className = 'mag'; mag.textContent = Math.hypot(f.fx, f.fy).toFixed(1) + ' N';
+    const del = document.createElement('button'); del.className = 'ctrl-btn danger small'; del.textContent = '✕';
+    del.addEventListener('click', () => { fs.splice(i, 1); pushHistory(); renderManualList(); });
+    row.append(sel, mag, del); list.appendChild(row);
+  });
+  if (!fs.length) list.innerHTML = '<span style="font-size:11px;color:hsl(215 15% 55%);">（尚未画力）</span>';
+}
+function manualCheck() {
+  const b = S.selected; if (!b) return;
+  const student = (b.plugin && b.plugin.manualForces) || [];
+  const g = S.engine.gravity.y * LC.G0;
+  const truth = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * b.mass, dragModel: S.airDrag.model }).filter(f => f.mag > 0.5);
+  const res = LC.matchForces(student, truth);
+  const bal = LC.balanceOf(student);
+  let msg;
+  if (res.correct) msg = '✓ 受力图正确（与真实受力一致）。';
+  else {
+    const parts = [];
+    if (res.missing.length) parts.push('缺少：' + res.missing.map(f => f.label).join('、'));
+    if (res.extra.length) parts.push('多余/大小方向不符：' + res.extra.length + ' 个');
+    msg = '✗ ' + parts.join('；') + '。';
+  }
+  msg += ' ΣF=' + bal.mag.toFixed(1) + ' N → ' + (bal.balanced ? '平衡' : '不平衡') + '。';
+  $('manual-feedback').textContent = msg;
+  $('manual-feedback').style.color = res.correct ? 'hsl(140 70% 60%)' : 'hsl(45 90% 65%)';
+}
+function setDecomp(on) {
+  S.showDecomp = on;
+  $('btn-decomp').classList.toggle('toggled', on);
+  $('btn-decomp').setAttribute('aria-pressed', on);
+}
+function setProjection(on) {
+  S.projection = on;
+  document.body.classList.toggle('projection', on);
+  $('btn-projection').classList.toggle('toggled', on);
+  $('btn-projection').setAttribute('aria-pressed', on);
+  if (on) toast('投影模式：隐藏编辑UI， Esc 或再点退出', 'info');
+}
+function drawManualForces(ctx) {
+  const bodies = window.Matter.Composite.allBodies(S.engine.world);
+  bodies.forEach(b => {
+    const fs = b.plugin && b.plugin.manualForces;
+    if (!fs || !fs.length) return;
+    fs.forEach(f => {
+      const mag = Math.hypot(f.fx, f.fy); if (mag < 0.05) return;
+      const len = Math.min(mag * MANUAL_PX_PER_N, 160);
+      const ux = f.fx / mag, uy = f.fy / mag;
+      drawArrow(ctx, b.position.x, b.position.y, b.position.x + ux * len, b.position.y + uy * len, 'hsl(0 0% 96%)', 2.5 / S.camera.zoom, f.label + ' ' + mag.toFixed(1) + 'N');
+    });
+  });
+  if (S.manualDraft) {
+    const d = S.manualDraft;
+    ctx.save(); ctx.setLineDash([6 / S.camera.zoom, 4 / S.camera.zoom]);
+    drawArrow(ctx, d.body.position.x, d.body.position.y, d.cur.x, d.cur.y, 'hsl(190 90% 65%)', 2 / S.camera.zoom, '');
+    ctx.restore();
+  }
+}
+function drawDecomp(ctx) {
+  const b = S.selected; if (!b || b.isStatic) return;
+  const g = S.engine.gravity.y * LC.G0;
+  const forces = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * b.mass, dragModel: S.airDrag.model }).filter(f => S.forceFilters[f.type] !== false && f.mag > 0.5);
+  ctx.save(); ctx.setLineDash([4 / S.camera.zoom, 4 / S.camera.zoom]);
+  forces.forEach(f => {
+    const col = FORCE_META[f.type].color;
+    if (Math.abs(f.fx) > 0.3) drawArrow(ctx, f.px, f.py, f.px + f.fx * MANUAL_PX_PER_N, f.py, col, 1.5 / S.camera.zoom, 'Fx ' + Math.abs(f.fx).toFixed(1));
+    if (Math.abs(f.fy) > 0.3) drawArrow(ctx, f.px, f.py, f.px, f.py + f.fy * MANUAL_PX_PER_N, col, 1.5 / S.camera.zoom, 'Fy ' + Math.abs(f.fy).toFixed(1));
+  });
+  ctx.restore();
+}
+function drawKnown(ctx) {
+  if (!S.knownLabels.length) return;
+  const fs = 12 * (S.projection ? 1.5 : 1) / S.camera.zoom;
+  ctx.save(); ctx.font = fs + 'px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  S.knownLabels.forEach(k => {
+    const w = ctx.measureText(k.text).width + 12 / S.camera.zoom, h = fs + 8 / S.camera.zoom;
+    ctx.fillStyle = 'hsla(45,90%,60%,0.15)'; ctx.strokeStyle = 'hsla(45,90%,60%,0.6)'; ctx.lineWidth = 1 / S.camera.zoom;
+    ctx.beginPath(); ctx.rect(k.x - w / 2, k.y - h / 2, w, h); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'hsl(45 90% 70%)'; ctx.fillText(k.text, k.x, k.y);
+  });
+  ctx.restore();
+}
+
 /* ---------------- 导出 / 导入 / 截图 ---------------- */
 function download(blob, name) {
   const a = document.createElement('a');
@@ -1808,6 +2085,8 @@ function setupKeyboard() {
     if (e.key === 'Escape') {
       $('help-modal').classList.remove('show'); hideContextMenu();
       $('preset-modal').classList.remove('show');
+      $('template-modal').classList.remove('show');
+      if (S.projection) setProjection(false);
       if ($('onboard-modal').classList.contains('show')) { $('onboard-modal').classList.remove('show'); try { localStorage.setItem('physics-lab-onboarded', '1'); } catch (err) {} }
       S.create = null; cancelDrag(); deselectBody(); setTool('select');
       if (inInput) e.target.blur();
@@ -1941,8 +2220,11 @@ function render() {
   drawConstraints(ctx);
   drawBodies(ctx);
   if (S.showLabels) drawLabels(ctx);
-  if (S.showForces) drawForces(ctx);
+  if (S.showForces && S.forceMode === 'sim') drawForces(ctx);
+  if (S.forceMode === 'manual') drawManualForces(ctx);
+  if (S.showDecomp) drawDecomp(ctx);
   if (S.showVectors) drawVectors(ctx);
+  drawKnown(ctx);
   if (S.create) drawPreview(ctx);
   ctx.restore();
 
@@ -2168,7 +2450,7 @@ function drawArrow(ctx, x1, y1, x2, y2, color, width, label) {
     const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
     const off = 12 / S.camera.zoom;
     const tx = mx + Math.cos(ang + Math.PI / 2) * off, ty = my + Math.sin(ang + Math.PI / 2) * off;
-    ctx.font = (11 / S.camera.zoom) + 'px ui-monospace, monospace';
+    ctx.font = (11 * (S.projection ? 1.5 : 1) / S.camera.zoom) + 'px ui-monospace, monospace';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.strokeStyle = 'hsla(215,40%,8%,0.75)'; ctx.lineWidth = 3 / S.camera.zoom;
     ctx.strokeText(label, tx, ty);

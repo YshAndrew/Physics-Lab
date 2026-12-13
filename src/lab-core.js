@@ -234,6 +234,7 @@
     const bodies = Matter.Composite.allBodies(engine.world);
     for (const b of bodies) {
       if (b.isStatic) continue;
+      b.frictionAir = 0; // 清零引擎内置暗中阻尼，空气阻力唯一由 dragOn 控制（网页/Node/MCP 一致）
       const pl = b.plugin || {};
       if (pl.fx || pl.fy) {
         Body.applyForce(b, b.position, { x: (pl.fx || 0) * FORCE_TO_MATTER, y: (pl.fy || 0) * FORCE_TO_MATTER });
@@ -372,6 +373,7 @@
           showForces: pl.showForces !== false,
           fx: pl.fx || 0, fy: pl.fy || 0,
           ropeId: pl.ropeId || null,
+          manualForces: Array.isArray(pl.manualForces) ? pl.manualForces.map(f => ({ label: f.label, fx: f.fx, fy: f.fy })) : null,
         };
         if (b.circleRadius) base.kind = 'circle', base.r = b.circleRadius;
         else if (b.label === 'ramp' || (b.vertices && b.vertices.length === 3)) {
@@ -431,6 +433,7 @@
         showForces: bd.showForces !== false,
         fx: clamp(num(bd.fx, 0), -500, 500), fy: clamp(num(bd.fy, 0), -500, 500),
         ropeId: bd.ropeId || null, _prevV: null, _accel: null,
+        manualForces: Array.isArray(bd.manualForces) ? bd.manualForces.map(f => ({ label: f.label, fx: num(f.fx, 0), fy: num(f.fy, 0) })) : null,
       };
       return b;
     });
@@ -592,11 +595,161 @@
     },
   ];
 
+  /* ---------------- M2: 正交分解 / 平衡 / 受力匹配 ---------------- */
+  // 沿单位向量 u 分解：返回沿向/法向分量标量与分量矢量
+  function decomposeAlong(fx, fy, ux, uy) {
+    const L = Math.hypot(ux, uy) || 1; ux /= L; uy /= L;
+    const along = fx * ux + fy * uy;
+    const ax = along * ux, ay = along * uy;
+    return { along, ax, ay, nx: fx - ax, ny: fy - ay, normal: Math.hypot(fx - ax, fy - ay) };
+  }
+  function balanceOf(forces, tol) {
+    let sx = 0, sy = 0;
+    (forces || []).forEach(f => { sx += f.fx; sy += f.fy; });
+    const mag = Math.hypot(sx, sy);
+    return { sumFx: sx, sumFy: sy, mag, balanced: mag <= (tol == null ? 0.5 : tol) };
+  }
+  // 学生手动受力 vs 真实受力：按方向+大小匹配，返回 缺/多/错
+  function matchForces(student, truth, angTol, magTol) {
+    angTol = angTol == null ? 20 : angTol; magTol = magTol == null ? 0.2 : magTol;
+    const used = new Set(); const wrong = []; const ok = [];
+    (student || []).forEach(s => {
+      const sm = Math.hypot(s.fx, s.fy);
+      let best = -1, bestScore = Infinity;
+      (truth || []).forEach((t, i) => {
+        if (used.has(i)) return;
+        const tm = Math.hypot(t.fx, t.fy);
+        if (sm < 1e-6 || tm < 1e-6) return;
+        const cos = (s.fx * t.fx + s.fy * t.fy) / (sm * tm);
+        const ang = Math.acos(clamp(cos, -1, 1)) * 180 / Math.PI;
+        const rel = Math.abs(sm - tm) / tm;
+        if (ang <= angTol && rel <= magTol) { const score = ang + rel * 100; if (score < bestScore) { bestScore = score; best = i; } }
+      });
+      if (best >= 0) { used.add(best); ok.push({ student: s, truth: truth[best] }); }
+      else {
+        // 方向对但大小错 → wrong；否则 extra
+        const dirHit = (truth || []).some((t, i) => !used.has(i) && Math.hypot(t.fx, t.fy) > 1e-6 &&
+          Math.acos(clamp((s.fx * t.fx + s.fy * t.fy) / (sm * Math.hypot(t.fx, t.fy) || 1), -1, 1)) * 180 / Math.PI <= angTol);
+        if (dirHit) wrong.push(s); else wrong.push(s);
+      }
+    });
+    const missing = (truth || []).filter((t, i) => !used.has(i) && Math.hypot(t.fx, t.fy) > 0.5);
+    return { ok, missing, extra: wrong, correct: missing.length === 0 && wrong.length === 0 };
+  }
+
+  /* ---------------- M2: 参数化题目模板 ---------------- */
+  const TEMPLATES = [
+    {
+      id: 'tpl-ramp', name: '斜面滑块', desc: '填 m/θ/μ 生成斜面题，含受力与滑动判断',
+      params: [
+        { key: 'm', label: '质量 m', unit: 'kg', min: 0.5, max: 10, step: 0.5, def: 2 },
+        { key: 'theta', label: '倾角 θ', unit: '°', min: 10, max: 60, step: 5, def: 30 },
+        { key: 'mu', label: '摩擦系数 μ', unit: '', min: 0, max: 1, step: 0.05, def: 0.3 },
+      ],
+      build(Matter, engine, p) {
+        const th = p.theta * Math.PI / 180;
+        const g = ground(Matter);
+        const w = 360, h = w * Math.tan(th);
+        const ramp = createRampBody(Matter, 0, 200, w, h, true, { friction: p.mu, frictionStatic: p.mu * 1.5 });
+        const bx = box(Matter, -80 + Math.sin(th) * 14, 200 + Math.tan(th) * -80 - Math.cos(th) * 14, 70, 26,
+          { friction: p.mu, frictionStatic: p.mu * 1.5, angle: th, label: '滑块 m=' + p.m + 'kg' });
+        setMass(Matter, bx, p.m);
+        Matter.Composite.add(engine.world, [g, ramp, bx]);
+        return { known: [
+          { text: 'm=' + p.m + 'kg', x: bx.position.x, y: bx.position.y - 40 },
+          { text: 'θ=' + p.theta + '°', x: 120, y: 190 },
+          { text: 'μ=' + p.mu, x: -140, y: 190 },
+        ], focus: bx };
+      },
+      problem(p) { return '质量 m=' + p.m + ' kg 的滑块放在倾角 θ=' + p.theta + '°、摩擦系数 μ=' + p.mu + ' 的斜面上（g=9.81 m/s²）。求支持力 N 与摩擦力 f，并判断滑块是否下滑。'; },
+      steps(p) {
+        const th = p.theta * Math.PI / 180, m = p.m, g = G0;
+        const N = m * g * Math.cos(th), down = m * g * Math.sin(th), fmax = p.mu * N;
+        const slides = down > fmax;
+        const f = slides ? fmax : down;
+        const a = slides ? g * (Math.sin(th) - p.mu * Math.cos(th)) : 0;
+        return [
+          '① 受力：重力 G=mg=' + (m * g).toFixed(1) + ' N（竖直向下）、支持力 N（垂直斜面）、摩擦力 f（沿斜面）。',
+          '② 正交分解（沿斜面/垂直斜面）：N=mg·cosθ=' + N.toFixed(1) + ' N；下滑分量 mg·sinθ=' + down.toFixed(1) + ' N。',
+          '③ 最大静摩擦 f_max=μN=' + fmax.toFixed(1) + ' N。比较：mg·sinθ ' + (slides ? '>' : '≤') + ' f_max → ' + (slides ? '下滑' : '静止') + '。',
+          slides ? '④ 滑动摩擦 f=μN=' + f.toFixed(1) + ' N；加速度 a=g(sinθ−μcosθ)=' + a.toFixed(2) + ' m/s²。'
+                 : '④ 静摩擦 f=mg·sinθ=' + f.toFixed(1) + ' N（与下滑分量平衡），a=0。',
+        ];
+      },
+    },
+    {
+      id: 'tpl-projectile', name: '平抛运动', desc: '填 v₀/h 生成平抛题，含射程与落地速度',
+      params: [
+        { key: 'v0', label: '初速 v₀', unit: 'm/s', min: 1, max: 15, step: 1, def: 6 },
+        { key: 'h', label: '高度 h', unit: 'm', min: 1, max: 8, step: 0.5, def: 3 },
+      ],
+      build(Matter, engine, p) {
+        const g = ground(Matter);
+        const py = 380 - p.h * PX_PER_M;
+        const plat = Matter.Bodies.rectangle(-350, py, 160, 16, { isStatic: true, label: 'platform' });
+        const b = ball(Matter, -268, py - 30, 18, { restitution: 0.3, label: '抛体' });
+        velMs(Matter, b, p.v0, 0);
+        b.plugin = { trail: true };
+        Matter.Composite.add(engine.world, [g, plat, b]);
+        return { known: [
+          { text: 'v₀=' + p.v0 + 'm/s', x: -268, y: py - 60 },
+          { text: 'h=' + p.h + 'm', x: -250, y: (py + 380) / 2 },
+        ], focus: b };
+      },
+      problem(p) { return '从高 h=' + p.h + ' m 的平台以 v₀=' + p.v0 + ' m/s 水平抛出一小球（忽略空气阻力，g=9.81 m/s²）。求落地时间 t、水平射程 x 与落地速度大小。'; },
+      steps(p) {
+        const t = Math.sqrt(2 * p.h / G0), x = p.v0 * t, vy = G0 * t, v = Math.hypot(p.v0, vy);
+        return [
+          '① 分解：水平匀速 v₀=' + p.v0 + ' m/s；竖直自由落体。',
+          '② 落地时间由 h=½gt² → t=√(2h/g)=' + t.toFixed(2) + ' s。',
+          '③ 水平射程 x=v₀t=' + x.toFixed(2) + ' m。',
+          '④ 落地竖直分速 vy=gt=' + vy.toFixed(2) + ' m/s；合速度 v=√(v₀²+vy²)=' + v.toFixed(2) + ' m/s。',
+        ];
+      },
+    },
+    {
+      id: 'tpl-pendulum', name: '单摆', desc: '填 L/m/θ₀ 生成单摆题，含周期与最低点张力',
+      params: [
+        { key: 'L', label: '摆长 L', unit: 'm', min: 0.5, max: 4, step: 0.5, def: 2 },
+        { key: 'm', label: '摆球 m', unit: 'kg', min: 0.5, max: 5, step: 0.5, def: 1 },
+        { key: 'theta0', label: '初摆角 θ₀', unit: '°', min: 10, max: 60, step: 5, def: 45 },
+      ],
+      build(Matter, engine, p) {
+        const g = ground(Matter);
+        const pivot = Matter.Bodies.circle(0, -100, 8, { isStatic: true, label: 'pivot' });
+        const L = p.L * PX_PER_M, th = p.theta0 * Math.PI / 180;
+        const bob = Matter.Bodies.circle(L * Math.sin(th), -100 + L * Math.cos(th), 24,
+          { density: 0.003, friction: 0.01, frictionAir: 0.0005, label: '摆球 m=' + p.m + 'kg' });
+        setMass(Matter, bob, p.m);
+        const rod = Matter.Constraint.create({ bodyA: pivot, bodyB: bob, length: L, stiffness: 0.95, damping: 0.005, label: 'rod' });
+        Matter.Composite.add(engine.world, [g, pivot, bob, rod]);
+        return { known: [
+          { text: 'L=' + p.L + 'm', x: L * Math.sin(th) / 2 + 30, y: -100 + L * Math.cos(th) / 2 },
+          { text: 'θ₀=' + p.theta0 + '°', x: 40, y: -60 },
+          { text: 'm=' + p.m + 'kg', x: bob.position.x, y: bob.position.y - 40 },
+        ], focus: bob };
+      },
+      problem(p) { return '摆长 L=' + p.L + ' m、摆球质量 m=' + p.m + ' kg，从摆角 θ₀=' + p.theta0 + '° 静止释放（g=9.81 m/s²）。求小角近似周期 T 与最低点绳的张力。'; },
+      steps(p) {
+        const T = 2 * Math.PI * Math.sqrt(p.L / G0);
+        const th = p.theta0 * Math.PI / 180;
+        const v = Math.sqrt(2 * G0 * p.L * (1 - Math.cos(th)));
+        const Tb = p.m * G0 + p.m * v * v / p.L;
+        return [
+          '① 小角近似周期 T=2π√(L/g)=' + T.toFixed(2) + ' s（与 m 无关）。',
+          '② 能量守恒求最低点速度：½mv²=mgL(1−cosθ₀) → v=' + v.toFixed(2) + ' m/s。',
+          '③ 最低点牛顿第二定律：T−mg=mv²/L → T=mg+mv²/L=' + Tb.toFixed(1) + ' N。',
+        ];
+      },
+    },
+  ];
+
   return {
     G0, PX_PER_M, VEL_TO_MS, IMPULSE_TO_N, FORCE_TO_MATTER, SPRING_K_TO_MATTER,
     clamp, num, polygonCentroid, rampVertices, createRampBody, anchorWorld,
     contactForces, analyzeForces, applyCustomForces, kinematics, trackAccel,
     localVertices, cloneBody, makeRope, serializeScene, deserializeScene,
-    UndoStack, PRESETS, bindMatter, SCHEMA_VERSION,
+    UndoStack, PRESETS, TEMPLATES, decomposeAlong, balanceOf, matchForces,
+    bindMatter, SCHEMA_VERSION,
   };
 });

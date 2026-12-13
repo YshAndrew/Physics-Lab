@@ -1,7 +1,7 @@
 # Physics-Lab 开发指导
 
 > 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
-> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（28 断言）。
+> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（37 断言）。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
 
 ## 0. 共享底层契约（先读，所有模块都依赖）
@@ -15,7 +15,10 @@
 - `applyCustomForces(Matter, engine, {dragOn, dragPerMass, dragK, dragModel})`：每步施加恒力(plugin.fx/fy)、胡克弹簧、空气阻力。**必须在 Engine.update 前调用**。
 - `kinematics(body)` → `{vx,vy,speed,ax,ay,aMag,ke,px,py}`（SI）。`trackAccel(Matter,engine,dt)` 每步更新加速度。
 - `createRampBody(Matter,cx,cy,w,h,descendRight)`、`makeRope(...)`、`cloneBody(...)`、`anchorWorld(...)`、`contactForces(...)`、`UndoStack`、`PRESETS`（id: demo/freefall/ramp/projectile/pendulum/spring/collision/newton2）。
-- 工具：`clamp`、`num`、`polygonCentroid`。
+- **M2 新增**：`TEMPLATES`（tpl-ramp/tpl-projectile/tpl-pendulum，各含 `params/build(M,engine,p)→{known,focus}/problem(p)/steps(p)`）、`decomposeAlong(fx,fy,ux,uy)`、`balanceOf(forces,tol)`、`matchForces(student,truth,angTol,magTol)`。
+- **序列化**：`body.plugin.manualForces=[{label,fx,fy}]`（牛顿）已纳入 serialize/deserialize；`extra` 含 `knownLabels/activeTemplate/forceMode`。
+- **摩擦Air**：`applyCustomForces` 每步清零所有非静态 body 的 `frictionAir`（网页/Node/MCP 单一来源），空气阻力唯一由 `dragOn` 控制。
+- 工具：`clamp`、`num`、`polygonCentroid`、`localVertices`。
 
 单位换算（务必用常数，别手算）：
 - 速度 m/s = `body.velocity.x * VEL_TO_MS`；力 N = 接触冲量 × `IMPULSE_TO_N`；施加力引擎量 = `F(N) * FORCE_TO_MATTER`。
@@ -94,26 +97,28 @@ await server.connect(new StdioServerTransport());
 
 对话流（流式渲染）+ 任务单（每预设"观察什么/为什么/试一试"）+ 概念卡（点力箭头弹概念公式）+ 分级提示按钮 + 自测题（预置+AI 生成）与即时反馈。复用现有设计系统 CSS 变量与 panel 样式。
 
-## 5. 🔴 静力学手动受力图（已进 MVP）—— U 主导渲染/交互，D 攻分解/求解
+## 5. 🔴 静力学手动受力图（已进 MVP）—— U 已完成渲染/交互/基础批改，D 攻通用求解
 
 需求：物体静止也能画标准受力图（教学受力图模式），与引擎自动受力（仿真受力模式）**双模式切换**，避免混淆。
-- 手动矢量编辑器：在选中物体上添加/拖拽/命名力箭头（F₁、T、N、G…），存 `body.plugin.manualForces=[{label,fx,fy}]`，纳入序列化。
-- 🟡 正交分解：一键沿斜面或水平/竖直分解，标分量值（D 做分解数学：给定方向单位向量，投影 `F·u`）。
-- 🟡 平衡校验：ΣF≈0 判定并提示"平衡/不平衡"，可显示缺口力。
-- 🔴 双模式一致性：手动模式不驱动仿真（纯标注），仿真模式用 analyzeForces；UI 明确标签切换。
+- ✅ U 已做：双模式 select（仿真受力/教学作图）；作图模式自动暂停；在选中物体上拖拽画力（白色箭头），存 `body.plugin.manualForces`（已序列化）；列表改名(G/N/f/T/F弹/F)/删除；`matchForces` 基础批改（方向20°/大小20%容差）+ `balanceOf` ΣF 平衡提示；作图不驱动仿真。
+- 🟡 D 增强批改：容差可调、按力类型语义匹配（G 必须竖直向下等）、给出纠正建议文本（供 AI 导师复用）。
+- 🔴 D 通用正交分解/平衡求解：见 §11.1（沿任意接触面方向分解 + 求未知力）。
 - 验收：静止共点力平衡题能画出 N/G/F 且 ΣF=0 提示平衡；正交分解分量值正确（斜面 N=mg·cosθ、下滑分量 mg·sinθ）。
 
 ## 6. 🔴 滑轮/连接体参数化模板 —— D 攻坚
 
 Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕过（多段 rope 约束或单约束改向），连接体用绳/杆约束串联。难点是绳不可伸长+改向+质量传递的稳定性。建议先做"水平/竖直连接体（绳直连）"🟡，滑轮改向 🔴 作为 stretch。验收：两物块连接体 a 相同、绳张力合理；滑轮版至少定性正确。
 
-## 7. 🟡 参数化题目模板（斜面/抛体/单摆）—— U/D
+## 7. 🟡 参数化题目模板（斜面/抛体/单摆）—— ✅ U 已完成基础版
 
-复用 `PRESETS` 扩展为"填参数生成"：斜面(θ/μ)、抛体(v₀/角)、单摆(L/m)。θ→顶点用 `createRampBody`；v₀→`setVelocity(v/VEL_TO_MS)`。已知量标注（m/θ/μ/v₀）渲染在物体/边上。
+✅ U 已做：`LC.TEMPLATES` 三模板（斜面 m/θ/μ、平抛 v₀/h、单摆 L/m/θ₀），`build` 返回已知量标注+聚焦物体；弹窗填参数实时重算 `problem/steps`；加载即生成场景+画布标注 m/θ/μ/v₀/h/L。θ→`createRampBody`；v₀→`setVelocity(v/VEL_TO_MS)`。
+🟡 D 扩展：连接体/滑轮模板（§6）、共点力平衡模板、`registerTemplate` 平台接口（§11.4）。
 
 ## 8. 🟢 已由 U 完成（D 不必重复）
 
-空气阻力可控（开关默认关+系数+线性/二次模型；**每步清零引擎内置 `frictionAir`，阻力唯一由开关控制**——否则自由落体 a 会随速度衰减，已修复并加回归）、镜头跟随+面板常驻、能量条(Eₖ/Eₚ/总能量)、平衡状态提示、光滑无摩擦开关、29 项测试、CI 门禁。
+空气阻力可控（开关默认关+系数+线性/二次模型；**每步清零引擎内置 `frictionAir`，阻力唯一由开关控制**——否则自由落体 a 会随速度衰减，已修复并加回归）、镜头跟随+面板常驻、能量条(Eₖ/Eₚ/总能量)、平衡状态提示、光滑无摩擦开关、37 项测试、CI 门禁。
+**M1 UI/UX**：首次引导、场景库独立弹窗、设置可关闭+齿轮开关、撤销重做外置、物体尺寸/位置/角度可调、绳杆弹簧长度可调（约束可点选）、低倍速渲染插值、移动端适配、修复撤销跳回上一场景。
+**M2 教学核心**：参数化题目模板(3)+已知量标注+题目文本+分步讲解(手写)、教学作图(拖拽画力/改名/删除/基础批改/ΣF平衡)、正交分解(水平/竖直虚线分量)、课堂投影模式。`lab-core` 新增 TEMPLATES/decomposeAlong/balanceOf/matchForces + manualForces 序列化。
 
 ## 9. 🟡 平台扩展接口骨架（本期轻量）
 
@@ -121,8 +126,36 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 
 ## 10. 联调 / 验收 / 时间盒
 
-- 测试：`npm ci && npm test`（28 断言，含阻力默认关/线性/二次）。新增物理逻辑必须补断言。
+- 测试：`npm ci && npm test`（37 断言：物理回归7+核心22+M2 8）。新增物理逻辑必须补断言。
 - MCP 联调：`npx @modelcontextprotocol/inspector node mcp/server.mjs`。
 - Demo 闭环：老师搬斜面题→受力图+正交分解→学生自学 AI 苏格拉底提问→镜头跟随抛体→能量条看转化。
 - 时间盒（对应排期）：D1 脚手架+连通性探测；D2 MCP 核心 tools+直连封装；D3 prompt+任务单+配置示例；D4 自学面板+端到端；D5 兜底+隐私+文档；D6 平台骨架+MCP 演示脚本；D7 彩排冻结。
 - 求助：物理/单位/受力一律走 lab-core，别另写；遇到 Matter 行为异常先查第 1 节坑列表。
+
+## 11. 🔴 M2 攻坚清单（D 主责，U 已铺好接口）
+
+> U 已完成 M2 的渲染/交互/基础版（见 §5/§7/§8）。下列为留给 D 的攻坚点，按优先级排序。所有物理/单位走 lab-core，新增逻辑必须补 `tests/m2.test.mjs` 断言。
+
+### 11.1 🔴 通用正交分解 + 平衡求解器（最高优先）
+- 现状：U 的 `decomposeAlong(fx,fy,ux,uy)` 只做单力沿给定单位向量分解；UI 正交分解仅全局水平/竖直。
+- 目标：`LabCore.decomposeFrame(forces, ux, uy)` 把整个力系分解到"沿斜面/垂直斜面"或任意正交基，返回每力分量+合力分量；`LabCore.solveEquilibrium(knownForces, unknowns)` 在 ΣF=0 约束下求未知力（如已知平衡求 μ_min、求绳张力 T、求外加 F）。
+- 坑：斜面方向单位向量要从接触面法线取（`collision.normal` 方向约定见 §1.1），别用屏幕坐标硬猜；未知力方向已知/未知两种情形都要处理（未知方向需两个分量未知数）。
+- 验收：斜面静止题输入 m/θ 求 N 与 f，输出 N=mg·cosθ、f=mg·sinθ；连接体求 T 与 a 正确；补断言。
+
+### 11.2 🔴 分步讲解自动生成器
+- 现状：U 手写 3 模板 `steps(p)`（数值随参数重算），仅覆盖固定题型。
+- 目标：`LabCore.generateSteps(scene, focusBody)` 从任意场景/受力自动生成苏格拉底式分步脚本（受力列举→选正交基→列方程→求解→结论），供教师"分步讲解"与 AI 导师共用；与 §3 的分级提示（提示→思路→解答）对接。
+- 坑：控制 token/篇幅；方程用 SI 牛顿；静/动摩擦分支要判 μ 与 tanθ。
+- 验收：斜面/平抛/单摆自动生成步骤与 U 手写版数值一致；新题型（连接体）也能生成合理步骤。
+
+### 11.3 🟡 手动受力图智能批改增强
+- 现状：U `matchForces` 按方向20°/大小20%容差匹配，反馈"缺少/多余/ΣF"。
+- 目标：容差可调；按力类型语义约束（G 必须竖直向下、N 必须垂直接触面）；输出纠正建议文本（"N 应垂直斜面向外，大小 mg·cosθ=…"）供 AI 导师与自学面板复用。
+- 验收：故意画错方向/大小的受力图能给出具体纠正建议；补断言。
+
+### 11.4 🟡 题目模板扩展接口（平台骨架）
+- 目标：`PhysicsLab.registerTemplate({id,name,params,build,problem,steps})` 让外部开发者加题；与 §9 的 register/事件总线统一；模板纳入序列化 `activeTemplate` 以便分享还原。
+- 验收：示例插件注册一个"共点力平衡"模板并能在题目弹窗加载。
+
+### 11.5 🔴 滑轮/连接体（stretch，见 §6）
+- 定滑轮改向+绳不可伸长+质量传递稳定性；先做绳直连连接体 🟡，滑轮 🔴 后置。

@@ -2,17 +2,23 @@
 
 ![GitHub Pages](https://img.shields.io/badge/hosted%20on-GitHub%20Pages-blue)
 ![Matter.js](https://img.shields.io/badge/physics-Matter.js_0.20-amber)
-![Tests](https://img.shields.io/badge/tests-25_assertions-brightgreen)
+![Tests](https://img.shields.io/badge/tests-37_assertions-brightgreen)
 ![Offline](https://img.shields.io/badge/offline-ready-success)
 
 一个面向**高中力学学习**的交互式二维物理实验室，基于 [Matter.js](https://brm.io/matter-js/)，直接在浏览器中运行，无需安装、**完全离线可用**。
 
 🌐 **[在线体验](https://yshandrew.github.io/Physics-Lab/)**
 
+> 📌 **开发者 / 攻坚必读：[DEV_GUIDE.md](DEV_GUIDE.md)**（仓库根目录）——共享 lab-core 契约、已验证 Matter 坑、AI/MCP 方案、M2 攻坚清单（标难度 🔴🟡🟢）。
+> 🗓 排期见 [docs/HACKATHON_PLAN.md](docs/HACKATHON_PLAN.md)；优化清单见 [docs/OPTIMIZATION.md](docs/OPTIMIZATION.md)。
+
 ---
 
-## ✨ 2.0 核心特性
+## ✨ 2.1 核心特性
 
+- **参数化题目模板**：斜面(m/θ/μ)、平抛(v₀/h)、单摆(L/m/θ₀) 填参数即生成场景，画布标注已知量，附题目文本与分步讲解（数值随参数重算）。
+- **教学作图（静力学手动受力图）**：拖拽画标准受力图、改名/删除，一键检查对照真实受力并给 ΣF 平衡判定；与仿真受力双模式不混淆。
+- **正交分解**：选中物体把力沿水平/竖直虚线分解标分量；**课堂投影模式**隐藏编辑 UI 放大数据。
 - **真实受力分析**：所有力箭头标注真实牛顿值。支持力/摩擦力由接触冲量严格换算（斜面 N=mg·cosθ、静摩擦 f=mg·sinθ 均精确成立）；弹簧 F=k·Δx；杆/绳张力动力学反推（单摆最低点 T=mg+mv²/L）。
 - **8 个教学场景**：综合演示、自由落体、斜面滑块、平抛运动、单摆、弹簧振子、碰撞与动量、牛顿第二定律，一键加载。
 - **实时数据面板**：选中物体的 m、v、a、Eₖ、p、F合、h，全部国际单位。
