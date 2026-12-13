@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.18.0"></script>
+<script src="lab-core.js?v=3.18.1"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -607,6 +607,8 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
           <input type="range" id="curve-span-range" min="30" max="300" step="5" value="120" aria-label="曲面跨度滑块">
         </div>
         <div class="prop-row"><span class="label-sm">凹凸</span><select id="curve-kind" aria-label="曲面凹凸"><option value="valley">凹槽</option><option value="hill">凸弧</option></select></div>
+        <div class="prop-row"><span class="label-sm">摩擦 μ</span><input type="number" id="curve-mu" step="0.05" min="0" max="1.5" aria-label="曲面摩擦系数"></div>
+        <input type="range" id="curve-mu-range" min="0" max="1.5" step="0.05" value="0.05" aria-label="曲面摩擦滑块">
         <button id="btn-curve-delete" class="ctrl-btn danger small">删除曲面</button>
       </div>
       <div id="prop-rope-rows" class="hidden-panel">
@@ -1067,7 +1069,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.18.0';
+const APP_VERSION = '3.18.1';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -1596,7 +1598,13 @@ function clearLongPress() {
 
 /* ---------------- 拖拽 ---------------- */
 function startDrag(body, wp) {
-  const group = (S.selection.indexOf(body) >= 0 && S.selection.length > 1) ? S.selection.slice() : [body];
+  const base = (S.selection.indexOf(body) >= 0 && S.selection.length > 1) ? S.selection.slice() : [body];
+  const group = [];
+  base.forEach(b => { // 曲面任一段被拖 → 整组平移，避免拆弧
+    const cid = b.plugin && b.plugin.curveId;
+    const members = cid ? LC.curveParts(S.engine, cid) : [b];
+    members.forEach(m => { if (group.indexOf(m) < 0) group.push(m); });
+  });
   const members = group.map(b => {
     const wasStatic = b.isStatic;
     if (!wasStatic) {
@@ -1604,7 +1612,9 @@ function startDrag(body, wp) {
       window.Matter.Body.setAngularVelocity(b, 0);
       window.Matter.Body.setStatic(b, true); // 统一走 setStatic，保存/恢复质量惯性
     }
-    return { b, wasStatic, off: { x: wp.x - b.position.x, y: wp.y - b.position.y }, start: { x: b.position.x, y: b.position.y } };
+    const cm = b.plugin && b.plugin.curve ? b.plugin.curve : null;
+    return { b, wasStatic, off: { x: wp.x - b.position.x, y: wp.y - b.position.y }, start: { x: b.position.x, y: b.position.y },
+      meta: cm, metaStart: cm ? { cx: cm.cx, cy: cm.cy } : null };
   });
   S.drag = {
     body, wasStatic: members[0].wasStatic, group: members,
@@ -1651,6 +1661,7 @@ function applyDrag() {
   const d = S.drag;
   const dx = d.target.x - d.start.x, dy = d.target.y - d.start.y;
   d.group.forEach(m => window.Matter.Body.setPosition(m.b, { x: m.start.x + dx, y: m.start.y + dy }));
+  d.group.forEach(m => { if (m.meta) { m.meta.cx = m.metaStart.cx + dx; m.meta.cy = m.metaStart.cy + dy; } }); // 重建/序列化中心同步
 }
 
 /* ---------------- 创建 ---------------- */
@@ -2471,6 +2482,7 @@ function setupPropertyPanel() {
   bindProp('curve-r', 'curve-r-range', () => curveMeta().r / PXM, (b, v) => curveRebuild({ r: v * PXM }), 0.5, 8);
   bindProp('curve-span', 'curve-span-range', () => curveMeta().spanDeg, (b, v) => curveRebuild({ spanDeg: v }), 30, 300);
   $('curve-kind').addEventListener('change', e => curveRebuild({ kind: e.target.value }));
+  bindProp('curve-mu', 'curve-mu-range', () => curveMeta().friction, (b, v) => curveRebuild({ friction: v }), 0, 1.5);
   $('btn-curve-delete').addEventListener('click', () => { const id = curveIdOf(); if (id) { LC.deleteCurve(window.Matter, S.engine, id); deselectBody(); pushHistory(); updateCounts(); } });
   bindProp('rope-length', 'rope-length-range', () => { const i = LC.ropeInfo(S.engine, ropeIdOf()); return i ? i.length : 2; }, (b, v) => ropeRebuild({ length: v }), 0.2, 30);
   bindProp('rope-seg', 'rope-seg-range', () => ropeMeta().segLen, (b, v) => ropeRebuild({ segLen: v }), 0.04, 1);
@@ -2527,6 +2539,7 @@ function updatePropertyPanel() {
     $('curve-r').value = +(m.r / LC.PX_PER_M).toFixed(2); $('curve-r-range').value = LC.clamp(m.r / LC.PX_PER_M, 0.5, 8);
     $('curve-span').value = m.spanDeg; $('curve-span-range').value = LC.clamp(m.spanDeg, 30, 300);
     $('curve-kind').value = m.kind;
+    $('curve-mu').value = m.friction; $('curve-mu-range').value = LC.clamp(m.friction, 0, 1.5);
   }
   const rid = b.plugin && b.plugin.ropeId;
   $('prop-rope-rows').classList.toggle('hidden-panel', !rid);
@@ -2860,6 +2873,7 @@ function aiQuickFallback(kind, sel, tpl) {
       spring: '题：k=20N/m 弹簧振子 m=1kg，拉长 0.1m 释放。求最大加速度与周期。答：a_max=kA/m=2m/s²；T=2π√(m/k)≈1.4s。',
       collision: '题：m₁=1kg 以 4m/s 碰静止 m₂=2kg（弹性）。求碰后速度。答：v₁=(m₁-m₂)v/(m₁+m₂)≈-1.33m/s；v₂=2m₁v/(m₁+m₂)≈2.67m/s。',
       atwood: '题：阿特伍德机 m₁=1kg、m₂=2kg。求 a 与绳张力。答：a=(m₂-m₁)g/(m₁+m₂)≈3.27m/s²；T=2m₁m₂g/(m₁+m₂)≈13.1N。',
+      curve: '题：r=2.5m 光滑圆弧槽，球从与圆心等高的槽缘静止释放。求槽底速度与槽底支持力（m=1kg）。答：v=√(2gr)≈7.0m/s；N=mg+mv²/r=3mg≈29.4N。可在本仿真改 μ 对比衰减。',
     };
     const key = S.lastPreset && bank[S.lastPreset] ? S.lastPreset : 'ramp';
     return (tpl ? '结合当前题目模板的考点：' : '') + bank[key] + ' 可在本仿真中改参数验证你的答案。';
@@ -4102,6 +4116,11 @@ function loop(now) {
 
 /* ---------------- M5: 自学辅助（自测/路径/报告）+ 健壮性/可访问性 ---------------- */
 const QUIZZES = {
+  curve: [
+    { q: '无摩擦圆弧槽，球从槽缘静止释放，另一侧能到多高？', o: ['低于释放高度', '等于释放高度', '高于释放高度', '停在槽底'], a: 1, e: '机械能守恒：mgh=½mv²+mgh′，无摩擦耗散故 h′=h（仿真中 μ=0 验证）。' },
+    { q: '球过槽底时支持力 N 与 mg 的关系？', o: ['N=mg', 'N<mg', 'N>mg', 'N=0'], a: 2, e: '最低点向心加速度向上：N−mg=mv²/r，故 N=mg+mv²/r>mg（看槽底读数）。' },
+    { q: '打开摩擦 μ 后往复摆动幅度如何变？', o: ['不变', '逐渐减小', '逐渐增大', '立即停止'], a: 1, e: '摩擦做负功耗散机械能，每次回摆高度递减，最终停在槽底。' },
+  ],
   freefall: [
     { q: '忽略阻力，1kg 与 5kg 球从同高同时释放，谁先落地？', o: ['1kg 先', '5kg 先', '同时落地', '取决于形状'], a: 2, e: '重力加速度 g 与质量无关，h=½gt² 相同故同时落地。' },
     { q: '自由落体下落中加速度如何变？', o: ['不断增大', '不断减小', '保持 g 不变', '先增后减'], a: 2, e: '忽略阻力时只受重力，a=g 恒定。' },
@@ -4151,7 +4170,7 @@ const QUIZZES = {
     { q: '该实验 g 测量值与 m₁/m₂ 选取关系？', o: ['质量越大越准', '无关(理想)', '质量越小越准', '必须相等'], a: 1, e: '理想情况下反推 g 与质量选取无关（实际误差另论）。' },
   ],
 };
-const PATH_ORDER = ['freefall', 'projectile', 'newton2', 'ramp', 'pendulum', 'spring', 'collision', 'pulley', 'ramp-pulley', 'ramp-pulley-eq', 'atwood-g', 'demo'];
+const PATH_ORDER = ['freefall', 'projectile', 'newton2', 'ramp', 'pendulum', 'spring', 'curve', 'collision', 'pulley', 'ramp-pulley', 'ramp-pulley-eq', 'atwood-g', 'demo'];
 const PATH_STORE = 'physics-lab-path';
 function pathDone() { try { return JSON.parse(localStorage.getItem(PATH_STORE) || '[]'); } catch (e) { return []; } }
 function markPath(id) { const d = pathDone(); if (d.indexOf(id) < 0) { d.push(id); try { localStorage.setItem(PATH_STORE, JSON.stringify(d)); } catch (e) {} } }
@@ -4255,6 +4274,27 @@ function buildReport() {
       }
     }
   }
+  const curveIds = [];
+  sc.bodies.forEach(b => { if (b.curveId && curveIds.indexOf(b.curveId) < 0) curveIds.push(b.curveId); });
+  if (curveIds.length) {
+    lines.push('');
+    lines.push('## 曲面');
+    curveIds.forEach(id => {
+      const segs = LC.curveParts(S.engine, id); if (!segs.length) return;
+      const m = segs[0].plugin.curve;
+      lines.push('- ' + id + '：' + (m.kind === 'hill' ? '凸弧' : '凹槽') + ' r=' + (m.r / LC.PX_PER_M).toFixed(2) + 'm 跨' + m.spanDeg + '° μ=' + m.friction + '（' + segs.length + ' 段）');
+    });
+    if (S.lastPreset === 'curve') {
+      const ball = window.Matter.Composite.allBodies(S.engine.world).find(b => b.label === '曲面球');
+      const segs0 = LC.curveParts(S.engine, curveIds[0]);
+      if (ball && segs0.length) {
+        const fs = LC.analyzeForces(S.engine, ball, { g, accel: ball.plugin && ball.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * ball.mass, dragModel: S.airDrag.model });
+        const N = fs.filter(f => f.type === 'normal').reduce((s2, f) => s2 + f.mag, 0);
+        const k2 = LC.kinematics(ball); const rM = segs0[0].plugin.curve.r / LC.PX_PER_M;
+        lines.push('- 向心校验：N=' + N.toFixed(2) + 'N、mg=' + (ball.mass * g).toFixed(2) + 'N、mv²/r=' + (ball.mass * k2.speed * k2.speed / rM).toFixed(2) + 'N（最低点应 N−mg≈mv²/r）');
+      }
+    }
+  }
   if (S.sweep.history.length) {
     const cur = LC.relationCurve(S.sweep.rel, S.sweep.params);
     if (cur) {
@@ -4341,6 +4381,7 @@ window.PhysicsLab = {
   deserialize: (data) => { pushHistory(); restoreSnapshot(data); },
   exportScene: exportScene,
   bodies: () => window.Matter.Composite.allBodies(S.engine.world),
+  worldToScreen: (x, y) => { const r = canvas.getBoundingClientRect(); const p = { x: x * S.camera.zoom + S.camera.x, y: y * S.camera.zoom + S.camera.y }; return { x: r.left + p.x, y: r.top + p.y }; }, // 插件/自动化坐标换算
   byId: bodyById,
   select: (idOrBody) => { const b = typeof idOrBody === 'object' ? idOrBody : bodyById(idOrBody); if (b) selectBody(b); return b; },
   applyForce: (idOrLabel, fx, fy) => { const b = bodyById(idOrLabel); if (!b) return false; (b.plugin || (b.plugin = {})).fx = fx; b.plugin.fy = fy; LC.emit('force:change', { body: b }); return true; },

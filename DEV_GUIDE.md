@@ -504,3 +504,15 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 **验证**：npm test 148 断言；桌面预设 follow=true、面板跨度重建 23→30、槽底 N=32.9N>mg；移动 390 宽曲面条目在面板内无溢出、工具钮在 overflow-x:auto 底栏可横滑到达。
 
 **留 D（🟡）**：曲面目前仅圆弧（valley/hill）。若要做任意曲线（抛物线槽/摆线最速降线），沿用分段组思路：把 buildCurveSegs 换成按弧长采样的切向段生成器 + 面板函数选择；注意段数上限与重建成本（>60 段时撤销快照体积）。最速降线预设可配合 M7 扫描图做"时间–形状"探究。
+
+## 35. M28 曲面教学闭环/整组拖拽/静态 μ 根因（v3.18.1，U 已交付）
+
+**🔴 根因（必读）**：`Matter.Body.setStatic(b,true)` 会把 `b.friction` 强制置 1（frictionStatic 保留）。因此**所有静态体 options.friction 失效**，接触 μ 退化为动态侧单方（Pair 取 min）。曲面分段在 buildCurveSegs 创建后用 `staticMu(b, μ, μ*1.5)` 回写；deserializeScene 对 isStatic 体回写序列化值。**不要**顺手给 ground/ramp/pulley 加回写：M22 静力学演示与 m11 连接体断言依赖旧有效值（ramp 回写曾使 m11 a 4.90→0.77，二分证实），改它们必须同步重标定预设与测试。
+
+**整组拖拽**：startDrag 把 base 选择按 curveId 展开为全组；members 记 meta/metaStart；applyDrag 平移后逐段写 `meta.cx/cy = metaStart + d`（meta 每段独立拷贝，必须逐段写）。合成 PointerEvent 验证须**跨 rAF 帧**分发 down/move/up（同任务内 up 会使 applyDrag 无帧可跑），并 shim setPointerCapture（合成 pointerId 非 active 会抛 NotFoundError）。
+
+**segDeg 与数值耗散**：buildCurveSegs n=round(span/segDeg)；60Hz 下分段顺序冲量造成 ~47% 能量耗散（与 segDeg 几乎无关，dt=120→0.83）。预设 segDeg=3、描述标"定性"；m28 断言回摆≥50%。**留 D（🟡）**：子步积分（120Hz 双步）或连续碰撞/单 compound 凸分解，使能量守恒定量成立；注意 VEL_TO_MS 按 60Hz 步长标定，改子步须同步换算与所有读数。
+
+**教学闭环锚点**：QUIZZES.curve（3 题）/PATH_ORDER 第 7 位 'curve'/AI bank curve/buildReport「## 曲面」+向心校验（N−mg≈mv²/r）/facade worldToScreen（screen=world*zoom+cam，canvas 相对+rect）。
+
+**验证**：152 断言；桌面 μ0.8 重建/自测 3 题/报告含向心校验/整组拖拽 cx+173.5 弧不散；移动 390 μ 行在面板内。

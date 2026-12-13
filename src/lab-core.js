@@ -75,10 +75,13 @@
    * valley: 槽底 (cx,cy)，圆心在上方；hill: 顶点 (cx,cy)，圆心在下方。
    * 每 6° 一段静态矩形沿切向拼接（compound 凹形在无 poly-decomp 时不可靠），
    * 同组 plugin.curveId 贯穿，meta 存于每段 plugin.curve 供序列化/重建。 */
+  /* Matter.Body.setStatic 会把 friction 强制置 1（frictionStatic 保留），
+   * 导致静态体 options.friction 失效、接触 μ 退化为动态侧单方。静态创建后必须回写。 */
+  function staticMu(b, f, fs) { b.friction = f; b.frictionStatic = fs; return b; }
   let _curveSeq = 0;
-  const CURVE_DEFAULTS = { r: 2 * PX_PER_M, spanDeg: 120, thick: 0.15 * PX_PER_M, kind: 'valley', friction: 0.05 };
+  const CURVE_DEFAULTS = { r: 2 * PX_PER_M, spanDeg: 120, thick: 0.15 * PX_PER_M, kind: 'valley', friction: 0.05, segDeg: 6 };
   function buildCurveSegs(Matter, meta) {
-    const n = Math.max(8, Math.round(meta.spanDeg / 6));
+    const n = Math.max(8, Math.round(meta.spanDeg / (meta.segDeg || 6))); // segDeg 越小越光滑（ notch 冲击耗散↓）
     const half = meta.spanDeg / 2 * Math.PI / 180;
     const segs = [];
     const cyC = meta.kind === 'hill' ? meta.cy + meta.r : meta.cy - meta.r;
@@ -94,6 +97,7 @@
         angle: meta.kind === 'hill' ? t : -t, label: '曲面',
       });
       b.plugin = { curveId: meta.curveId, curve: Object.assign({}, meta) };
+      staticMu(b, meta.friction, meta.friction * 1.5);
       segs.push(b);
     }
     return segs;
@@ -693,6 +697,7 @@
         b = Matter.Bodies.fromVertices(bd.x + cen.x, bd.y + cen.y, bd.verts, opts);
         if (!b) b = Matter.Bodies.rectangle(bd.x, bd.y, 40, 40, opts);
       } else b = Matter.Bodies.rectangle(bd.x, bd.y, Math.max(4, num(bd.w, 40)), Math.max(4, num(bd.h, 40)), opts);
+      if (opts.isStatic) staticMu(b, opts.friction, opts.frictionStatic); // setStatic 覆盖回写
       Matter.Body.setVelocity(b, { x: num(bd.vx, 0), y: num(bd.vy, 0) });
       Matter.Body.setAngularVelocity(b, num(bd.av, 0));
       b.plugin = {
@@ -826,15 +831,15 @@
       },
     },
     {
-      id: 'curve', name: '曲面槽(能量守恒)', desc: '圆弧槽内小球往复：最低点速度最大，势能与动能互换（默认跟随）', follow: '曲面球',
+      id: 'curve', name: '曲面槽(能量守恒)', desc: '圆弧槽内小球往复：最低点速度最大、N>mg，势能与动能互换（定性；60Hz 分段接触有数值耗散，默认跟随）', follow: '曲面球', segDeg: 3,
       build(Matter, engine) {
         const g = ground(Matter);
         const r = 2.5 * PX_PER_M;
-        createCurve(Matter, engine, { cx: 0, cy: 300, r, spanDeg: 140, kind: 'valley' });
+        createCurve(Matter, engine, { cx: 0, cy: 300, r, spanDeg: 140, kind: 'valley', segDeg: 3 });
         const th = -70 * Math.PI / 180;
         const cyC = 300 - r;
         const px = Math.sin(th) * r, py = cyC + Math.cos(th) * r;
-        const b = ball(Matter, px - Math.sin(th) * 20, py - Math.cos(th) * 20, 18, { restitution: 0, label: '曲面球' });
+        const b = ball(Matter, px - Math.sin(th) * 20, py - Math.cos(th) * 20, 18, { restitution: 0, label: '曲面球', friction: 1 });
         Matter.Composite.add(engine.world, [g, b]);
       },
     },
