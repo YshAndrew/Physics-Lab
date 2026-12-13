@@ -488,3 +488,19 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 坑：自由落体回正后球仍落在视野内（地面 y=400 < 视野下界），不会触发提示——验证出视野提示要用 newton2（滑块持续加速右行出界）。
 ### 33.1 给 D 的攻坚点（不变）
 🔴 约束-接触同环求解；🔴 动滑轮省力2倍；🟡 仿真扫描图；🟡 绳 capstan；🟢 报告 html 真渲染。
+
+## 34. M27 曲面系统（v3.18.0，U 已交付）
+
+**结论**：凹形 compound 在无 poly-decomp 时不可靠（Matter 凹多边形分解缺失会漏球/法线错），故曲面=**静态分段组**：每 6° 一段静态矩形沿切向摆放、相邻重叠 12% 防漏球；valley 圆心 cy−r、段半径 r+thick/2、angle=−t；hill 圆心 cy+r、段半径 r−thick/2、angle=+t；n=max(8, round(spanDeg/6))。
+
+**锚点**（lab-core.js）：曲面块在「接触力（真实牛顿）」注释前（createCurve/buildCurveSegs/curveParts/setCurve/deleteCurve/CURVE_DEFAULTS）；serialize base 的 curveId/curve 在 ropeId/rope 后；preset 'curve' 在 pendulum 前。index.html：#prop-curve-rows 在 #prop-rope-rows 前（CSS order:-1 置顶）；curve 绑定在 bindProp('rope-length'…) 前；updatePropertyPanel 的 curve 显隐在 rid 块前；removeBody 顶部按 curveId 整组删；创建分支在 ramp 后；case 'y'。
+
+**踩坑（必读）**：
+1. **Node 测试必须 `LC.bindMatter(Matter)`**：Matter_allBodies 依赖 _MatterRef，未 bind 时 curveParts=0（m27 首跑即此因）。浏览器 index 与 mcp/server.mjs 启动已 bind。
+2. **updatePropertyPanel 内 setR 是后段 const（TDZ）**：曲面条目回填必须直接 `.value=` 赋值，调用 setR 会抛 "setR is not a function" 并打断整个 UI loop（桌面实证踩过）。
+3. **iframe 审计**：bu.js 隔离世界读 iframe `contentWindow.PhysicsLab` 恒 undefined（应用其实正常运行）；要么纯 contentDocument + 真实点击，要么向 iframe document 注入 inline <script>（跑在 iframe 主世界）回读隐藏 <pre>。
+4. 改预设计数要同步 m9/m11/m12/m13 四处断言（12→13），漏一处即红。
+
+**验证**：npm test 148 断言；桌面预设 follow=true、面板跨度重建 23→30、槽底 N=32.9N>mg；移动 390 宽曲面条目在面板内无溢出、工具钮在 overflow-x:auto 底栏可横滑到达。
+
+**留 D（🟡）**：曲面目前仅圆弧（valley/hill）。若要做任意曲线（抛物线槽/摆线最速降线），沿用分段组思路：把 buildCurveSegs 换成按弧长采样的切向段生成器 + 面板函数选择；注意段数上限与重建成本（>60 段时撤销快照体积）。最速降线预设可配合 M7 扫描图做"时间–形状"探究。

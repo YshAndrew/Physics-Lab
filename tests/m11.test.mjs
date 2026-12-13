@@ -10,7 +10,7 @@ const mk = () => { const e = Matter.Engine.create(); e.gravity.y = 1; e.position
 const runP = (e, steps) => { for (let i = 0; i < steps; i++) { LabCore.applyCustomForces(Matter, e, { dragOn: false, dragK: 0.002, dragModel: 'linear' }); Matter.Engine.update(e, 1000 / 60); LabCore.solvePulleys(Matter, e, 1 / 60); trackAccel(Matter, e, 1 / 60); } };
 
 // 1) 斜面+滑轮连接体：a=(m2−m1 sinθ)g/(m1+m2)=4.905，T=m2(g−a)=9.81
-ok(PRESETS.length === 12 && PRESETS.some(p => p.id === 'ramp-pulley'), '预设12个含斜面滑轮');
+ok(PRESETS.length === 13 && PRESETS.some(p => p.id === 'ramp-pulley'), '预设13个含斜面滑轮');
 const e1 = mk();
 PRESETS.find(p => p.id === 'ramp-pulley').build(Matter, e1);
 const m2 = Matter.Composite.allBodies(e1.world).find(b => b.label === 'm=2kg');

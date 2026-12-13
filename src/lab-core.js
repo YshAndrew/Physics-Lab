@@ -70,6 +70,56 @@
     return { x: body.position.x + px * c - py * s, y: body.position.y + px * s + py * c };
   }
 
+
+  /* ---------------- 曲面（圆弧槽/凸弧，静态分段组） ----------------
+   * valley: 槽底 (cx,cy)，圆心在上方；hill: 顶点 (cx,cy)，圆心在下方。
+   * 每 6° 一段静态矩形沿切向拼接（compound 凹形在无 poly-decomp 时不可靠），
+   * 同组 plugin.curveId 贯穿，meta 存于每段 plugin.curve 供序列化/重建。 */
+  let _curveSeq = 0;
+  const CURVE_DEFAULTS = { r: 2 * PX_PER_M, spanDeg: 120, thick: 0.15 * PX_PER_M, kind: 'valley', friction: 0.05 };
+  function buildCurveSegs(Matter, meta) {
+    const n = Math.max(8, Math.round(meta.spanDeg / 6));
+    const half = meta.spanDeg / 2 * Math.PI / 180;
+    const segs = [];
+    const cyC = meta.kind === 'hill' ? meta.cy + meta.r : meta.cy - meta.r;
+    for (let i = 0; i < n; i++) {
+      const t = -half + (i + 0.5) * (2 * half / n);
+      const rr = meta.kind === 'hill' ? meta.r - meta.thick / 2 : meta.r + meta.thick / 2;
+      const sy = meta.kind === 'hill' ? -Math.cos(t) : Math.cos(t);
+      const x = meta.cx + Math.sin(t) * rr;
+      const y = cyC + sy * rr;
+      const chord = 2 * rr * Math.sin(half / n) * 1.12; // 重叠 12% 防缝漏球
+      const b = Matter.Bodies.rectangle(x, y, chord, meta.thick, {
+        isStatic: true, friction: meta.friction, frictionStatic: meta.friction * 1.5, restitution: 0,
+        angle: meta.kind === 'hill' ? t : -t, label: '曲面',
+      });
+      b.plugin = { curveId: meta.curveId, curve: Object.assign({}, meta) };
+      segs.push(b);
+    }
+    return segs;
+  }
+  function createCurve(Matter, engine, opts) {
+    const meta = Object.assign({ curveId: 'curve_' + (_curveSeq++) }, CURVE_DEFAULTS, opts || {});
+    const segs = buildCurveSegs(Matter, meta);
+    Matter.Composite.add(engine.world, segs);
+    return { curveId: meta.curveId, segs, meta };
+  }
+  function curveParts(engine, curveId) {
+    return Matter_allBodies(engine).filter(b => b.plugin && b.plugin.curveId === curveId);
+  }
+  function setCurve(Matter, engine, curveId, patch) {
+    const segs = curveParts(engine, curveId);
+    if (!segs.length) return null;
+    const meta = Object.assign({}, segs[0].plugin.curve, patch || {});
+    Matter.Composite.remove(engine.world, segs);
+    const ns = buildCurveSegs(Matter, meta);
+    Matter.Composite.add(engine.world, ns);
+    return { curveId, segs: ns, meta };
+  }
+  function deleteCurve(Matter, engine, curveId) {
+    Matter.Composite.remove(engine.world, curveParts(engine, curveId));
+  }
+
   /* ---------------- 接触力（真实牛顿） ----------------
    * 实证约定: F_onB = n·ΣnormalImpulse + t·ΣtangentImpulse，F_onA 取反。
    * 仅计 contact.vertex 存在的活动接触。支持力方向: bodyA 取 +n，bodyB 取 −n。 */
@@ -583,6 +633,8 @@
           fx: pl.fx || 0, fy: pl.fy || 0,
           ropeId: pl.ropeId || null,
           rope: pl.rope || null,
+          curveId: pl.curveId || null,
+          curve: pl.curve || null,
           manualForces: Array.isArray(pl.manualForces) ? pl.manualForces.map(f => ({ label: f.label, fx: f.fx, fy: f.fy })) : null,
         };
         if (b.circleRadius) base.kind = 'circle', base.r = b.circleRadius;
@@ -648,6 +700,7 @@
         fx: clamp(num(bd.fx, 0), -500, 500), fy: clamp(num(bd.fy, 0), -500, 500),
         ropeId: bd.ropeId || null, _prevV: null, _accel: null,
         rope: bd.rope || null,
+        curveId: bd.curveId || null, curve: bd.curve || null,
         manualForces: Array.isArray(bd.manualForces) ? bd.manualForces.map(f => ({ label: f.label, fx: num(f.fx, 0), fy: num(f.fy, 0) })) : null,
       };
       if (bd.rope) {
@@ -770,6 +823,19 @@
         velMs(Matter, b, 6, 0);
         b.plugin = { trail: true };
         Matter.Composite.add(engine.world, [g, plat, b]);
+      },
+    },
+    {
+      id: 'curve', name: '曲面槽(能量守恒)', desc: '圆弧槽内小球往复：最低点速度最大，势能与动能互换（默认跟随）', follow: '曲面球',
+      build(Matter, engine) {
+        const g = ground(Matter);
+        const r = 2.5 * PX_PER_M;
+        createCurve(Matter, engine, { cx: 0, cy: 300, r, spanDeg: 140, kind: 'valley' });
+        const th = -70 * Math.PI / 180;
+        const cyC = 300 - r;
+        const px = Math.sin(th) * r, py = cyC + Math.cos(th) * r;
+        const b = ball(Matter, px - Math.sin(th) * 20, py - Math.cos(th) * 20, 18, { restitution: 0, label: '曲面球' });
+        Matter.Composite.add(engine.world, [g, b]);
       },
     },
     {
@@ -1135,6 +1201,7 @@
   return {
     G0, PX_PER_M, VEL_TO_MS, IMPULSE_TO_N, FORCE_TO_MATTER, SPRING_K_TO_MATTER,
     clamp, num, polygonCentroid, rampVertices, createRampBody, anchorWorld,
+    CURVE_DEFAULTS, createCurve, curveParts, setCurve, deleteCurve,
     contactForces, analyzeForces, applyCustomForces, kinematics, trackAccel,
     localVertices, cloneBody, makeRope, serializeScene, deserializeScene,
     UndoStack, PRESETS, TEMPLATES, decomposeAlong, balanceOf, matchForces,

@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=3.17.0"></script>
+<script src="lab-core.js?v=3.18.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -177,6 +177,7 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 /* 绳链节不暴露单节尺寸/质量：收归绳级参数 */
 #prop-body-rows.rope-sel #prop-size-wh, #prop-body-rows.rope-sel #prop-size-r, #prop-body-rows.rope-sel #prop-mass-wrap { display: none; }
 #prop-rope-rows { order: -1; } /* 绳参数置顶，免滚动 */
+#prop-curve-rows { order: -1; } /* 曲面参数置顶 */
 .prop-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .prop-row .label-sm { flex-shrink: 0; }
 .prop-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -480,6 +481,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <button class="tool-btn" data-tool="circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg><span>圆球</span><span class="shortcut">C</span></button>
         <button class="tool-btn" data-tool="ramp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20L20 20L4 8Z"/></svg><span>斜面</span><span class="shortcut">R</span></button>
         <button class="tool-btn" data-tool="platform"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="10" width="20" height="4" rx="1"/><line x1="5" y1="14" x2="5" y2="18" stroke-dasharray="2"/><line x1="19" y1="14" x2="19" y2="18" stroke-dasharray="2"/></svg><span>静态平台</span><span class="shortcut">P</span></button>
+        <button class="tool-btn" data-tool="curve"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8 C 7 20, 17 20, 21 8"/></svg><span>曲面</span><span class="shortcut">Y</span></button>
       </div>
       <div class="tool-category">约束</div>
       <div class="col gap-1" style="margin-bottom:8px;">
@@ -592,6 +594,20 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <div class="prop-grid2">
           <button id="btn-delete-con" class="ctrl-btn danger small">删除约束</button>
         </div>
+      </div>
+      <div id="prop-curve-rows" class="hidden-panel">
+        <div class="prop-row"><span class="label-sm">曲面</span><span id="curve-id" class="value-mono">—</span></div>
+        <div class="prop-row"><span class="label-sm">分段数</span><span id="curve-count" class="value-mono">—</span></div>
+        <div>
+          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">半径 (m)</span><input type="number" id="curve-r" step="0.1" min="0.5" max="8" aria-label="曲面半径"></div>
+          <input type="range" id="curve-r-range" min="0.5" max="8" step="0.1" value="2" aria-label="曲面半径滑块">
+        </div>
+        <div>
+          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">跨度 (°)</span><input type="number" id="curve-span" step="5" min="30" max="300" aria-label="曲面跨度"></div>
+          <input type="range" id="curve-span-range" min="30" max="300" step="5" value="120" aria-label="曲面跨度滑块">
+        </div>
+        <div class="prop-row"><span class="label-sm">凹凸</span><select id="curve-kind" aria-label="曲面凹凸"><option value="valley">凹槽</option><option value="hill">凸弧</option></select></div>
+        <button id="btn-curve-delete" class="ctrl-btn danger small">删除曲面</button>
       </div>
       <div id="prop-rope-rows" class="hidden-panel">
         <div class="prop-row"><span class="label-sm">绳索</span><span id="rope-id" class="value-mono">—</span></div>
@@ -709,6 +725,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     <button class="mobile-tool-btn" data-tool="circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg><span>圆球</span></button>
     <button class="mobile-tool-btn" data-tool="ramp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20L20 20L4 8Z"/></svg><span>斜面</span></button>
     <button class="mobile-tool-btn" data-tool="platform"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="10" width="20" height="4" rx="1"/></svg><span>平台</span></button>
+    <button class="mobile-tool-btn" data-tool="curve"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8 C 7 20, 17 20, 21 8"/></svg><span>曲面</span></button>
     <div class="sep"></div>
     <button class="mobile-tool-btn" data-tool="spring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12 L7 6 L10 18 L13 6 L16 18 L19 6 L20 12" stroke-linecap="round"/></svg><span>弹簧</span></button>
     <button class="mobile-tool-btn" data-tool="rod"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="20" x2="20" y2="4"/><circle cx="4" cy="20" r="2" fill="currentColor"/><circle cx="20" cy="4" r="2" fill="currentColor"/></svg><span>杆</span></button>
@@ -768,7 +785,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div class="onboard-tip"><span class="ob-ico">🎯</span><span><b>视角跟踪</b>：选中物体按 <b>L</b>（或面板准星）镜头锁定跟随，物体飞走也自动居中；右上<b>回正</b>一键回到原点视角。物体掉出视野时会<b>自动提示</b>跟随/回正；设置里可<b>关闭所有引导</b>。</span></div>
       <div class="onboard-tip"><span class="ob-ico">📐</span><span><b>看受力</b>：底部开关受力类型，播放即显示真实牛顿力箭头；右侧数据面板含<b>能量条</b>。空气阻力默认<b>关</b>（理想化）。</span></div>
       <div class="onboard-tip"><span class="ob-ico">🕹️</span><span><b>摇杆/吸附</b>：属性面板拖<b>圆摇杆</b>直接设初速度；点<b>磁铁</b>把面板吸附到物体上跟着走；<b>空格</b>或 <b>.</b> 暂停；右下<b>小地图</b>可缩放/点击跳转。</span></div>
-      <div class="onboard-tip"><span class="ob-ico">📚</span><span><b>场景库</b>：左上「场景库」一键加载 12 个教学实验；左上还有<b>撤销/重做</b>。详细说明书点左上 <b>?</b>。</span></div>
+      <div class="onboard-tip"><span class="ob-ico">📚</span><span><b>场景库</b>：左上「场景库」一键加载 13 个教学实验；左上还有<b>撤销/重做</b>。详细说明书点左上 <b>?</b>。</span></div>
       <div class="row" style="justify-content:flex-end;margin-top:14px;gap:8px;">
         <button id="btn-onboard-help" class="ctrl-btn small">看完整说明书</button>
         <button id="btn-onboard-start" class="ctrl-btn primary">开始探索</button>
@@ -898,6 +915,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <li><b>创建约束</b>：弹簧/杆/绳索从物体 A 拖到物体 B；弹簧默认 k=20 N/m。</li>
         <li><b>编辑属性</b>：选中后在右侧改质量/摩擦/弹性/初速度/恒力，以及<b>位置 x/y、角度、尺寸</b>（斜面/平台/方块改宽高，圆改半径）；「静态物体」开关使其固定。</li>
         <li><b>编辑约束</b>：直接<b>点击绳/杆/弹簧</b>选中 → 右侧改<b>长度</b>（绳索整组）、弹簧劲度 k、阻尼；可删除约束。</li>
+        <li><b>曲面 (Y)</b>：左下「曲面」工具单击放置圆弧槽；选中任一段改<b>半径/跨度/凹槽⇄凸弧</b>（整组重建），删除即整组删除；场景库「曲面槽」演示能量守恒。</li>
         <li><b>右键 / 长按</b>：复制、切换静态、聚焦、删除。</li>
       </ul>
       <h3>🪢 绳索（选中任意链节=整绳）</h3>
@@ -1049,7 +1067,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.17.0';
+const APP_VERSION = '3.18.0';
 const APP_CHANGELOG = {
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
@@ -1652,15 +1670,19 @@ function finishCreate(wp) {
       const isStatic = c.type === 'platform';
       if (isStatic && isClick) { w = 200; h = 20; }
       body = M.Bodies.rectangle(cx, cy, Math.max(w, 4), Math.max(h, 4), {
-        isStatic, friction: 0.2, restitution: 0.15, density: 0.001,
+        isStatic, friction: 0.2, restitution: 0, density: 0.001,
         label: isStatic ? 'platform' : 'box',
       });
     } else if (c.type === 'circle') {
       const r = isClick ? 25 : Math.max(Math.min(w, h) / 2, 4);
-      body = M.Bodies.circle(cx, cy, r, { friction: 0.08, restitution: 0.4, density: 0.001, label: 'circle' });
+      body = M.Bodies.circle(cx, cy, r, { friction: 0.08, restitution: 0, density: 0.001, label: 'circle' });
     } else if (c.type === 'ramp') {
       if (isClick) { w = 200; h = 80; }
       body = LC.createRampBody(M, cx, cy, Math.max(w, 20), Math.max(h, 10), end.x >= start.x);
+    } else if (c.type === 'curve') {
+      const res = LC.createCurve(M, S.engine, { cx: start.x, cy: start.y });
+      selectBody(res.segs[0]); pushHistory(); updateCounts();
+      toast('曲面已创建：选中可改半径/跨度/凹凸', 'success');
     }
     if (body) {
       M.Composite.add(S.engine.world, body);
@@ -1700,6 +1722,8 @@ function finishCreate(wp) {
 function removeBody(body) {
   if (S.drag && S.drag.body === body) cancelDrag();
   const M = window.Matter;
+  const curveId = body.plugin && body.plugin.curveId;
+  if (curveId) { LC.deleteCurve(M, S.engine, curveId); pushHistory(); updateCounts(); return; } // 整组曲面一起删
   const ropeId = body.plugin && body.plugin.ropeId;
   if (ropeId) {
     // 整组绳索一起删除，避免链节散落
@@ -2441,6 +2465,13 @@ function setupPropertyPanel() {
     if (r) { setSelection(r.links); updateCounts(); scheduleAutosave(); }
   };
   const ropeTune = patch => { const id = ropeIdOf(); if (!id) return; LC.setRopeTuning(window.Matter, S.engine, id, patch); scheduleAutosave(); };
+  const curveIdOf = () => S.selected && S.selected.plugin && S.selected.plugin.curveId;
+  const curveMeta = () => { const id = curveIdOf(); const segs = id && LC.curveParts(S.engine, id); return segs && segs.length ? segs[0].plugin.curve : LC.CURVE_DEFAULTS; };
+  const curveRebuild = patch => { const id = curveIdOf(); if (!id) return; const r = LC.setCurve(window.Matter, S.engine, id, patch); if (r) { selectBody(r.segs[0]); updateCounts(); scheduleAutosave(); } };
+  bindProp('curve-r', 'curve-r-range', () => curveMeta().r / PXM, (b, v) => curveRebuild({ r: v * PXM }), 0.5, 8);
+  bindProp('curve-span', 'curve-span-range', () => curveMeta().spanDeg, (b, v) => curveRebuild({ spanDeg: v }), 30, 300);
+  $('curve-kind').addEventListener('change', e => curveRebuild({ kind: e.target.value }));
+  $('btn-curve-delete').addEventListener('click', () => { const id = curveIdOf(); if (id) { LC.deleteCurve(window.Matter, S.engine, id); deselectBody(); pushHistory(); updateCounts(); } });
   bindProp('rope-length', 'rope-length-range', () => { const i = LC.ropeInfo(S.engine, ropeIdOf()); return i ? i.length : 2; }, (b, v) => ropeRebuild({ length: v }), 0.2, 30);
   bindProp('rope-seg', 'rope-seg-range', () => ropeMeta().segLen, (b, v) => ropeRebuild({ segLen: v }), 0.04, 1);
   bindProp('rope-stiff', 'rope-stiff-range', () => ropeMeta().stiffness, (b, v) => ropeTune({ stiffness: v }), 0.02, 1);
@@ -2488,6 +2519,15 @@ function setupPropertyPanel() {
 function updatePropertyPanel() {
   const b = S.selected;
   if (!b) return;
+  const cid = b.plugin && b.plugin.curveId;
+  $('prop-curve-rows').classList.toggle('hidden-panel', !cid);
+  if (cid) {
+    const segs = LC.curveParts(S.engine, cid); const m = segs[0].plugin.curve;
+    $('curve-id').textContent = cid; $('curve-count').textContent = segs.length;
+    $('curve-r').value = +(m.r / LC.PX_PER_M).toFixed(2); $('curve-r-range').value = LC.clamp(m.r / LC.PX_PER_M, 0.5, 8);
+    $('curve-span').value = m.spanDeg; $('curve-span-range').value = LC.clamp(m.spanDeg, 30, 300);
+    $('curve-kind').value = m.kind;
+  }
   const rid = b.plugin && b.plugin.ropeId;
   $('prop-rope-rows').classList.toggle('hidden-panel', !rid);
   $('prop-body-rows').classList.toggle('rope-sel', !!rid);
@@ -3035,6 +3075,7 @@ function setupKeyboard() {
       case 's': setTool('spring'); break;
       case 'h': setTool('rod'); break;
       case 'k': setTool('ropechain'); break;
+      case 'y': setTool('curve'); break;
       case 'd': setTool('delete'); break;
       case 'g': $('btn-grid').click(); break;
       case 't': $('sw-trails').click(); break;
