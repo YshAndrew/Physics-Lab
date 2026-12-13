@@ -218,3 +218,33 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 
 ### 14.4 🟢 性能 / 可访问性深化
 - 现状：视口裁剪+焦点陷阱。D 需：大场景（>200 body）空间哈希 broadphase 复用、trail 上限、DPR 上限；屏幕阅读器朗读受力/数据（aria-live 节流）、全键盘操作审计。
+
+## 15. 📦 交接与冻结（M6，v3.0.0 黑客松发布）
+
+### 15.1 当前状态（已推送 main）
+- M1 理想化/能量/跟随/回正/引导/UI/插值/移动端；M2 模板/作图/分解/投影；M3 AI直连+MCP+任务单；M4 注册/事件/facade/API文档/示例；M5 概念卡/自测/路径/报告/校验/裁剪/焦点陷阱。
+- 测试 54 断言：physics-regression 7 + core 22 + m2 8 + m4 8 + m5 4 + mcp 5。CI `deploy.yml` test 门禁+Pages。
+- 文档：README / CHANGELOG / docs/{OPTIMIZATION,HACKATHON_PLAN,API,DEMO_SCRIPT,USER_TEST}.md / mcp/README.md / 本 DEV_GUIDE。
+
+### 15.2 如何跑 / 部署
+- 本地：`cd src && python3 -m http.server 8765` → http://localhost:8765/index.html（无构建）。
+- 测试：`npm test`。MCP 自检：`node tests/mcp.test.mjs`；演示：`node scripts/mcp-demo.mjs`；Node 插件示例：`node examples/plugin-example.mjs`。
+- 部署：push main 触发 Pages（workflow scope 已授权）。远程 `YshAndrew/Physics-Lab`。
+- 浏览器缓存：改 lab-core 后 bump `?v=`（当前 3.0.0）或硬 reload。
+
+### 15.3 已知限制 / 未决（交给 D/T）
+- 🔴 DeepSeek 浏览器直连 CORS 未实测；受限靠可配 baseURL 中转或本地兜底（§12.1）。
+- 🔴 自定义力/渲染钩子、插件沙箱、AI 生成题/报告小结、滑轮连接体 未做（§13/§14/§11.5）。
+- 演示主线题目=斜面滑块（DEMO_SCRIPT），彩排前可换连接体。
+- 移动端靠 CSS 审查+真机试用（CDP 设备模拟不可用）。
+
+### 15.4 三人分工续作
+- **U（主力）**：按 USER_TEST 反馈排优先级修 UI/操作；冻结阻塞 bug。
+- **D（GPT Plus）**：§12/§13/§14 标🔴项攻坚（CORS中转/流式健壮/prompt分级/力计算器/渲染钩子/AI生成题）。
+- **T（测试）**：组织师生两轮试用（USER_TEST 任务卡+SUS）；每轮 npm test+浏览器/断网/移动端冒烟；维护迭代清单。
+
+### 15.5 冻结检查单（D7）
+- [ ] npm test 54 全绿；CI 绿。
+- [ ] DEMO_SCRIPT 主线+备用各彩排 2 遍；断网/移动端/低倍速冒烟。
+- [ ] 录备用演示视频；README 在线链接可达。
+- [ ] 代码冻结 tag v3.0.0；提交部署。

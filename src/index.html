@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="lab-core.js?v=2.4.0"></script>
+<script src="lab-core.js?v=3.0.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -863,8 +863,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '3.0.0';
 const APP_CHANGELOG = {
+  '3.0.0': {
+    label: '黑客松发布 v3.0',
+    detail: '• M1-M5 全量落地：理想化/能量/跟随/插值/移动端 + 模板/作图/分解/投影 + AI直连/MCP/任务单 + 注册/事件/facade + 概念卡/自测/路径/报告\n• 54 项物理回归断言；CI 门禁+Pages\n• 文档齐备：API/DEMO_SCRIPT/USER_TEST/DEV_GUIDE(含交接§15)\n• 冻结发布，供黑客松演示与二次开发',
+  },
   '2.4.0': {
     label: 'M5 自学辅助+健壮性',
     detail: '• 概念卡：点击受力箭头弹出力的概念/公式/常见误区\n• 自测题：8场景各2题即时反馈+全对标记学习路径\n• 学习路径：自由落体→抛体→牛二→斜面→单摆→弹簧→碰撞→综合\n• 实验报告：数据+受力+结论导出.md/.html(含截图)\n• 导入校验：丢弃NaN/Infinity坐标、钳制超大值、过滤非法顶点\n• 渲染视口裁剪；模态焦点陷阱+通用关闭',

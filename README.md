@@ -10,7 +10,7 @@
 🌐 **[在线体验](https://yshandrew.github.io/Physics-Lab/)**
 
 > 📌 **开发者 / 攻坚必读：[DEV_GUIDE.md](DEV_GUIDE.md)**（仓库根目录）——共享 lab-core 契约、已验证 Matter 坑、AI/MCP 方案、M2 攻坚清单（标难度 🔴🟡🟢）。
-> 🗓 排期见 [docs/HACKATHON_PLAN.md](docs/HACKATHON_PLAN.md)；优化清单见 [docs/OPTIMIZATION.md](docs/OPTIMIZATION.md)；MCP 集成见 [mcp/README.md](mcp/README.md)；开发者 API 见 [docs/API.md](docs/API.md)。
+> 🗓 排期见 [docs/HACKATHON_PLAN.md](docs/HACKATHON_PLAN.md)；优化清单见 [docs/OPTIMIZATION.md](docs/OPTIMIZATION.md)；MCP 集成见 [mcp/README.md](mcp/README.md)；开发者 API 见 [docs/API.md](docs/API.md)；演示脚本见 [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)；用户测试见 [docs/USER_TEST.md](docs/USER_TEST.md)。
 
 ---
 
