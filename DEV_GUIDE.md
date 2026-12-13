@@ -567,3 +567,19 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 **弹簧线圈**：drawConstraints 内 amp 6→4（测试反馈"弹簧搞高了"）；coils=len/15 不变。
 
 **验证**：177 断言；移动矩阵全 fit；小地图 none→block；三预设居中数值实证。
+
+## 39. M33 静态内禀/画布变换手柄/面板止抖/iPad HUD（v3.21.0，U 已交付）
+
+**静态内禀**：删除 #prop-static 开关、右键 toggle-static、handler/listener/sync 五处；静态由创建类型决定（ground/ramp/platform/wall/pivot/curve 分段），序列化保留 isStatic。**不要**再加"把动态体变静态"的 UI——用户误点斜面变动态会 fall，属反馈明确禁止项；静力学演示走手动受力图模式。
+
+**🔴 变换手柄两个坑**：
+1. `Matter.Body.scale(b, sx, sy)` 按**世界轴**缩放顶点：旋转体(angle≠0)会得到各向异性的本地尺寸（实测目标 1.6 → 2.11/1.56）。正确做法=按本地目标宽高走 `resizeBody(b,{w,h},{silent:true})` 重建（保留 angle/position/约束/插件）；silent 跳过 pushHistory/updatePropertyPanel 防每帧压历史。
+2. resizeBody **换体对象**：S.selected 已更新，但外部持有的旧引用（自动化探针/插件缓存）立即失效——测量必须重新按 label/id 取体（曾误判"手柄没生效"）。facade `_debug()` 透出 handles/gizmo 供诊断。
+
+**手柄几何**：gizmoHandles 用 LC.localVertices 的半宽半高 + body.angle 旋转得四角与顶部旋转柄（30/zoom px 偏移）；命中半径 14 screen px；pointerdown 优先于 bodyAt；applyGizmo 把指针换到本地系取 |lx|*2/|ly|*2 为目标宽高（圆取 hypot 为半径）；旋转=setAngle(startAngle+Δ指针角)。pointerup 落一次历史。
+
+**面板止抖**：FBD+受力列表整块(#prop-force-block)移到 #prop-body-rows 末尾，max-height:230px;overflow-y:auto。力列表增减只在该块内滚动，上方初速/恒力/摇杆位置恒定。**别**把受力块放回顶部。
+
+**iPad HUD**：syncMobileHud 增 tablet=(768,1366]：选中时小地图 left:10/right:auto 且**不隐藏**（手机仍让位）；set/plot 打开时仍隐藏。drawForceScaleBar 在 S._mmLeft 时 y 再减 minimap.offsetHeight+12 让位。实证 1024×768：小地图 10–120×630–704、比例尺在其上、属性面板 754–1014 不叠。
+
+**验证**：177 断言；缩放比 1.60/1.60、旋转 +0.50rad、角度框同步 56.7°；摇杆 top 跨落地不变；390 面板 fit。
