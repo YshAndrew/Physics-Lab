@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Physics Lab 浏览器回归（S15/S16）</title>
+<style>
+  body{margin:0;background:#0d1420;color:#dfe8f5;font:14px/1.6 system-ui,-apple-system,"PingFang SC",sans-serif;padding:16px;}
+  h1{font-size:18px;margin:0 0 4px;}
+  p.sub{color:#8fa3bf;margin:0 0 12px;font-size:12px;}
+  table{border-collapse:collapse;width:100%;max-width:960px;}
+  th,td{border:1px solid #24344d;padding:6px 10px;text-align:left;font-size:13px;vertical-align:top;}
+  th{background:#16233a;}
+  td.ok{color:#5ad48a;font-weight:600;}
+  td.bad{color:#ff6b6b;font-weight:600;}
+  #summary{margin:12px 0;font-size:15px;font-weight:700;}
+  iframe{position:fixed;left:-99999px;top:0;border:0;}
+  pre{background:#101a2b;border:1px solid #24344d;padding:10px;max-width:960px;overflow:auto;font-size:12px;}
+</style>
+</head>
+<body>
+<h1>Physics Lab 浏览器回归 harness</h1>
+<p class="sub">同源 iframe 加载 index.html，逐条执行 USER_TEST S15/S16 与物理体检断言。打开本页即自动跑；结果见下表与 JSON（<code>window.__SELFTEST__</code>）。需经 http 服务打开（如 <code>python3 -m http.server</code> 后访问 /selftest.html），file:// 下 iframe 同源注入不可用。</p>
+<div id="summary">运行中…</div>
+<table><thead><tr><th style="width:220px">断言</th><th style="width:70px">结果</th><th>实测</th></tr></thead><tbody id="rows"></tbody></table>
+<pre id="selftest-json">{}</pre>
+<script>
+(function(){
+  var results = [];
+  var jsonEl = document.getElementById('selftest-json');
+  var rowsEl = document.getElementById('rows');
+  function record(name, pass, detail){
+    results.push({ name: name, pass: !!pass, detail: detail });
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td></td><td class="' + (pass ? 'ok' : 'bad') + '"></td><td></td>';
+    tr.children[0].textContent = name;
+    tr.children[1].textContent = pass ? 'PASS' : 'FAIL';
+    tr.children[2].textContent = typeof detail === 'string' ? detail : JSON.stringify(detail);
+    rowsEl.appendChild(tr);
+    jsonEl.textContent = JSON.stringify(results, null, 1);
+    window.__SELFTEST__ = results;
+  }
+  function frame(w, h){
+    return new Promise(function(res){
+      var f = document.createElement('iframe');
+      f.width = w; f.height = h; f.src = 'index.html';
+      f.onload = function(){ setTimeout(function(){ res(f); }, 1700); };
+      document.body.appendChild(f);
+    });
+  }
+  function frames(win, n){
+    return new Promise(function(res){
+      var i = 0;
+      (function tick(){ if (++i > n) return res(); win.requestAnimationFrame(tick); })();
+    });
+  }
+  function pe(win, type, x, y){
+    win.document.getElementById('canvas').dispatchEvent(new win.PointerEvent(type, {
+      pointerId: 7, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y,
+      bubbles: true, cancelable: true, buttons: 1
+    }));
+  }
+  function dims(PL, b){
+    var lv = PL.core.localVertices(b);
+    var xs = lv.map(function(v){ return v.x; }), ys = lv.map(function(v){ return v.y; });
+    return [Math.max.apply(null, xs) - Math.min.apply(null, xs), Math.max.apply(null, ys) - Math.min.apply(null, ys)];
+  }
+  function rot(x, y, b, a){ return { x: b.position.x + x * Math.cos(a) - y * Math.sin(a), y: b.position.y + x * Math.sin(a) + y * Math.cos(a) }; }
+
+  async function run(){
+    // ---- 桌面帧：物理体检 + S16 手柄/止抖/静态内禀 ----
+    var f = await frame(1280, 800);
+    var win = f.contentWindow, doc = f.contentDocument, PL = win.PhysicsLab;
+    var M = win.Matter, LC = PL.core;
+
+    // 1) 14 预设 180 步 NaN 体检（不渲染，纯引擎）
+    var bad = [];
+    LC.PRESETS.forEach(function(p){
+      var e = M.Engine.create(); p.build(M, e);
+      for (var i = 0; i < 180; i++){
+        M.Composite.allBodies(e.world).forEach(function(b){ if (!b.isStatic) b.frictionAir = 0; });
+        M.Engine.update(e, 1000 / 60); LC.enforceRopes(M, e); LC.solvePulleys(M, e, 1 / 60);
+      }
+      if (M.Composite.allBodies(e.world).some(function(b){ return !isFinite(b.position.x) || !isFinite(b.position.y); })) bad.push(p.id);
+    });
+    record('14 预设 180 步无 NaN', bad.length === 0, { presets: LC.PRESETS.length, bad: bad });
+
+    // 2) S16-1 静态内禀：无开关
+    PL.loadPreset('demo'); PL.pause();
+    var ramp = PL.bodies().find(function(b){ return b.label === '斜面'; });
+    PL.select(ramp);
+    record('S16 静态开关已移除', !doc.getElementById('prop-static'), { propStatic: !!doc.getElementById('prop-static') });
+
+    // 3) S16-2 变换手柄：缩放 1.6 / 旋转 +0.5
+    PL.loadPreset('demo'); PL.pause();
+    function blk(){ return PL.bodies().find(function(b){ return b.label === '滑块'; }); }
+    PL.select(blk());
+    doc.getElementById('btn-transform').click();
+    var shim = win.Element.prototype.setPointerCapture;
+    win.Element.prototype.setPointerCapture = function(){};
+    var b = blk(), d0 = dims(PL, b);
+    var hw = d0[0] / 2, hh = d0[1] / 2;
+    var c0 = PL.worldToScreen(rot(hw, hh, b, b.angle).x, rot(hw, hh, b, b.angle).y);
+    var t0 = PL.worldToScreen(rot(hw * 1.6, hh * 1.6, b, b.angle).x, rot(hw * 1.6, hh * 1.6, b, b.angle).y);
+    pe(win, 'pointerdown', c0.x, c0.y); await frames(win, 1);
+    pe(win, 'pointermove', t0.x, t0.y); await frames(win, 1);
+    pe(win, 'pointerup', t0.x, t0.y); await frames(win, 1);
+    var b1 = blk(), d1 = dims(PL, b1);
+    var ratio = [d1[0] / d0[0], d1[1] / d0[1]];
+    record('S16 手柄缩放 1.60±0.05', Math.abs(ratio[0] - 1.6) < 0.05 && Math.abs(ratio[1] - 1.6) < 0.05, ratio.map(function(v){ return +v.toFixed(3); }));
+    var pA = PL.worldToScreen(b1.position.x, b1.position.y), pB = PL.worldToScreen(b1.position.x + 100, b1.position.y);
+    var z = (pB.x - pA.x) / 100, rr = d1[1] / 2 + 30 / z, a1 = b1.angle;
+    var rh = PL.worldToScreen(rot(0, -rr, b1, a1).x, rot(0, -rr, b1, a1).y);
+    var tp = PL.worldToScreen(b1.position.x + rr * Math.sin(a1 + 0.5), b1.position.y - rr * Math.cos(a1 + 0.5));
+    pe(win, 'pointerdown', rh.x, rh.y); await frames(win, 1);
+    pe(win, 'pointermove', tp.x, tp.y); await frames(win, 1);
+    pe(win, 'pointerup', tp.x, tp.y); await frames(win, 1);
+    var da = blk().angle - a1;
+    record('S16 手柄旋转 +0.50±0.05rad', Math.abs(da - 0.5) < 0.05, +da.toFixed(3));
+    win.Element.prototype.setPointerCapture = shim;
+    doc.getElementById('btn-transform').click();
+
+    // 4) S16-3 止抖：落地前后摇杆 top 不变 + 受力块在面板底部
+    PL.loadPreset('freefall'); PL.pause();
+    var ball = PL.bodies().find(function(b){ return !b.isStatic; });
+    PL.select(ball);
+    var joyTop0 = doc.getElementById('vel-joy').getBoundingClientRect().top;
+    var fb = doc.getElementById('prop-force-block');
+    var fbLast = fb && fb.parentElement.lastElementChild === fb;
+    PL.play(); await frames(win, 100); PL.pause();
+    var joyTop1 = doc.getElementById('vel-joy').getBoundingClientRect().top;
+    record('S16 受力增减不推动摇杆', Math.abs(joyTop1 - joyTop0) < 1 && fbLast, { joyTop0: Math.round(joyTop0), joyTop1: Math.round(joyTop1), forceBlockLast: fbLast });
+
+    // 5) S15 绳理想化：伸长<1% + 自然长滑条恒定 + 链节不画箭头
+    PL.loadPreset('freefall'); PL.pause();
+    var ground = PL.bodies().find(function(b){ return b.isStatic && b.label === 'ground'; });
+    var ball2 = PL.bodies().find(function(b){ return !b.isStatic; });
+    var anchor = { x: ball2.position.x, y: ball2.position.y - 250 }; // 锚在球上方→下落即张紧（锚在地面会松弛，钳制不适用）
+    var rope = PL.makeRope(ground.id, anchor, { x: ball2.position.x, y: ball2.position.y }, ball2.id);
+    var link0 = PL.bodies().find(function(b){ return b.plugin && b.plugin.ropeId === rope.ropeId; });
+    PL.select(link0);
+    var slider0 = doc.getElementById('rope-length').value;
+    for (var s = 0; s < 120; s++) PL.step();
+    var info = PL.ropeInfo(rope.ropeId);
+    var stretch = (info.length - info.restLength) / info.restLength;
+    var slider1 = doc.getElementById('rope-length').value;
+    var links = PL.bodies().filter(function(b){ return b.plugin && b.plugin.ropeId === rope.ropeId; });
+    var arrows = links.some(function(b){ return b.plugin.showForces; });
+    record('S15 理想绳伸长<1%', stretch < 0.01, { stretchPct: +(stretch * 100).toFixed(2), rest: +info.restLength.toFixed(1), now: +info.length.toFixed(1) });
+    record('S15 自然长滑条恒定', slider0 !== '' && slider0 === slider1, { before: slider0, after: slider1 });
+    record('S15 链节不画受力箭头', !arrows, { links: links.length });
+
+    // 6) S15 投影钳制：张紧绳拖拽/初速不穿模
+    var cand = { x: ball2.position.x, y: ball2.position.y + 200 };
+    var pd = LC.projectDrag(M, PL.engine(), ball2, cand);
+    var pv = LC.projectVelocity(M, PL.engine(), ball2, { x: 0, y: 300 });
+    record('S15 张紧绳拖拽/摇杆投影钳制', Math.abs(pd.y - ball2.position.y) < 2 && pv.y <= 1, { dragDy: +(pd.y - ball2.position.y).toFixed(2), joyVy: +pv.y.toFixed(2) });
+    f.remove();
+
+    // 7) S16-4 iPad：小地图左置可见且不与面板叠
+    var fi = await frame(1024, 768);
+    var wi = fi.contentWindow, di = fi.contentDocument, PI = wi.PhysicsLab;
+    PI.loadPreset('freefall'); PI.pause();
+    PI.select(PI.bodies().find(function(b){ return !b.isStatic; }));
+    await frames(wi, 30);
+    var mm = di.getElementById('minimap').getBoundingClientRect();
+    var pp = di.getElementById('prop-panel').getBoundingClientRect();
+    var mmVis = getComputedStyle(di.getElementById('minimap')).display !== 'none';
+    record('S16 iPad 小地图左置不叠面板', mmVis && mm.left < 20 && mm.right < pp.left && mm.bottom <= 768, { mm: [Math.round(mm.left), Math.round(mm.top), Math.round(mm.right), Math.round(mm.bottom)], panelLeft: Math.round(pp.left) });
+    fi.remove();
+
+    // 8) S16 手机 390：面板 fit 无横溢
+    var fp = await frame(390, 844);
+    var wp = fp.contentWindow, dp = fp.contentDocument, PP = wp.PhysicsLab;
+    PP.loadPreset('freefall'); PP.pause();
+    PP.select(PP.bodies().find(function(b){ return !b.isStatic; }));
+    await frames(wp, 30);
+    var pr = dp.getElementById('prop-panel').getBoundingClientRect();
+    record('S16 390 宽面板 fit 无横溢', pr.right <= 391 && pr.bottom <= 845 && dp.documentElement.scrollWidth <= 390, { panel: [Math.round(pr.left), Math.round(pr.top), Math.round(pr.right), Math.round(pr.bottom)], scrollW: dp.documentElement.scrollWidth });
+    fp.remove();
+
+    var passN = results.filter(function(r){ return r.pass; }).length;
+    document.getElementById('summary').textContent = passN + '/' + results.length + ' PASS' + (passN === results.length ? ' ✅' : ' ❌');
+    document.title = 'SELFTEST ' + passN + '/' + results.length;
+  }
+  run().catch(function(e){
+    record('harness 异常', false, String(e && e.stack || e));
+    document.getElementById('summary').textContent = '运行异常 ❌';
+  });
+})();
+</script>
+</body>
+</html>

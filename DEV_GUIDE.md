@@ -583,3 +583,14 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 **iPad HUD**：syncMobileHud 增 tablet=(768,1366]：选中时小地图 left:10/right:auto 且**不隐藏**（手机仍让位）；set/plot 打开时仍隐藏。drawForceScaleBar 在 S._mmLeft 时 y 再减 minimap.offsetHeight+12 让位。实证 1024×768：小地图 10–120×630–704、比例尺在其上、属性面板 754–1014 不叠。
 
 **验证**：177 断言；缩放比 1.60/1.60、旋转 +0.50rad、角度框同步 56.7°；摇杆 top 跨落地不变；390 面板 fit。
+
+## 40. M34 浏览器回归 harness（v3.21.1，U 已交付）
+
+`src/selftest.html` = 零依赖可重复验收页：经 http 打开（`cd src && python3 -m http.server 8765` → /selftest.html），同源 iframe 逐视口加载 index.html，主世界脚本直接调 `iframe.contentWindow.PhysicsLab` 并派发 PointerEvent（**不受 bu.js 隔离世界限制**——harness 是真实页面脚本）。11 断言覆盖 S15/S16 + NaN 体检；结果进表格、`#selftest-json`、`window.__SELFTEST__`、document.title。
+
+**两个几何/取值坑（改 harness 必读）**：
+1. 绳张紧用例锚点必须在球**上方**（`ball.y-250`）：锚在地面时球落向锚点=松弛，projectDrag 不钳制是**正确物理**，曾误判 FAIL。
+2. `#rope-length` 滑条只在选中绳节时绑值；不选中读空串，`''===''` 假绿。断言须 `slider0!=='' && slider0===slider1`。
+3. 缩放/旋转测量必须**按 label 重取体**（resizeBody 换对象，§39 坑 2）；harness 内 `blk()` 每次重取。
+
+**扩展约定**：新验收项追加 record(name,pass,detail)；iframe 用完 remove；帧等待用 `frames(win,n)` 跨 rAF（合成 PointerEvent 须同帧 shim capture）。CI 可选：headless 打开本页读 title 计数（当前无 puppeteer 依赖，保持零依赖）。
