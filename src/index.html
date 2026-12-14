@@ -14,6 +14,7 @@
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
 <script src="report-html.js"></script>
+<script src="rope-render.js"></script>
 <script src="lab-core.js?v=3.22.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
@@ -1138,6 +1139,7 @@ const S = {
   plot: { open: false, x: 't', y: 'v', buf: [], max: 1500, hold: false, origin: null },
   sweep: { rel: 'n2-aF', params: {}, ghost: null, history: [], hl: null, sim: null, simRunning: false, simWorker: null, simSeq: 0, simStatus: '' },
   ropeDefaults: { segLen: 0.16, stiffness: 1, damping: 0.1, density: 0.02, radius: 4, mode: 'virtual' }, // 理想轻质不可拉伸细绳（题目默认）
+  slackRender: new Map(), slackRendered: new Set(), // M41 仅显示几何与滞回状态，不进入场景快照
   showTension: true,
   tool: 'select',
   showForces: true, showGrid: true, showTrails: false, showVectors: false,
@@ -1467,6 +1469,11 @@ function setFrictionless(on) {
 
 /* ---------------- 拾取 ---------------- */
 function bodyAt(wx, wy) {
+  // 松弛链节显示在纯渲染曲线上，拾取必须使用同一映射而非物理旧位置。
+  for (const entry of S.slackRender.values()) {
+    const items = Array.from(entry.posMap.entries()).reverse();
+    for (const [b, p] of items) if (Math.hypot(wx - p.x, wy - p.y) <= (b.circleRadius || 4) + 5 / S.camera.zoom) return b;
+  }
   const bodies = window.Matter.Composite.allBodies(S.engine.world);
   const p = { x: wx, y: wy };
   for (let i = bodies.length - 1; i >= 0; i--) {
@@ -1488,6 +1495,14 @@ function constraintAt(wx, wy) {
   let best = null, bestD = thr;
   for (const c of cons) {
     if (!c.bodyA || !c.bodyB) continue;
+    const rid = c.plugin && c.plugin.ropeId, visual = rid && S.slackRender.get(rid);
+    if (visual) {
+      for (let i = 1; i < visual.points.length; i++) {
+        const a = visual.points[i - 1], b = visual.points[i], d = distToSeg(wx, wy, a.x, a.y, b.x, b.y);
+        if (d < bestD) { bestD = d; best = c; }
+      }
+      continue;
+    }
     const p1 = LC.anchorWorld(c.bodyA, c.pointA, c.angleA);
     const p2 = LC.anchorWorld(c.bodyB, c.pointB, c.angleB);
     const d = distToSeg(wx, wy, p1.x, p1.y, p2.x, p2.y);
@@ -3519,7 +3534,9 @@ function drawBodies(ctx) {
   const bodies = window.Matter.Composite.allBodies(S.engine.world);
   const vw = visibleWorld();
   bodies.forEach(body => {
-    if (body.bounds.max.x < vw.x0 || body.bounds.min.x > vw.x1 || body.bounds.max.y < vw.y0 || body.bounds.min.y > vw.y1) return; // 视口裁剪
+    const visual = body.plugin && S.slackRender.get(body.plugin.ropeId);
+    const vp = visual && visual.posMap.get(body);
+    if (!vp && (body.bounds.max.x < vw.x0 || body.bounds.min.x > vw.x1 || body.bounds.max.y < vw.y0 || body.bounds.min.y > vw.y1)) return; // 视口裁剪
     const sel = S.selection.indexOf(body) >= 0, hov = body === S.hover;
     const stroke = sel ? COLORS.selectedStroke : hov ? COLORS.hoverStroke : body.isStatic ? COLORS.staticStroke : COLORS.bodyStroke;
     const fill = body.isStatic ? COLORS.staticFill : COLORS.bodyFill;
@@ -3528,6 +3545,7 @@ function drawBodies(ctx) {
     ctx.strokeStyle = stroke; ctx.fillStyle = fill;
     ctx.lineWidth = (sel ? 2.5 : 2) / S.camera.zoom;
     const it = interpBody(body);
+    if (vp) { it.position = { x: vp.x, y: vp.y }; it.angle = vp.angle; }
     ctx.save();
     ctx.translate(it.position.x, it.position.y);
     ctx.rotate(it.angle);
@@ -3560,7 +3578,7 @@ function drawLabels(ctx) {
   ctx.font = (11 / S.camera.zoom) + 'px ui-monospace, monospace';
   ctx.textAlign = 'center';
   window.Matter.Composite.allBodies(S.engine.world).forEach(b => {
-    if (b.label === 'ground') return;
+    if (b.label === 'ground' || (b.plugin && S.slackRendered.has(b.plugin.ropeId))) return;
     const txt = (b.label || 'body') + ' ' + b.mass.toFixed(1) + 'kg';
     const y = b.bounds.min.y - 8 / S.camera.zoom;
     ctx.fillStyle = 'hsla(215,40%,8%,0.7)';
@@ -3575,6 +3593,37 @@ function drawLabels(ctx) {
 function drawConstraints(ctx) {
   const cons = window.Matter.Composite.allConstraints(S.engine.world);
   const lw = 1.5 / S.camera.zoom;
+  // M41 松弛理想绳：先构建显示曲线与链节映射，再画约束/物体；不反写任何物理位置。
+  const ropeGroups = new Map();
+  cons.forEach(c => {
+    const rid = c.plugin && c.plugin.ropeId;
+    if (c.label === 'rope_joint' && rid && c.plugin.ideal) {
+      if (!ropeGroups.has(rid)) ropeGroups.set(rid, []);
+      ropeGroups.get(rid).push(c);
+    }
+  });
+  const slackRendered = new Set();
+  for (const [rid, js] of ropeGroups) {
+    const first = js[0], last = js[js.length - 1], links = LC.ropeParts(S.engine, rid).links;
+    if (js.length < 2 || !first.bodyA || !last.bodyB || !links.length) { S.slackRender.delete(rid); continue; }
+    const a = LC.anchorWorld(interpBody(first.bodyA), first.pointA, first.angleA);
+    const b = LC.anchorWorld(interpBody(last.bodyB), last.pointB, last.angleB);
+    const rest = js.reduce((sum, j) => sum + j.length, 0), span = Math.hypot(b.x - a.x, b.y - a.y);
+    const prev = S.slackRender.get(rid);
+    const dragging = S.drag && S.drag.body && S.drag.body.plugin && S.drag.body.plugin.ropeId === rid;
+    const active = !dragging && RopeRender.shouldSlack(!!(prev && prev.active), span, rest);
+    if (!active) { S.slackRender.delete(rid); continue; }
+    const geo = RopeRender.drapePoints(a, b, rest), posMap = new Map();
+    const terminal = !(last.bodyB.plugin && last.bodyB.plugin.ropeId === rid);
+    const denom = links.length + (terminal ? 1 : 0);
+    links.forEach((link, i) => posMap.set(link, RopeRender.pointAt(geo.points, (i + 1) / denom)));
+    S.slackRender.set(rid, { active: true, points: geo.points, posMap, length: geo.length, rest, span, coiled: geo.coiled });
+    slackRendered.add(rid);
+    ctx.save(); ctx.strokeStyle = 'hsla(45,85%,62%,0.82)'; ctx.lineWidth = lw * 1.8;
+    ctx.beginPath(); geo.points.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); ctx.restore();
+  }
+  for (const rid of S.slackRender.keys()) if (!ropeGroups.has(rid)) S.slackRender.delete(rid);
+  S.slackRendered = slackRendered;
   // 张力色带缓存：每绳算一次 joint 张力
   const tensionCache = new Map();
   if (S.showTension) cons.forEach(c => {
@@ -3590,6 +3639,8 @@ function drawConstraints(ctx) {
   });
   cons.forEach(c => {
     if (!c.bodyA || !c.bodyB) return;
+    const crid = c.plugin && c.plugin.ropeId;
+    if (crid && slackRendered.has(crid)) return; // 松弛曲线已整绳绘制
     const p1 = LC.anchorWorld(interpBody(c.bodyA), c.pointA, c.angleA);
     const p2 = LC.anchorWorld(interpBody(c.bodyB), c.pointB, c.angleB);
     ctx.save();
@@ -4700,6 +4751,8 @@ window.PhysicsLab = {
   _cam: () => ({ x: S.camera.x, y: S.camera.y, zoom: S.camera.zoom, mode: S.viewMode }), // M38 自动化诊断
   _gizmo: () => S.gizmo ? { cx: S.gizmo.cx, cy: S.gizmo.cy, mode: S.gizmo.mode, sx: S.gizmo.sx, sy: S.gizmo.sy } : null, // 手柄诊断
   _sweep: () => ({ rel: S.sweep.rel, running: S.sweep.simRunning, sim: S.sweep.sim, status: $('sweep-sim-status').textContent }), // M39 Worker 回归诊断
+  _slack: () => Array.from(S.slackRender.entries()).map(([id, r]) => ({ id, points: r.points, length: r.length, rest: r.rest, span: r.span, coiled: r.coiled, links: Array.from(r.posMap.entries()).map(([b, p]) => ({ id: b.id, x: p.x, y: p.y })) })),
+  _slackHit: (x, y) => { const b = bodyAt(x, y); return b ? b.id : null; },
 };
 
 /* ---------------- 启动 ---------------- */

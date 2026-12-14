@@ -157,6 +157,24 @@
     var pv = LC.projectVelocity(M, PL.engine(), ball2, { x: 0, y: 300 });
     record('S15 张紧绳拖拽/摇杆投影钳制', Math.abs(pd.y - ball2.position.y) < 2 && pv.y <= 1, { dragDy: +(pd.y - ball2.position.y).toFixed(2), joyVy: +pv.y.toFixed(2) });
 
+    // 6a) M41 松弛绳纯渲染：自然弧长/侧向垂坠/命中，不改物理坐标
+    PL.loadPreset('freefall'); PL.pause();
+    var sg = PL.bodies().find(function(b){ return b.isStatic && b.label === 'ground'; });
+    var sb = PL.bodies().find(function(b){ return !b.isStatic; });
+    var sx = sb.position.x, sy = sb.position.y;
+    PL.makeRope(sg.id, { x: sx, y: sy - 250 }, { x: sx, y: sy }, sb.id);
+    M.Body.setPosition(sb, { x: sx, y: sy - 100 }); // 端点靠近，rest>span，竖直松弛
+    await frames(win, 5);
+    var slack = PL._slack()[0];
+    var phys0 = JSON.stringify(PL.bodies().filter(function(b){ return !b.isStatic; }).map(function(b){ return [b.id, b.position.x, b.position.y, b.angle]; }));
+    await frames(win, 8);
+    var phys1 = JSON.stringify(PL.bodies().filter(function(b){ return !b.isStatic; }).map(function(b){ return [b.id, b.position.x, b.position.y, b.angle]; }));
+    var bow = slack ? Math.max.apply(null, slack.points.map(function(p){ return Math.abs(p.x - sx); })) : 0;
+    record('M41 松弛绳弧长/垂坠且物理坐标不变', !!slack && Math.abs(slack.length - slack.rest) < 0.05 && bow > 2 && phys0 === phys1, slack ? { length: +slack.length.toFixed(3), rest: +slack.rest.toFixed(3), bow: +bow.toFixed(2), unchanged: phys0 === phys1 } : { missing: true });
+    var slinkNow = PL._slack()[0];
+    var slink = slinkNow && slinkNow.links[Math.floor(slinkNow.links.length / 2)];
+    record('M41 松弛曲线显示链节可命中', !!slink && PL._slackHit(slink.x, slink.y) === slink.id, slink ? { hit: PL._slackHit(slink.x, slink.y), expected: slink.id } : { missing: true });
+
     // 6b) M38 受限视野：高速球碰边反弹且不出屏
     PL.loadPreset('freefall'); PL.pause();
     PL.setViewMode('boxed');
