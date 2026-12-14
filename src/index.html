@@ -13,6 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
+<script src="report-html.js"></script>
 <script src="lab-core.js?v=3.22.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
@@ -169,6 +170,13 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 #plot-panel select { flex: 1; min-width: 0; max-width: none; }
 #sweep-modal select { max-width: none; }
 #sweep-params .srow { margin: 6px 0; }
+#report-preview h1, #report-preview h2 { color: hsl(205 80% 75%); margin: 8px 0; }
+#report-preview h1 { font-size: 18px; } #report-preview h2 { font-size: 15px; }
+#report-preview p { margin: 4px 0; } #report-preview ul, #report-preview ol { padding-left: 22px; }
+#report-preview .table-wrap { overflow-x: auto; }
+#report-preview table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+#report-preview th, #report-preview td { border: 1px solid hsl(215 25% 30%); padding: 5px 7px; text-align: right; white-space: nowrap; }
+#report-preview th { background: hsl(215 30% 18%); }
 #prop-panel { position: absolute; right: 16px; bottom: 150px; width: 264px; z-index: 10; overflow: hidden; transition: opacity .2s, transform .2s; }
 #prop-panel.hidden-panel { display: block; opacity: 0; pointer-events: none; transform: translateX(10px); }
 .hidden-panel { display: none; }
@@ -887,7 +895,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <h2 class="panel-title" style="margin:0;padding:0;border:0;font-size:15px;">📄 实验报告</h2>
         <button class="ctrl-btn icon-only" data-close="report-modal" aria-label="关闭报告"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
-      <div id="report-preview" style="font-size:12px;line-height:1.7;max-height:50vh;overflow-y:auto;background:hsl(215 25% 12%);border-radius:8px;padding:10px;margin:8px 0;white-space:pre-wrap;"></div>
+      <div id="report-preview" style="font-size:12px;line-height:1.7;max-height:50vh;overflow:auto;background:hsl(215 25% 12%);border-radius:8px;padding:10px;margin:8px 0;"></div>
       <div class="row gap-1">
         <button id="btn-report-md" class="ctrl-btn small">下载 .md</button>
         <button id="btn-report-html" class="ctrl-btn primary small">下载 .html（含截图）</button>
@@ -4577,6 +4585,19 @@ function buildReport() {
       }
     }
   }
+  if (S.sweep.sim && S.sweep.sim.points.length) {
+    const sim = S.sweep.sim, rel = LC.RELATIONS.find(r => r.id === sim.relationId);
+    lines.push('');
+    lines.push('## 仿真扫描实测（' + (rel ? rel.name : sim.relationId) + '）');
+    lines.push('- 参数：' + sweepParamLabel(sim.params) + '；独立场景逐点重建，未修改当前演示。');
+    lines.push('- 有效点：' + sim.points.length + '/' + sim.samples + '；平均绝对误差=' + fmtN(sim.points.reduce((s, p) => s + p.error, 0) / sim.points.length) + '。');
+    lines.push('');
+    lines.push('| x | 实测 y | 理论 y | 绝对误差 | 相对误差 |');
+    lines.push('|---|---|---|---|---|');
+    sim.points.forEach(p => lines.push('| ' + fmtN(p.x) + ' | ' + fmtN(p.y) + ' | ' + fmtN(p.expected) + ' | ' + fmtN(p.error) + ' | ' + (p.relativeError * 100).toFixed(2) + '% |'));
+    lines.push('');
+    lines.push('（完整数据见函数图线「导出实测CSV」；离散积分与接触测量可能存在数值误差。）');
+  }
   if (S.sweep.history.length) {
     const cur = LC.relationCurve(S.sweep.rel, S.sweep.params);
     if (cur) {
@@ -4603,15 +4624,15 @@ function buildReport() {
   return lines.join('\n');
 }
 function openReport() {
-  $('report-preview').textContent = buildReport();
+  $('report-preview').innerHTML = ReportHtml.renderMarkdown(buildReport());
   $('report-modal').classList.add('show');
 }
 function downloadReportHtml() {
   const md = buildReport();
   const img = canvas.toDataURL('image/png');
-  const html = '<!doctype html><meta charset="utf-8"><title>Physics-Lab 实验报告</title><body style="font-family:system-ui;max-width:800px;margin:24px auto;line-height:1.7;"><pre style="white-space:pre-wrap;">' + md.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre><h3>场景截图</h3><img style="max-width:100%;border:1px solid #ccc;" src="' + img + '"></body>';
+  const html = ReportHtml.document(md, img, 'Physics-Lab 实验报告');
   download(new Blob([html], { type: 'text/html' }), 'physics-lab-report.html');
-  toast('实验报告已导出（含截图）', 'success');
+  toast('实验报告已导出（语义化表格+截图）', 'success');
 }
 
 /* 可访问性：模态焦点陷阱 + 通用 data-close */
@@ -4639,7 +4660,8 @@ window.PhysicsLab = {
   core: LC,
   QUANTITIES: LC.QUANTITIES, RELATIONS: LC.RELATIONS, relationCurve: LC.relationCurve, SIMULATION_SCANS: LC.SIMULATION_SCANS,
   getPlot: () => ({ x: S.plot.x, y: S.plot.y, t: S.simTime, points: S.plot.buf.slice() }),
-  openPlot: on => togglePlot(on), openSweep: () => openSweep(),
+  openPlot: on => togglePlot(on), openSweep: () => openSweep(), openReport: () => openReport(),
+  _reportHTML: () => ReportHtml.document(buildReport(), '', 'Physics-Lab 实验报告'),
   ropeInfo: id => LC.ropeInfo(S.engine, id),
   ropeTensions: id => LC.ropeTensions(S.engine, id),
   cutRope: (id, idx) => { const r = LC.cutRope(window.Matter, S.engine, id, idx); if (r) { pushHistory(); updateCounts(); scheduleAutosave(); } return r; },

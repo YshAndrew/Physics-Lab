@@ -202,7 +202,14 @@
     record('M39 Worker 仿真扫描9点且符合 a=F/m', !!scanOK, scan ? { points: scan.points.length, errors: scan.errors, status: PL._sweep().status } : { status: PL._sweep().status });
     var scanScene1 = JSON.stringify(PL.bodies().map(function(b){ return [b.id, b.position.x, b.position.y, b.angle]; }));
     record('M39 后台扫描不改写当前场景', scanScene0 === scanScene1 && !doc.getElementById('sweep-sim-csv').disabled, { unchanged: scanScene0 === scanScene1, csv: !doc.getElementById('sweep-sim-csv').disabled });
+    doc.getElementById('sweep-pin').click();
     doc.querySelector('#sweep-modal [data-close]').click();
+    PL.openReport();
+    var rp = doc.getElementById('report-preview');
+    record('M40 报告预览使用语义标题/列表/表格', !!rp.querySelector('h1') && !!rp.querySelector('ul') && !!rp.querySelector('table') && !rp.querySelector('pre'), { h1: rp.querySelectorAll('h1').length, tables: rp.querySelectorAll('table').length, pre: rp.querySelectorAll('pre').length });
+    var reportDoc = PL._reportHTML();
+    record('M40 导出 HTML 含仿真表且无 pre 伪渲染', reportDoc.indexOf('<!doctype html>') === 0 && reportDoc.indexOf('仿真扫描实测') >= 0 && reportDoc.indexOf('<table>') >= 0 && reportDoc.indexOf('<pre') < 0, { bytes: reportDoc.length, tables: (reportDoc.match(/<table>/g) || []).length });
+    doc.querySelector('#report-modal [data-close]').click();
     f.remove();
 
     // 7) S16-4 iPad：小地图左置可见且不与面板叠

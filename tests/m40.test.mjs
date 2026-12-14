@@ -1,0 +1,24 @@
+// M40 报告 HTML：语义化表格、转义与独立文档回归
+import assert from 'node:assert/strict';
+import ReportHtml from '../src/report-html.js';
+let n = 0;
+const ok = (cond, msg) => { assert.ok(cond, msg); n++; };
+const md = '# 标题 <script>alert(1)</script>\n\n- A & B\n- **加粗** 与 `code`\n\n| x | 实测 |\n|---|---|\n| 1 | <2> |\n| 2 | 4 |\n\n1. 第一步\n2. 第二步';
+const html = ReportHtml.renderMarkdown(md);
+ok(html.includes('<h1>标题 &lt;script&gt;alert(1)&lt;/script&gt;</h1>'), '标题语义化且脚本标签转义');
+ok(!html.includes('<script>'), '不输出可执行脚本标签');
+ok(html.includes('<ul><li>A &amp; B</li><li><strong>加粗</strong> 与 <code>code</code></li></ul>'), '无序列表与行内格式');
+ok(html.includes('<table><thead><tr><th scope="col">x</th><th scope="col">实测</th></tr></thead>'), '表头为真正的 th');
+ok((html.match(/<tbody><tr>/g) || []).length === 1 && (html.match(/<tr>/g) || []).length === 3, '两行数据均为 tr');
+ok(html.includes('<td>&lt;2&gt;</td>'), '表格单元格 HTML 转义');
+ok(html.includes('<ol><li>第一步</li><li>第二步</li></ol>'), '有序列表');
+ok(ReportHtml.renderMarkdown('|a|b|').includes('<p>|a|b|</p>'), '缺少分隔线不误判表格');
+ok(ReportHtml.renderMarkdown('') === '', '空报告安全返回');
+const png = 'data:image/png;base64,iVBORw0KGgo=';
+const doc = ReportHtml.document(md, png, '报告 <测试>');
+ok(doc.startsWith('<!doctype html>') && doc.includes('lang="zh-CN"') && doc.includes('name="viewport"'), '完整独立 HTML 文档与移动视口');
+ok(doc.includes('<title>报告 &lt;测试&gt;</title>') && !doc.includes('<pre'), '文档标题转义且不再使用 pre 伪渲染');
+ok(doc.includes('<img class="report-image"') && doc.includes(png), '合法截图 data URL 保留');
+ok(!ReportHtml.document(md, 'javascript:alert(1)').includes('<img'), '非法截图地址不输出 img');
+ok(ReportHtml.escapeHtml('"\'&<>') === '&quot;&#39;&amp;&lt;&gt;', '五类 HTML 特殊字符完整转义');
+console.log(`m40: ${n} 项全部通过`);
