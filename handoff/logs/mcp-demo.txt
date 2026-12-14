@@ -1,0 +1,16 @@
+== Physics-Lab MCP 演示 ==
+[physics-lab-mcp] ready (stdio)
+可用 tools(18): list_presets, load_preset, list_templates, load_template, get_scene, export_scene, query_forces, get_kinematics, apply_force, set_velocity, step, run, set_air_drag, set_frictionless, list_relations, relation_curve, get_rope, set_rope
+
+[场景] 斜面滑块，受力:
+  - G 17.85 N
+  - N 15.46 N
+  - f 8.93 N
+[运动学] v= 0.00 m/s  a= 0.00 m/s²
+
+[苏格拉底素材]
+  问: 支持力 N 与重力 G 的关系？  答: N≈G·cosθ = 15.46 N，实测 N= 15.46 N
+  问: 滑块是否平衡？  答: 看 ΣF 与 a；a= 0.00 m/s²
+  问: 去掉摩擦后加速度如何变？  答: a 从 0.00 → 4.91 m/s²（增大）
+
+== 演示结束 ==

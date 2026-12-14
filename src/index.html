@@ -15,7 +15,7 @@
 <script src="vendor/matter.min.js"></script>
 <script src="report-html.js"></script>
 <script src="rope-render.js"></script>
-<script src="lab-core.js?v=3.22.0"></script>
+<script src="lab-core.js?v=3.23.0"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -1093,8 +1093,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.22.0';
+const APP_VERSION = '3.23.0';
 const APP_CHANGELOG = {
+  '3.23.0': {
+    label: '仿真扫描/语义报告/松弛绳渲染',
+    detail: '• 函数图线新增 Worker 仿真扫描：9类关系独立建场实测，散点叠解析曲线、误差摘要与实测CSV\n• 实验报告 .html/预览改真实标题/列表/表格，安全转义并附扫描实测表与截图\n• 理想松弛绳自然垂坠/共端点盘绕纯渲染，滞回防抖、链节显示与命中映射，不改物理\n• 修复画布手柄 resetInterp 作用域错误\n• 回归：Node 22套件260断言；selftest 20/20；带摩擦斜面扫描仍显式留D',
+  },
   '3.1.0': {
     label: '受力缩放/比例尺/面板受力/多选',
     detail: '• 受力箭头等比缩放(自动按最大力适配/手动px/N)，小力也清晰\n• 画布左下受力比例尺(参考N长度+当前px/N)\n• 属性面板受力分析：逐力大小N+方向°+ΣF平衡判定；多选逐个+合计\n• 多选：Shift点选/框选或顶栏多选开关(移动端)；组拖拽/删除/复制',

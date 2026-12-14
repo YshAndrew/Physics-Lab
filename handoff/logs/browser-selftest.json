@@ -1,0 +1,22 @@
+[
+  {"name":"14 预设 180 步无 NaN","pass":true,"detail":{"presets":14,"bad":[]}},
+  {"name":"S16 静态开关已移除","pass":true,"detail":{"propStatic":false}},
+  {"name":"S16 手柄缩放 1.60±0.05","pass":true,"detail":[1.6,1.6]},
+  {"name":"S16 手柄旋转 +0.50±0.05rad","pass":true,"detail":0.5},
+  {"name":"S16 受力增减不推动摇杆","pass":true,"detail":{"joyTop0":756,"joyTop1":756,"forceBlockLast":true}},
+  {"name":"S15 理想绳伸长<1%","pass":true,"detail":{"stretchPct":0,"rest":2.5,"now":2.5}},
+  {"name":"S15 自然长滑条恒定","pass":true,"detail":{"before":"2.45","after":"2.45"}},
+  {"name":"S15 链节不画受力箭头","pass":true,"detail":{"links":14}},
+  {"name":"S15 张紧绳拖拽/摇杆投影钳制","pass":true,"detail":{"dragDy":0,"joyVy":0}},
+  {"name":"M41 松弛绳弧长/垂坠且物理坐标不变","pass":true,"detail":{"length":250,"rest":250,"bow":78.72,"unchanged":true}},
+  {"name":"M41 松弛曲线显示链节可命中","pass":true,"detail":{"hit":237,"expected":237}},
+  {"name":"M38 受限视野碰边反弹不出屏","pass":true,"detail":{"flipped":true,"inside":true}},
+  {"name":"M38 无限地面下 pan 钳制","pass":true,"detail":{"groundScreenY":640,"limit":640}},
+  {"name":"M39 Worker 仿真扫描9点且符合 a=F/m","pass":true,"detail":{"points":9,"errors":[],"status":"实测 9/9 点，平均绝对误差 0.00，最大相对误差 0.0%，用时 0.0s。"}},
+  {"name":"M39 后台扫描不改写当前场景","pass":true,"detail":{"unchanged":true,"csv":true}},
+  {"name":"M40 报告预览使用语义标题/列表/表格","pass":true,"detail":{"h1":1,"tables":2,"pre":0}},
+  {"name":"M40 导出 HTML 含仿真表且无 pre 伪渲染","pass":true,"detail":{"bytes":2666,"tables":2}},
+  {"name":"S16 iPad 小地图左置不叠面板","pass":true,"detail":{"mm":[10,630,120,704],"panelLeft":754}},
+  {"name":"S16 390 宽面板 fit 无横溢","pass":true,"detail":{"panel":[120,360,380,774],"scrollW":390}},
+  {"name":"M39 390 宽扫描弹窗与新增控件 fit","pass":true,"detail":{"modal":[16,130,374,715],"scrollW":390}}
+]

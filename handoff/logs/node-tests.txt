@@ -1,0 +1,147 @@
+
+> physics-lab@3.23.0 test
+> node tests/physics-regression.test.mjs && node tests/core.test.mjs && node tests/m2.test.mjs && node tests/m4.test.mjs && node tests/m5.test.mjs && node tests/m7.test.mjs && node tests/m8.test.mjs && node tests/m9.test.mjs && node tests/m10.test.mjs && node tests/m11.test.mjs && node tests/m12.test.mjs && node tests/m13.test.mjs && node tests/m26.test.mjs && node tests/m27.test.mjs && node tests/m28.test.mjs && node tests/m29.test.mjs && node tests/m31.test.mjs && node tests/m38.test.mjs && node tests/m39.test.mjs && node tests/m40.test.mjs && node tests/m41.test.mjs && node tests/mcp.test.mjs
+
+紧急 bug 回归测试
+  ✓ bug#2 斜面实体与预览框完全一致（左斜面）
+  ✓ bug#2 斜面实体与预览框完全一致（右斜面镜像）
+  ✓ bug#2 未补偿的旧写法确实偏移（对照）
+  ✓ bug#1 静止方块支持力方向向上（修复后规则）
+  ✓ bug#1 支持力大小 ≈ mg（接触冲量换算）
+  ✓ bug#1 斜面上 N=mg·cosθ 且静摩擦沿斜面向上
+  ✓ 滑动摩擦力与相对运动方向相反（冲量约定）
+
+7 项全部通过
+lab-core 核心逻辑测试
+  ✓ 单位换算自洽: 1m≈101.94px, 冲量→N≈35.316
+  ✓ 三角形面积质心 = 顶点均值
+  ✓ createRampBody 左右斜面均与预览框一致
+  ✓ anchorWorld 随物体旋转
+  ✓ 静止方块: N≈mg 向上, 含重力 G
+  ✓ 30°斜面静止滑块: N=mg·cosθ, 静摩擦沿斜面向上
+  ✓ 弹簧拉伸: F=k·Δx 指向对方; 压缩: 背离对方
+  ✓ 单摆最低点张力 T≈mg+mv²/L（动力学反推）
+  ✓ 弹簧振子周期 ≈ 2π√(m/k)（误差<12%）
+  ✓ 自由落体: 不同质量同时落地（40步后同一高度）
+  ✓ 碰撞预设: 总动量守恒（|Σp|<0.3）
+  ✓ 牛顿第二定律: a=F/m（1s 后 v₁≈10, v₂≈5 m/s）
+  ✓ 全部 8 个预设可构建且 120 步后无 NaN
+  ✓ 序列化往返: 物体/约束/属性/弹簧k 完整保留
+  ✓ 撤销栈: push/undo/redo/截断/容量
+  ✓ 斜面克隆保持三角形（修复 B4）
+  ✓ 绳索成组: ropeId 贯穿链节与关节
+  ✓ 输入钳制: num/clamp 防御非法值
+  ✓ 空气阻力默认关: 无阻力时匀速运动不衰减
+  ✓ 线性阻力: 开启后减速且阻力方向与速度相反
+  ✓ 二次阻力: 阻力大小 ∝ v²
+  ✓ 自由落体无阻力: 清零引擎内置 frictionAir 后加速度恒定=g
+
+22 项全部通过
+M2 教学核心测试
+  ✓ decomposeAlong 沿30°方向分解水平力
+  ✓ balanceOf 平衡判定
+  ✓ matchForces 缺力/正确判定
+  ✓ 模板斜面 静止时 N=mg·cosθ、f=mg·sinθ
+  ✓ 模板斜面 讲解数值正确
+  ✓ 模板平抛 水平速度恒定=v₀
+  ✓ 模板单摆 摆长=L·PX_PER_M
+  ✓ manualForces 序列化往返保留
+
+8 项全部通过
+M4 扩展平台测试
+  ✓ registerPreset 生效且可卸载
+  ✓ registerPreset 校验缺字段抛错
+  ✓ registerPreset id 重复抛错
+  ✓ registerTemplate 生效且可卸载
+  ✓ 事件总线 on/emit/off
+  ✓ 未知事件抛错
+  ✓ 插件回调异常不拖垮 emit
+  ✓ registerForceType 登记自定义力
+
+8 项全部通过
+M5 健壮性测试
+  ✓ 丢弃 NaN/Infinity 坐标物体
+  ✓ 钳制超大坐标不崩溃
+  ✓ 过滤非法多边形顶点回退矩形
+  ✓ 非法场景数据抛错
+
+4 项全部通过
+m7: 26 项全部通过
+m8: 14 项全部通过
+m9: 9 项全部通过
+  ✓ serialize 含 pulleys 索引
+  ✓ deserialize 重建滑轮耦合
+  ✓ 恢复后 a 仍=3.27 (实测 3.27)
+  ✓ 清空后滑轮注册表自动清理
+  ✓ 注册后关系库+1
+  ✓ 自定义关系可扫描 y=2x
+  ✓ 卸载后恢复
+  ✓ 重复 id 抛错
+m10: 8 项全部通过
+  ✓ 预设14个含斜面滑轮
+  ✓ 悬挂块 a=4.905 (实测 4.90)
+  ✓ 斜面块沿斜面上滑
+  ✓ 张力 T=9.81N (实测 9.81)
+  ✓ 内置棉绳/橡皮绳/钢丝
+  ✓ 注册后+1
+  ✓ 卸载恢复
+  ✓ 重复 id 抛错
+  ✓ 超阈值断裂 (T=13.5)
+  ✓ 断一个 joint（两段合计）
+  ✓ 断后阈值清零
+  ✓ 断裂阈值序列化往返保留
+m11: 12 项全部通过
+  ✓ NaN 过滤后滑轮索引仍正确
+  ✓ NaN body 被丢弃
+  ✓ 断裂返回新 ropeId
+  ✓ 顶端断裂：下游链整体归新绳
+  ✓ 下游链节 ropeId 一致
+  ✓ 下游关节归新绳
+  ✓ 序列化往返保留新绳链节
+  ✓ 预设14个含测g
+  ✓ 反推 g=9.81 (实测 9.81)
+m12: 9 项全部通过
+  ✓ 剪断返回新 ropeId
+  ✓ 中段剪断：两段各有链节
+  ✓ 合计少一个 joint
+  ✓ 两段序列化往返保留
+  ✓ 预设14个含平衡连接体
+  ✓ 平衡 a≈0 (实测 0.00)
+  ✓ 平衡：a=0 近静止（无摩擦中性平衡）
+  ✓ T=m₂g=9.81N (实测 9.81)
+m13: 8 项全部通过
+  ✓ freefall/projectile/collision 带默认跟随 meta
+  ✓ 跟随 meta 指向真实存在的物体标签
+  ✓ 平抛/斜抛抛体默认 e=0（理想落地不弹）
+m26: 3 组断言通过
+  ✓ createCurve 分段静态且 curveId 贯穿
+  ✓ 曲面槽预设：球往复且不出界/无 NaN
+  ✓ 序列化往返保留 curveId 与 meta
+  ✓ setCurve 重建跨度/凹凸，deleteCurve 整组清空
+  ✓ 凸弧几何：段心在顶点下方材质侧
+m27: 5 组断言通过
+  ✓ setCurve 摩擦补丁贯穿全段且可序列化
+  ✓ 凸弧顶点微扰失稳滚落
+  ✓ 无摩擦槽回摆高度≥50%释放高度（定性能量互换）
+  ✓ 整组平移后 meta 中心同步且序列化往返不丢
+
+4 项全部通过
+  ✓ 14 预设 / 4 模板（含 coaster 与 tpl-curve）
+  ✓ tpl-curve 构建：已知量3条+焦点球+μ贯穿
+  ✓ tpl-curve 解析：v=√(2gh)、N=mg(3−2cos70°)
+  ✓ coaster 预设：拱顶贴弧滚落、无 NaN、默认跟随标签
+
+4 项全部通过
+m31: 21 assertions ✓
+m38: 16 项全部通过
+m39: 29 项全部通过
+m40: 14 项全部通过
+m41: 24 项全部通过
+MCP server 端到端测试
+  ✓ initialize 握手
+  ✓ tools/list 含核心工具
+  ✓ load_preset + step + query_forces 斜面 N=mg·cosθ
+  ✓ load_template 返回题目+讲解
+  ✓ set_air_drag / set_frictionless 生效
+
+5 项全部通过

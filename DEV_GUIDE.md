@@ -1,8 +1,10 @@
 # Physics-Lab 开发指导
 
 > 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
-> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（19 套件 193 断言）+ `src/selftest.html`（浏览器 13 断言）。
+> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（22 套件 260 断言）+ `src/selftest.html`（浏览器 20 断言）。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
+> 当前冻结基线：v3.23.0。`sim-scan-worker.js` 后台扫描复用同一 core；`report-html.js`/`rope-render.js` 为零依赖辅助模块。改 `lab-core.js` 后必须 bump `index.html` 的 `?v=` 与 `APP_VERSION`。
+> 仍留 D：约束-接触同环、动滑轮完整动力学、重绳/capstan/缠绕定量求解、任意曲线/曲面能量定量化。松弛垂坠仅显示层，不宣称解决重绳。
 
 ## 0. 共享底层契约（先读，所有模块都依赖）
 
@@ -231,7 +233,7 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 本地：`cd src && python3 -m http.server 8765` → http://localhost:8765/index.html（无构建）。
 - 测试：`npm test`。MCP 自检：`node tests/mcp.test.mjs`；演示：`node scripts/mcp-demo.mjs`；Node 插件示例：`node examples/plugin-example.mjs`。
 - 部署：push main 触发 Pages（workflow scope 已授权）。远程 `YshAndrew/Physics-Lab`。
-- 浏览器缓存：改 lab-core 后 bump `?v=`（当前 3.10.0）或硬 reload。
+- 浏览器缓存：改 lab-core 后 bump `?v=`（当前 3.23.0）并同步 `APP_VERSION`，或硬 reload。
 
 ### 15.3 已知限制 / 未决（交给 D/T）
 - 🔴 DeepSeek 浏览器直连 CORS 未实测；受限靠可配 baseURL 中转或本地兜底（§12.1）。
@@ -615,3 +617,45 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 2. `body.bounds` 含**速度膨胀**（Engine.update/setPosition 后 bounds 扩 velocity）：做几何半宽会高速提前反弹/钳偏；**用 `body.vertices` 的 min/max** 求半宽。
 3. 序列化必须过滤边界体（若将来恢复 static 墙方案）；当前解析方案无边界体，serializeScene 的 view_wall 过滤保留作防御。
 **验证**：m38 16 断言（钳制/反射/static 不受影响/序列化过滤）；selftest 13/13（受限 25m/s 碰边 flipped+inside、无限下 pan groundScreenY=limit）；桌面实证 837→833=limit、右 pan 地面跟随差 0、上 pan +700 自由、boxed pan/zoom 锁、切回无限边界清除。
+
+## 43. M39 仿真扫描图（v3.23.0，本轮已交付）
+
+**入口/架构**：函数图线弹窗 `#sweep-sim-run`；`LabCore.SIMULATION_SCANS` 只登记有明确测量口径的 9 类关系。`simulateScan(Matter,id,params,opts)` 每点全新 Engine/Composite，结束后清理，输出 `points/errors/elapsedMs`。Worker `src/sim-scan-worker.js` 只收结构化参数，importScripts 本地 Matter+lab-core，主页面通过进度/结果/错误消息更新 UI。
+
+**必须保持的步进顺序**：`applyCustomForces → Matter.Engine.update → enforceRopes → solvePulleys → trackAccel → checkRopeBreak`。不要直接 `Engine.run`，不要复用主场景 engine/成员/间隔。扫描仅画散点，不调用 applyScene，不修改 `S.plot.buf`。
+
+**已覆盖**：`n2-aF / n2-am / ff-vt / ff-ht / ff-vh / ramp-aθ / pend-TL / proj-Rθ / proj-Hθ`。散点与解析线同轴，图例注明实测点数；状态行给平均绝对误差/最大相对误差/耗时；`#sweep-sim-csv` 导出长表 `x,measured,theoretical,absolute_error,relative_error`。
+
+**测量坑（已踩，勿回退）**：
+1. 斜面切向量是 `(cosθ,sinθ)`；误用 `(sinθ,cosθ)` 会把正确运动测成错误加速度。长独立斜面 900px、无地面、跳过 12 步接触瞬态，μ=0 实测误差<1%。
+2. 带摩擦斜面 μ>0 触发既有静摩擦锁定，负加速度/停滑均不可信；当前直接抛错，不输出伪精确点。根治仍依赖 §24.1 约束-接触同环。
+3. 单摆有效扫描区间 L=0.5–2m；L=0.2m 时 bob 直径/短杆约束使小角周期失真，故不纳入注册域。
+4. 抛体有效角 15–85°；低角射程对单步离散敏感。自由落体 h(t) 的半隐式欧拉短时固有误差约 1%，m39 以 1.5% 上限验收，速度仍要求近零误差。
+
+**回归**：m39 29 断言；selftest 新增 Worker 9 点、场景坐标不变、390px 弹窗 fit。改关系/参数会 terminate 旧 Worker 并使旧实测失效，避免叠错参数。
+
+## 44. M40 实验报告语义 HTML（v3.23.0，本轮已交付）
+
+`src/report-html.js` 是浏览器/Node UMD 零依赖渲染器。`ReportHtml.renderMarkdown` 支持 h1–h4、段落、ul/ol、简单 Markdown 表格、粗体/行内 code；`document()` 输出独立 HTML（viewport/打印 CSS/响应式 table-wrap）。**所有文本先 escapeHtml**，只接受 PNG/JPEG base64 截图 data URL，避免自定义 label 注入 HTML。
+
+`buildReport()` 仍是 Markdown 唯一数据源，`.md` 导出不变；预览与下载共用渲染器，不再 `<pre>` 套全文。存在扫描结果时附实测/理论/绝对误差/相对误差表。`docs/API.md` 有公共函数契约。
+
+**回归**：m40 14 断言覆盖表格行列、标题/列表、脚本与五类特殊字符转义、非法图片协议、空/伪表格；selftest 检查预览 h1/ul/table、无 pre、导出含扫描表；实际浏览器点击 `.html` 下载已保存并读取成品验证。Browser Use 的 `wait_for_download` 超时但落盘文件存在时，以文件为准，不盲目重复下载。
+
+## 45. M41 松弛绳自然垂坠/盘绕纯渲染（v3.23.0，本轮已交付）
+
+`src/rope-render.js` 只计算显示像素：`shouldSlack` 用 2%/2px 进入、0.5%/0.5px 退出滞回；`drapePoints` 用二分反算 sag，使折线弧长≈自然长；共端点用向下单圈盘绕，并按 N 段弦长修正半径；`pointAt` 按弧长采样位置和切角。
+
+**边界**：只处理 `plugin.ideal` 且 slack 的 rope_group；拖拽该绳时退出垂坠，张紧后回到原约束线。**不反写 body.position/constraint.length，不进 snapshot，不宣称解决重绳张力分布。** 链节绘制、`bodyAt`、`constraintAt` 共用 `S.slackRender` 的 posMap/曲线，避免视觉和点选分离。
+
+**两个回归口径**：无限地面 static ground 会随相机平移（§42），“物理不变”断言只比较非静态体；命中测试必须取当前帧 posMap，不能用 8 帧前旧点。实测竖直松弛 rest=250px、显示 length=250px、横向 bow=78.72px，动态体坐标不变，链节命中 id 一致。
+
+**回归**：m41 24 断言；selftest 20/20；手柄 `resetInterp` 原局部作用域 bug 已提升为全局函数，控制台复测无脚本异常。
+
+## 46. 本轮无人值守交接与 GPT Plus 留存项（2026-12-14）
+
+- 本地回滚提交：`9f33ead`（M39）、`4773783`（M40）、`881e79d`（M41）；文档/版本在后续提交。未执行 `git push`、PR、merge。
+- `npm ci` 成功，**未启用 selftest 降级**；selftest 是额外交互门禁而非 npm 失败替代。最终 Node 22 套件 260 断言、浏览器 20/20。
+- 当前工具目录无可指定 **DeepSeek v4.1 flash** 的子代理接口；未用其他模型冒充，也未让任何子代理修改核心。主代理独立完成测试与回归。
+- **留 GPT Plus 只做最高耦合核心**：§24.1 约束-接触同环 🔴；§30.1 动滑轮完整动力学 🔴；重绳质量分布/capstan/缠绕定量求解与 §35 曲面能量定量子步 🟡。这些不是“三次失败 BLOCKED”，而是本轮规划时主动排除、未开始，状态表须写 NOT_STARTED/DEFERRED。
+- 下一接手者先跑 `npm ci && npm test` 和 http 下 selftest，再读本报告包内状态表与本地 diff；不要重开已交付 M39–M41。

@@ -72,6 +72,9 @@ LabCore.registerTemplate({
 | `applyForce(id, fx, fy)` | 设恒力（N），触发 force:change |
 | `setVelocity(id, vx, vy)` | 设初速（m/s） |
 | `step()` / `play()` / `pause()` | 单步/播放/暂停 |
+| `openSweep()` / `openReport()` | 打开函数扫描/实验报告弹窗 |
+| `SIMULATION_SCANS` | 可仿真实测的关系注册表（其余关系仅解析曲线） |
+| `_sweep()` / `_slack()` | 扫描与松弛绳只读诊断（供浏览器回归/插件检查） |
 | `setAirDrag(on, k?, model?)` / `setFrictionless(on)` | 理想化开关 |
 
 ## 5. 场景 schema v2（序列化契约）
@@ -93,3 +96,34 @@ LabCore.registerTemplate({
 - 弹簧 `stiffness=0` 是陷阱，用 `0.0001`+胡克换算。**理想绳例外**：`rope_joint` 的 stiffness=0 + `plugin.ideal=true` 是故意设计（Matter 链式 stiff=1 病态），由 `enforceRopes` 运动学求解器独占；每步 `Engine.update` 后必须调 `enforceRopes`（index/MCP/tests 已接）。
 - 引擎默认 `frictionAir=0.01` 暗中阻尼，`applyCustomForces` 每步清零（单一来源）。
 - 静态 body `mass=Infinity`，受力/运动学计算需守卫。
+
+## 8. 仿真扫描与报告/绳渲染辅助（v3.23）
+
+### `LabCore.SIMULATION_SCANS / simulateScan(Matter, relationId, params?, opts?)`
+
+```js
+const result = LabCore.simulateScan(Matter, 'n2-aF', { m: 2 }, {
+  samples: 9,                 // 钳制 3–21；缺省用注册表 defaultSamples
+  onProgress(done, total) {}, // Worker 据此发进度，Node 可省略
+});
+// result: { relationId, points:[{x,y,expected,error,relativeError}],
+//           errors:[{x,message}], samples, elapsedMs }
+```
+
+- 支持 `n2-aF / n2-am / ff-vt / ff-ht / ff-vh / ramp-aθ / pend-TL / proj-Rθ / proj-Hθ`；注册表给出各关系安全测量区间。
+- 每个样本创建并清理独立 Engine；步进顺序与 app/MCP 相同，绝不引用主页面场景。
+- `ramp-aθ` 当前只接受 `μ=0`。`μ>0` 会明确抛出“静摩擦锁定”错误，不输出伪精确点；根治依赖约束-接触同环。
+- 浏览器 UI 由 `src/sim-scan-worker.js` 调用；自定义关系只有解析函数时不必强行加入扫描注册表。
+
+### `ReportHtml`（`src/report-html.js`，UMD）
+
+- `escapeHtml(value)`：转义 `& < > " '`。
+- `renderMarkdown(md)`：支持 1–4 级标题、段落、无序/有序列表、GFM 风格简单表格、`**粗体**` 与行内 code；返回语义 HTML。
+- `document(md, screenshotDataUrl?, title?)`：生成带移动视口/打印 CSS 的独立 HTML；只接受 PNG/JPEG base64 截图地址，其他协议丢弃。
+
+### `RopeRender`（`src/rope-render.js`，UMD）
+
+- `shouldSlack(active, spanPx, restPx)`：2%/2px 进入、0.5%/0.5px 退出滞回。
+- `drapePoints(a, b, restPx, count?)`：返回 `{points,length,sag,coiled}`；普通松弛用二分反算显示弧长，共端点用折线弦长修正的盘绕。
+- `pointAt(points, t)`：按弧长比例取显示点与切线角，供链节绘制/命中共用。
+- 这些函数**仅返回显示几何**，不得回写 `body.position`、约束长度或场景快照。

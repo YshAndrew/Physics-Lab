@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.23.0 (2026-12-14)
+
+M39 仿真扫描图 + M40 报告语义 HTML + M41 松弛绳纯渲染。
+
+- **仿真扫描图**：`LabCore.SIMULATION_SCANS / simulateScan` 支持牛二、自由落体、无摩擦斜面、小角单摆和抛体共 9 类关系；每点全新 Engine，与主程序/MCP 同步使用 `applyCustomForces → Engine.update → enforceRopes → solvePulleys → trackAccel → checkRopeBreak` 步进顺序。`src/sim-scan-worker.js` 后台执行，可取消、显示进度；散点叠解析曲线、误差摘要、实测 CSV，不改写当前场景。带摩擦斜面因既有 Matter 静摩擦锁定显式拒绝失真结果，留约束-接触同环攻坚。
+- **实验报告**：新增零依赖 `src/report-html.js`，Markdown 子集真正渲染为标题、列表、响应式表格；预览与下载共用渲染器，文本安全转义，合法 PNG/JPEG data URL 截图保留；报告自动附仿真实测/理论/绝对误差/相对误差表，`.md` 导出不变。实际浏览器下载已落盘核验。
+- **松弛绳**：新增 `src/rope-render.js`，按自然长反算显示弧长，支持水平/竖直垂坠和共端点盘绕；2%进入/0.5%退出滞回，拖拽时退出纯渲染。链节绘制和 `bodyAt/constraintAt` 命中共用曲线映射；不反写物理位置、不进入序列化。
+- **既有 bug 最小修复**：`resetInterp` 从属性面板局部作用域提升为全局函数，消除画布手柄缩放/旋转控制台异常。
+- **测试**：新增 m39（29）、m40（14）、m41（24），Node **22 套件 260 断言**；`selftest.html` 扩至 **20/20 PASS**，新增 Worker、场景隔离、报告语义、移动弹窗、松弛绳弧长/物理稳定/命中。`npm ci` 成功，无网络降级。
+- **未做远端操作**：全部改动仅本地 commit；DeepSeek v4.1 flash 子代理接口在当前环境不可用，未以其他模型冒充，主流程测试已独立完成。
+
+
 ## 3.22.0 (2026-12-13)
 
 M38 画布双模式（默认无限地面）。
