@@ -849,7 +849,10 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <button id="sweep-clear" class="mini-btn" title="清空已保留曲线">清空叠画</button>
         <button id="sweep-png" class="mini-btn">导出PNG</button>
         <button id="sweep-csv" class="mini-btn" title="导出叠画曲线数据（x+当前+各保留曲线）">导出CSV</button>
+        <button id="sweep-sim-run" class="mini-btn" title="在 Web Worker 中批量重建独立场景并测量，实测散点叠加当前解析曲线">▶ 运行仿真扫描</button>
+        <button id="sweep-sim-csv" class="mini-btn" disabled title="导出仿真实测值、理论值与误差">导出实测CSV</button>
       </div>
+      <div id="sweep-sim-status" class="muted" role="status" aria-live="polite" style="font-size:11px;margin-top:6px;min-height:18px;">支持的关系可运行后台仿真扫描；实测点不会驱动画布中的当前场景。</div>
       <div id="sweep-legend" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;"></div>
     </div>
   </div>
@@ -1125,7 +1128,7 @@ const S = {
   simTime: 0,
   // M7 关系图线：实时 X-Y 采样 + 关系函数扫描
   plot: { open: false, x: 't', y: 'v', buf: [], max: 1500, hold: false, origin: null },
-  sweep: { rel: 'n2-aF', params: {}, ghost: null, history: [], hl: null },
+  sweep: { rel: 'n2-aF', params: {}, ghost: null, history: [], hl: null, sim: null, simRunning: false, simWorker: null, simSeq: 0, simStatus: '' },
   ropeDefaults: { segLen: 0.16, stiffness: 1, damping: 0.1, density: 0.02, radius: 4, mode: 'virtual' }, // 理想轻质不可拉伸细绳（题目默认）
   showTension: true,
   tool: 'select',
@@ -1751,6 +1754,7 @@ function gizmoHit(sp) {
   }
   return null;
 }
+function resetInterp(bb) { if (!bb) return; const pl = bb.plugin || (bb.plugin = {}); pl._px = bb.position.x; pl._py = bb.position.y; pl._pa = bb.angle; }
 function applyGizmo(wp) {
   const g = S.gizmo, b = S.selected, M = window.Matter;
   if (!b) return;
@@ -2444,9 +2448,11 @@ function setupUI() {
   });
   $('sweep-clear').addEventListener('click', () => { S.sweep.history = []; S.sweep.hl = null; sweepRenderChips(); sweepDraw(); });
   $('sweep-csv').addEventListener('click', sweepCSV);
+  $('sweep-sim-run').addEventListener('click', sweepRunSimulation);
+  $('sweep-sim-csv').addEventListener('click', sweepSimCSV);
   $('plot-hold').addEventListener('click', () => { S.plot.hold = !S.plot.hold; $('plot-hold').textContent = S.plot.hold ? '继续记录' : '暂停记录'; $('plot-hold').classList.toggle('toggled', S.plot.hold); });
   LC.RELATIONS.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; $('sweep-rel').appendChild(o); });
-  $('sweep-rel').addEventListener('change', e => { S.sweep.rel = e.target.value; S.sweep.params = {}; S.sweep.ghost = null; S.sweep.history = []; S.sweep.hl = null; sweepRenderChips(); sweepBuildParams(); sweepDraw(); });
+  $('sweep-rel').addEventListener('change', e => { sweepResetSimulation(); S.sweep.rel = e.target.value; S.sweep.params = {}; S.sweep.ghost = null; S.sweep.history = []; S.sweep.hl = null; sweepRenderChips(); sweepBuildParams(); sweepUpdateSimUI(); sweepDraw(); });
   $('btn-sweep').addEventListener('click', openSweep);
   $('m-btn-sweep').addEventListener('click', openSweep);
 
@@ -2620,7 +2626,7 @@ function setupPropertyPanel() {
 
   // 位置 / 角度 / 尺寸（尺寸重建刚体）
   const PXM = LC.PX_PER_M;
-  const resetInterp = bb => { const pl = bb.plugin || (bb.plugin = {}); pl._px = bb.position.x; pl._py = bb.position.y; pl._pa = bb.angle; };
+  // resetInterp 为全局函数：画布手柄与属性面板共用，避免手柄路径作用域外引用。
   function bindNum(id, fn, push) {
     $(id).addEventListener('change', () => {
       if (!b()) return;
@@ -4071,6 +4077,11 @@ function drawXY(cv, series, opts) {
   ctx.textAlign = 'right'; ctx.fillText(opts.xLabel, W - R, H - 6);
   ctx.textAlign = 'left'; ctx.fillText(opts.yLabel, L + 2, T + 2);
   series.forEach(s => {
+    if (s.scatter) {
+      ctx.fillStyle = s.color; ctx.strokeStyle = 'hsla(215,40%,10%,0.85)'; ctx.lineWidth = 1;
+      s.pts.forEach(p => { ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), s.radius || 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+      return;
+    }
     if (s.pts.length < 2) return;
     ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.6;
     ctx.setLineDash(s.dash || []);
@@ -4094,7 +4105,9 @@ function drawXY(cv, series, opts) {
     opts.legend.forEach((l, i) => {
       const cy = ly + 12 + i * 14;
       ctx.strokeStyle = l.color; ctx.lineWidth = 2; ctx.setLineDash(l.dash || []);
-      ctx.beginPath(); ctx.moveTo(lx + 6, cy - 3); ctx.lineTo(lx + 22, cy - 3); ctx.stroke(); ctx.setLineDash([]);
+      if (l.scatter) { ctx.fillStyle = l.color; ctx.beginPath(); ctx.arc(lx + 14, cy - 3, 3.2, 0, Math.PI * 2); ctx.fill(); }
+      else { ctx.beginPath(); ctx.moveTo(lx + 6, cy - 3); ctx.lineTo(lx + 22, cy - 3); ctx.stroke(); }
+      ctx.setLineDash([]);
       ctx.fillStyle = 'hsl(210,15%,85%)'; ctx.textAlign = 'left';
       ctx.fillText(l.label, lx + 27, cy);
     });
@@ -4113,6 +4126,65 @@ function drawPlot() {
   $('plot-body').textContent = '对象：' + (b ? (b.label || ('物体' + b.id)) : '无可动物体') + (S.selected ? '（选中）' : '（默认首个可动物体）');
   $('plot-read').textContent = last ? ('x=' + fmtN(last.x) + ' ' + qx.unit + '　y=' + fmtN(last.y) + ' ' + qy.unit + '　(' + P.buf.length + ' 点)') : '播放后开始记录';
 }
+function sweepUpdateSimUI() {
+  const P = S.sweep, spec = LC.SIMULATION_SCANS[P.rel];
+  const run = $('sweep-sim-run');
+  run.disabled = !spec || P.simRunning;
+  run.textContent = P.simRunning ? '取消扫描' : '▶ 运行仿真扫描';
+  run.disabled = !spec; // 运行中也保留可取消能力
+  run.title = spec ? spec.label + '；样本区间 ' + spec.domain.min + '–' + spec.domain.max + '，后台独立建场，不影响当前场景' : '该关系只有解析曲线，尚无明确的仿真测量口径';
+  $('sweep-sim-csv').disabled = !P.sim || !P.sim.points.length;
+  if (!P.simRunning && !P.sim) $('sweep-sim-status').textContent = spec
+    ? spec.label + '：默认 ' + spec.defaultSamples + ' 点，测量区间 ' + spec.domain.min + '–' + spec.domain.max + '。'
+    : '该关系暂不支持仿真扫描；解析曲线仍可使用。';
+}
+function sweepResetSimulation() {
+  const P = S.sweep; P.simSeq++;
+  if (P.simWorker) { P.simWorker.terminate(); P.simWorker = null; }
+  P.sim = null; P.simRunning = false;
+  sweepUpdateSimUI();
+}
+function sweepRunSimulation() {
+  const P = S.sweep, spec = LC.SIMULATION_SCANS[P.rel];
+  if (!spec) return;
+  if (P.simRunning) { sweepResetSimulation(); $('sweep-sim-status').textContent = '已取消仿真扫描。'; return; }
+  if (typeof Worker === 'undefined') { $('sweep-sim-status').textContent = '当前浏览器不支持 Web Worker，未运行扫描。'; return; }
+  sweepResetSimulation();
+  const id = ++P.simSeq, cur = LC.relationCurve(P.rel, P.params);
+  P.simRunning = true; $('sweep-sim-status').textContent = '后台扫描准备中…'; sweepUpdateSimUI();
+  const worker = new Worker('sim-scan-worker.js'); P.simWorker = worker;
+  worker.onmessage = e => {
+    const d = e.data || {}; if (d.id !== id || id !== P.simSeq) return;
+    if (d.type === 'progress') { $('sweep-sim-status').textContent = '后台扫描中 ' + d.done + '/' + d.total + '（可取消）'; return; }
+    P.simRunning = false;
+    if (P.simWorker) { P.simWorker.terminate(); P.simWorker = null; }
+    if (d.type === 'error') {
+      $('sweep-sim-status').textContent = '扫描未完成：' + d.message;
+    } else {
+      P.sim = d.result;
+      const valid = P.sim.points.filter(p => Math.abs(p.expected) > 1e-6);
+      const maxRel = valid.length ? Math.max(...valid.map(p => p.relativeError)) : 0;
+      const mae = P.sim.points.length ? P.sim.points.reduce((s, p) => s + p.error, 0) / P.sim.points.length : 0;
+      $('sweep-sim-status').textContent = '实测 ' + P.sim.points.length + '/' + P.sim.samples + ' 点，平均绝对误差 ' + fmtN(mae) + '，最大相对误差 ' + (maxRel * 100).toFixed(1) + '%，用时 ' + (P.sim.elapsedMs / 1000).toFixed(1) + 's' + (P.sim.errors.length ? '；失败点已省略' : '') + '。';
+      sweepDraw();
+    }
+    sweepUpdateSimUI();
+  };
+  worker.onerror = e => {
+    if (id !== P.simSeq) return;
+    P.simRunning = false; P.simWorker = null;
+    $('sweep-sim-status').textContent = 'Worker 启动/运行失败：' + (e.message || '未知错误');
+    sweepUpdateSimUI();
+  };
+  worker.postMessage({ type: 'run', id, relationId: P.rel, params: cur ? cur.params : P.params, samples: spec.defaultSamples });
+}
+function sweepSimCSV() {
+  const sim = S.sweep.sim; if (!sim) return;
+  const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const lines = ['relation,x,measured,theoretical,absolute_error,relative_error'];
+  sim.points.forEach(p => lines.push([q(sim.relationId), p.x, p.y, p.expected, p.error, p.relativeError].join(',')));
+  download(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }), 'physics-simulation-scan.csv');
+}
 function sweepBuildParams() {
   const r = LC.RELATIONS.find(r => r.id === S.sweep.rel);
   const box = $('sweep-params'); box.innerHTML = '';
@@ -4122,6 +4194,7 @@ function sweepBuildParams() {
     row.innerHTML = '<label style="min-width:76px">' + p.label + '</label><input type="range" min="' + p.min + '" max="' + p.max + '" step="' + p.step + '" value="' + val + '" style="flex:1"><span class="value-mono" style="min-width:64px;text-align:right;font-size:11px">' + fmtN(val) + ' ' + p.unit + '</span>';
     const input = row.querySelector('input'), span = row.querySelector('span');
     input.addEventListener('input', () => {
+      sweepResetSimulation();
       const prev = LC.relationCurve(S.sweep.rel, S.sweep.params);
       S.sweep.ghost = prev ? prev.points : null; // 保留上一条曲线作对比
       S.sweep.params[p.key] = LC.num(input.value, p.def);
@@ -4131,6 +4204,7 @@ function sweepBuildParams() {
     });
     box.appendChild(row);
   });
+  sweepUpdateSimUI();
 }
 const SWEEP_COLORS = ['hsl(45 90% 60%)', 'hsl(205 80% 62%)', 'hsl(280 70% 66%)', 'hsl(20 90% 62%)'];
 function sweepParamLabel(params) {
@@ -4179,6 +4253,11 @@ function sweepDraw() {
   const curOn = hl === 'cur', curDim = hl != null && !curOn;
   series.push({ pts: cur.points, color: curDim ? sweepFade('hsl(150 70% 55%)') : 'hsl(150 70% 55%)', width: curOn ? 3 : 2 });
   legend.push({ color: curDim ? sweepFade('hsl(150 70% 55%)') : 'hsl(150 70% 55%)', label: '当前 ' + sweepParamLabel(cur.params) });
+  if (S.sweep.sim && S.sweep.sim.relationId === S.sweep.rel) {
+    const simColor = 'hsl(20 90% 62%)';
+    series.push({ pts: S.sweep.sim.points, color: simColor, scatter: true, radius: 3.6 });
+    legend.push({ color: simColor, label: '仿真实测 (' + S.sweep.sim.points.length + '点)', scatter: true });
+  }
   drawXY($('sweep-canvas'), series, { zero: true, xLabel: cur.rel.x.label + ' / ' + cur.rel.x.unit, yLabel: cur.rel.y.label + ' / ' + cur.rel.y.unit, legend });
   const ps = cur.rel.params.map(p => p.key + '=' + fmtN(cur.params[p.key])).join('，');
   $('sweep-formula').textContent = cur.rel.formula + (ps ? '　（' + ps + '）' : '');
@@ -4558,7 +4637,7 @@ function bodyById(idOrLabel) {
 window.PhysicsLab = {
   version: APP_VERSION,
   core: LC,
-  QUANTITIES: LC.QUANTITIES, RELATIONS: LC.RELATIONS, relationCurve: LC.relationCurve,
+  QUANTITIES: LC.QUANTITIES, RELATIONS: LC.RELATIONS, relationCurve: LC.relationCurve, SIMULATION_SCANS: LC.SIMULATION_SCANS,
   getPlot: () => ({ x: S.plot.x, y: S.plot.y, t: S.simTime, points: S.plot.buf.slice() }),
   openPlot: on => togglePlot(on), openSweep: () => openSweep(),
   ropeInfo: id => LC.ropeInfo(S.engine, id),
@@ -4598,6 +4677,7 @@ window.PhysicsLab = {
   setViewMode: m => setViewMode(m), viewMode: () => S.viewMode,
   _cam: () => ({ x: S.camera.x, y: S.camera.y, zoom: S.camera.zoom, mode: S.viewMode }), // M38 自动化诊断
   _gizmo: () => S.gizmo ? { cx: S.gizmo.cx, cy: S.gizmo.cy, mode: S.gizmo.mode, sx: S.gizmo.sx, sy: S.gizmo.sy } : null, // 手柄诊断
+  _sweep: () => ({ rel: S.sweep.rel, running: S.sweep.simRunning, sim: S.sweep.sim, status: $('sweep-sim-status').textContent }), // M39 Worker 回归诊断
 };
 
 /* ---------------- 启动 ---------------- */

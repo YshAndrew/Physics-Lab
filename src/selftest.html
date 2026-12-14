@@ -189,6 +189,20 @@
     var gs = g0.position.y * cam1.zoom + cam1.y;
     record('M38 无限地面下 pan 钳制', gs >= 800 - 161, { groundScreenY: Math.round(gs), limit: 640 });
     win.Element.prototype.setPointerCapture = shim2;
+
+    // 6d) M39 仿真扫描：Worker 实测点 + 不污染当前场景
+    PL.loadPreset('ramp'); PL.pause();
+    var scanScene0 = JSON.stringify(PL.bodies().map(function(b){ return [b.id, b.position.x, b.position.y, b.angle]; }));
+    PL.openSweep();
+    var sr = doc.getElementById('sweep-rel'); sr.value = 'n2-aF'; sr.dispatchEvent(new win.Event('change', { bubbles: true }));
+    doc.getElementById('sweep-sim-run').click();
+    for (var sw = 0; sw < 300 && PL._sweep().running; sw++) await frames(win, 2);
+    var scan = PL._sweep().sim;
+    var scanOK = scan && scan.relationId === 'n2-aF' && scan.points.length === 9 && scan.errors.length === 0 && Math.max.apply(null, scan.points.filter(function(p){ return Math.abs(p.expected) > 1e-6; }).map(function(p){ return p.relativeError; })) < 1e-6;
+    record('M39 Worker 仿真扫描9点且符合 a=F/m', !!scanOK, scan ? { points: scan.points.length, errors: scan.errors, status: PL._sweep().status } : { status: PL._sweep().status });
+    var scanScene1 = JSON.stringify(PL.bodies().map(function(b){ return [b.id, b.position.x, b.position.y, b.angle]; }));
+    record('M39 后台扫描不改写当前场景', scanScene0 === scanScene1 && !doc.getElementById('sweep-sim-csv').disabled, { unchanged: scanScene0 === scanScene1, csv: !doc.getElementById('sweep-sim-csv').disabled });
+    doc.querySelector('#sweep-modal [data-close]').click();
     f.remove();
 
     // 7) S16-4 iPad：小地图左置可见且不与面板叠
@@ -211,6 +225,9 @@
     await frames(wp, 30);
     var pr = dp.getElementById('prop-panel').getBoundingClientRect();
     record('S16 390 宽面板 fit 无横溢', pr.right <= 391 && pr.bottom <= 845 && dp.documentElement.scrollWidth <= 390, { panel: [Math.round(pr.left), Math.round(pr.top), Math.round(pr.right), Math.round(pr.bottom)], scrollW: dp.documentElement.scrollWidth });
+    PP.openSweep(); await frames(wp, 3);
+    var sm = dp.querySelector('#sweep-modal .panel').getBoundingClientRect();
+    record('M39 390 宽扫描弹窗与新增控件 fit', sm.left >= 0 && sm.right <= 391 && sm.bottom <= 845 && dp.documentElement.scrollWidth <= 390, { modal: [Math.round(sm.left), Math.round(sm.top), Math.round(sm.right), Math.round(sm.bottom)], scrollW: dp.documentElement.scrollWidth });
     fp.remove();
 
     var passN = results.filter(function(r){ return r.pass; }).length;

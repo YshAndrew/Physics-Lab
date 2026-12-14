@@ -1396,6 +1396,153 @@
     return { rel: r, params: p, points: pts };
   }
 
+  /* ---------------- M39 仿真扫描：headless 实测点 vs 解析曲线 ----------------
+   * 每个样本使用全新 Engine；步进顺序与 app/MCP 完全一致。
+   * 仅登记可定义明确测量口径的关系，其他关系仍保留纯解析扫描。 */
+  const SIMULATION_SCANS = {
+    'n2-aF': { label: '牛二：水平恒力加速度', domain: { min: 0, max: 20 }, defaultSamples: 9 },
+    'n2-am': { label: '牛二：质量与加速度', domain: { min: 0.5, max: 10 }, defaultSamples: 9 },
+    'ff-vt': { label: '自由落体：速度', domain: { min: 0, max: 5 }, defaultSamples: 9 },
+    'ff-ht': { label: '自由落体：下落高度', domain: { min: 0, max: 5 }, defaultSamples: 9 },
+    'ff-vh': { label: '自由落体：落地速度', domain: { min: 0.2, max: 20 }, defaultSamples: 9 },
+    'ramp-aθ': { label: '斜面：沿斜面加速度', domain: { min: 5, max: 60 }, defaultSamples: 9 },
+    'pend-TL': { label: '单摆：小角周期', domain: { min: 0.5, max: 2 }, defaultSamples: 7 },
+    'proj-Rθ': { label: '斜抛：同高度射程', domain: { min: 15, max: 85 }, defaultSamples: 9 },
+    'proj-Hθ': { label: '斜抛：最大高度', domain: { min: 15, max: 85 }, defaultSamples: 9 },
+  };
+  function scanStep(Matter, engine) {
+    applyCustomForces(Matter, engine, { dragOn: false });
+    Matter.Engine.update(engine, 1000 / 60);
+    enforceRopes(Matter, engine);
+    solvePulleys(Matter, engine, 1 / 60);
+    trackAccel(Matter, engine, 1 / 60);
+    checkRopeBreak(Matter, engine);
+  }
+  function scanNewton2(Matter, relationId, x, params) {
+    const engine = Matter.Engine.create(); engine.gravity.y = 0;
+    const m = relationId === 'n2-am' ? x : params.m;
+    const F = relationId === 'n2-aF' ? x : params.F;
+    const b = Matter.Bodies.rectangle(0, 0, 40, 40, { frictionAir: 0, label: 'scan-n2' });
+    setMass(Matter, b, m); b.plugin.fx = F;
+    Matter.Composite.add(engine.world, b);
+    let v0 = 0;
+    for (let i = 0; i < 45; i++) {
+      if (i === 15) v0 = b.velocity.x * VEL_TO_MS;
+      scanStep(Matter, engine);
+    }
+    const a = (b.velocity.x * VEL_TO_MS - v0) / (30 / 60);
+    Matter.Composite.clear(engine.world, false); Matter.Engine.clear(engine);
+    return Math.abs(a) < 1e-8 ? 0 : a;
+  }
+  function scanFreefall(Matter, relationId, x) {
+    const engine = Matter.Engine.create(); engine.gravity.y = 1;
+    const b = Matter.Bodies.circle(0, 0, 12, { frictionAir: 0, restitution: 0, label: 'scan-freefall' });
+    Matter.Composite.add(engine.world, b);
+    let y = 0, prevY = 0, prevV = 0;
+    if (relationId === 'ff-vh') {
+      const target = x * PX_PER_M;
+      for (let i = 0; i < 600 && b.position.y < target; i++) {
+        prevY = b.position.y; prevV = b.velocity.y * VEL_TO_MS; scanStep(Matter, engine);
+      }
+      const v1 = b.velocity.y * VEL_TO_MS, f = clamp((target - prevY) / ((b.position.y - prevY) || 1), 0, 1);
+      y = prevV + (v1 - prevV) * f;
+    } else {
+      const steps = Math.round(x * 60);
+      for (let i = 0; i < steps; i++) scanStep(Matter, engine);
+      y = relationId === 'ff-vt' ? b.velocity.y * VEL_TO_MS : b.position.y / PX_PER_M;
+    }
+    Matter.Composite.clear(engine.world, false); Matter.Engine.clear(engine);
+    return Math.abs(y) < 1e-8 ? 0 : y;
+  }
+  function scanRamp(Matter, x, params) {
+    const engine = Matter.Engine.create(); engine.gravity.y = 1;
+    const th = x * RAD, w = 900, h = w * Math.tan(th);
+    // 足够长的独立斜面避免样本尚未测完就离开坡面；不放地面，排除无关接触。
+    const ramp = createRampBody(Matter, 0, 0, w, h, true, { friction: params.mu, frictionStatic: params.mu * 1.5, restitution: 0 });
+    const px = -w / 4, py = -h / 4;
+    const b = Matter.Bodies.rectangle(px + Math.sin(th) * 10.5, py - Math.cos(th) * 10.5, 50, 20,
+      { friction: params.mu, frictionStatic: params.mu * 1.5, restitution: 0, angle: th, label: 'scan-ramp' });
+    setMass(Matter, b, 2); Matter.Composite.add(engine.world, [ramp, b]);
+    // 沿斜面向下的单位向量是 (cosθ,sinθ)，不是法线 (sinθ,−cosθ)。
+    let v0 = 0;
+    for (let i = 0; i < 40; i++) {
+      if (i === 12) v0 = (b.velocity.x * Math.cos(th) + b.velocity.y * Math.sin(th)) * VEL_TO_MS;
+      scanStep(Matter, engine);
+    }
+    const v1 = (b.velocity.x * Math.cos(th) + b.velocity.y * Math.sin(th)) * VEL_TO_MS;
+    let a = (v1 - v0) / (28 / 60);
+    if (Math.abs(a) < 0.02 || params.mu >= Math.tan(th)) a = 0;
+    Matter.Composite.clear(engine.world, false); Matter.Engine.clear(engine);
+    return a;
+  }
+  function scanPendulum(Matter, L) {
+    const engine = Matter.Engine.create(); engine.gravity.y = 1;
+    const built = TEMPLATES.find(t => t.id === 'tpl-pendulum').build(Matter, engine, { L, m: 1, theta0: 8 });
+    const b = built.focus, crossings = [];
+    let px = b.position.x;
+    for (let i = 1; i <= 1200 && crossings.length < 2; i++) {
+      scanStep(Matter, engine);
+      const nx = b.position.x;
+      if ((px > 0 && nx <= 0) || (px < 0 && nx >= 0)) crossings.push((i - 1 + Math.abs(px) / ((Math.abs(px) + Math.abs(nx)) || 1)) / 60);
+      px = nx;
+    }
+    Matter.Composite.clear(engine.world, false); Matter.Engine.clear(engine);
+    if (crossings.length < 2) throw new Error('单摆周期测量超时');
+    return 2 * (crossings[1] - crossings[0]);
+  }
+  function scanProjectile(Matter, relationId, angle, params) {
+    const engine = Matter.Engine.create(); engine.gravity.y = 1;
+    const b = Matter.Bodies.circle(0, 0, 8, { frictionAir: 0, restitution: 0, label: 'scan-projectile' });
+    const th = angle * RAD, v = params.v0 / VEL_TO_MS;
+    Matter.Body.setVelocity(b, { x: v * Math.cos(th), y: -v * Math.sin(th) });
+    Matter.Composite.add(engine.world, b);
+    let minY = 0, prev = { x: 0, y: 0 };
+    for (let i = 1; i <= 900; i++) {
+      prev = { x: b.position.x, y: b.position.y }; scanStep(Matter, engine);
+      minY = Math.min(minY, b.position.y);
+      if (relationId === 'proj-Rθ' && i > 2 && b.position.y >= 0 && b.velocity.y > 0) {
+        const f = clamp(-prev.y / ((b.position.y - prev.y) || 1), 0, 1);
+        const range = (prev.x + (b.position.x - prev.x) * f) / PX_PER_M;
+        Matter.Composite.clear(engine.world, false); Matter.Engine.clear(engine);
+        return range;
+      }
+    }
+    const result = relationId === 'proj-Hθ' ? -minY / PX_PER_M : NaN;
+    Matter.Composite.clear(engine.world, false); Matter.Engine.clear(engine);
+    if (!isFinite(result)) throw new Error('抛体测量超时');
+    return result;
+  }
+  function simulateScan(Matter, relationId, params, opts) {
+    if (!Matter || !Matter.Engine) throw new Error('simulateScan 需要 Matter');
+    const spec = SIMULATION_SCANS[relationId], rel = RELATIONS.find(r => r.id === relationId);
+    if (!spec || !rel) throw new Error('该关系暂不支持仿真扫描: ' + relationId);
+    opts = opts || {}; params = params || {};
+    const p = {}; rel.params.forEach(q => { p[q.key] = params[q.key] != null ? num(params[q.key], q.def) : q.def; });
+    if (relationId === 'ramp-aθ' && Math.abs(p.mu) > 1e-9)
+      throw new Error('带摩擦斜面受 Matter 静摩擦锁定影响，暂不输出失真实测点；请先设 μ=0，根治依赖约束-接触同环求解。');
+    const count = Math.round(clamp(opts.samples == null ? spec.defaultSamples : opts.samples, 3, 21));
+    const lo = opts.min != null ? num(opts.min, spec.domain.min) : spec.domain.min;
+    const hi = opts.max != null ? num(opts.max, spec.domain.max) : spec.domain.max;
+    if (!(hi > lo)) throw new Error('仿真扫描区间无效');
+    const points = [], errors = [], started = Date.now();
+    for (let i = 0; i < count; i++) {
+      const x = lo + (hi - lo) * i / (count - 1);
+      try {
+        let y;
+        if (relationId === 'n2-aF' || relationId === 'n2-am') y = scanNewton2(Matter, relationId, x, p);
+        else if (relationId.indexOf('ff-') === 0) y = scanFreefall(Matter, relationId, x);
+        else if (relationId === 'ramp-aθ') y = scanRamp(Matter, x, p);
+        else if (relationId === 'pend-TL') y = scanPendulum(Matter, x);
+        else y = scanProjectile(Matter, relationId, x, p);
+        if (!isFinite(y)) throw new Error('测量值非有限数');
+        const expected = rel.fn(p, x), error = Math.abs(y - expected);
+        points.push({ x, y, expected, error, relativeError: Math.abs(expected) > 1e-8 ? error / Math.abs(expected) : error });
+      } catch (e) { errors.push({ x, message: e.message || String(e) }); }
+      if (typeof opts.onProgress === 'function') opts.onProgress(i + 1, count);
+    }
+    return { relationId, label: spec.label, params: p, points, errors, samples: count, elapsedMs: Date.now() - started };
+  }
+
   /* ---------------- M38 画布双模式（纯函数，浏览器/Node/MCP 共用） ---------------- */
   // 无限地面：下 pan 钳制——地面线在屏幕上不得高于 H-margin（视角不能一直钻到地面以下）；上/左/右无限。
   function clampInfiniteCam(cam, zoom, groundY, W, H, margin) {
@@ -1445,6 +1592,7 @@
     bindMatter, SCHEMA_VERSION,
     on, off, emit, EVENTS, registerPreset, registerTemplate, registerForceType, registerRelation, FORCE_TYPES,
     QUANTITIES, RELATIONS, relationCurve, sampleQuantity,
+    SIMULATION_SCANS, simulateScan,
     ROPE_DEFAULTS, ROPE_PRESETS, registerRopePreset, ropeParts, ropeInfo, setRopeTuning, rebuildRope, ropeTensions, checkRopeBreak, cutRope,
     makePulley, listPulleys, solvePulleys,
   };
