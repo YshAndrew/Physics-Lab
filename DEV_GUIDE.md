@@ -1,7 +1,7 @@
 # Physics-Lab 开发指导
 
 > 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
-> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（22 套件 260 断言）+ `src/selftest.html`（浏览器 20 断言）。
+> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（23 套件 264 断言）+ `src/selftest.html`（浏览器 22 断言）。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
 > 当前冻结基线：v3.23.0。`sim-scan-worker.js` 后台扫描复用同一 core；`report-html.js`/`rope-render.js` 为零依赖辅助模块。改 `lab-core.js` 后必须 bump `index.html` 的 `?v=` 与 `APP_VERSION`。
 > 仍留 D：约束-接触同环、动滑轮完整动力学、重绳/capstan/缠绕定量求解、任意曲线/曲面能量定量化。松弛垂坠仅显示层，不宣称解决重绳。
@@ -659,3 +659,32 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 - 当前工具目录无可指定 **DeepSeek v4.1 flash** 的子代理接口；未用其他模型冒充，也未让任何子代理修改核心。主代理独立完成测试与回归。
 - **留 GPT Plus 只做最高耦合核心**：§24.1 约束-接触同环 🔴；§30.1 动滑轮完整动力学 🔴；重绳质量分布/capstan/缠绕定量求解与 §35 曲面能量定量子步 🟡。这些不是“三次失败 BLOCKED”，而是本轮规划时主动排除、未开始，状态表须写 NOT_STARTED/DEFERRED。
 - 下一接手者先跑 `npm ci && npm test` 和 http 下 selftest，再读本报告包内状态表与本地 diff；不要重开已交付 M39–M41。
+
+
+## 43. M42 无限地面真无限 + 拖拽释放唤醒（v3.23.1，U 已交付；D 接手剩余攻坚）
+
+### 43.1 三个用户实测 bug 的根因（已修，勿重踩）
+1. **"地面不是无限的、且始终居中"**：旧实现 ground 宽仅 2400（69% zoom 下 1656px < 1920 屏 → 看起来是小平台），且 `followGroundInfinite` 每帧把 ground.position.x 滑到相机中心 → 地面永远在视野正中。修：ground 默认宽 1e6 固定静态、删 follow。1e6 宽 broadphase 实测 58–60 fps，可承受；不要再做"地面跟随相机"。
+2. **"拖起物体松开后悬停半空、整个项目卡死、刷新就好"**：demo 预设 `enableSleeping=true`（压制约束蠕滑的历史决策）。休眠体被拖拽时 `setStatic(true)` 掩盖了 sleeping；释放时 `setStatic(false)+setVelocity` **不唤醒** → Matter 求解器跳过 sleeping body，速度写了也不积分 → 悬停；场景其余体也休眠 → 看起来全场卡死。刷新好 = 休眠态不入序列化。修：`releaseDrag`/`cancelDrag` 对非 wasStatic 成员补 `Matter.Sleeping.set(b,false)`。**任何新增"临时 static 化"路径（手柄/吸附/摇杆）释放时都必须同样唤醒**。
+3. **地面可被拖走**：`startDrag` 开头拒绝 `label==='ground'` + toast。地面是基准，不是物体。
+
+### 43.2 配套口径
+- 旧存档/旧预设窄地面：启动与 `restoreSnapshot` 后 `ensureGroundWide()`（宽<1e5 时 `resizeBody` 到 1e6，保留角度；勿用 `Body.scale`，世界轴缩放旋转体各向异性，见 §33）。
+- 小地图：bbox 排除 ground/view_wall；ground 画横贯线；仅地面时视口∪地面 y 兜底。真宽地面入 bbox 会把小地图缩到全黑（用户反馈"上面啥也没有"的另一成因）。
+- M41 松弛命中：`bodyAt` 松弛渲染点集改**全集最近邻**（原半径内即返回+倒序，点距<半径时选错节）。`_slackHit` 语义不变。
+
+### 43.3 selftest harness 三坑（T/D 写新案必读）
+1. **capture shim 作用域**：pointerdown 第一行 `canvas.setPointerCapture(e.pointerId)`；合成 pointerId 非活跃指针，真实现抛 NotFoundError **中断整个监听**（表现为 hover 正常但 drag 不启动）。合成拖拽区间必须 shim `Element.prototype.setPointerCapture`，区间结束再恢复；恢复过早会让后续案假绿/假失败（M42 首跑 6c2 的 groundDx=0 就是 down 抛错根本没 pan 的假绿）。
+2. **空格残留**：键盘案 Space keydown 无 keyup 会留 `S.spaceHeld=true` → 后续 pointerdown 走"空格+左键=平移"分支吞掉拖拽。合成拖拽前补 `keyup Space`。
+3. **多点触控表残留**：`S.pointers.size>2` 时 pointerdown 直接 return。捏合案后合成拖拽前用 ids 1..16 的 pointerup 冲刷。
+- 诊断：`_debug()` 现含 `hover/tool/ptr`（拾取标签/当前工具/指针表大小），定位"hover 命中但 drag 不启动"类问题先看这三项。
+
+### 43.4 断言基线
+- m42（4）：预设地面真宽≥1e5 / 全预设无窄地面 / 地面静态且 x=0 / 序列化往返保留 1e6。
+- selftest +2：地面真宽且右 pan 后 groundDx=0；demo 滑块入睡后慢拖释放 `wasSleeping && grabbed && !isSleeping`。
+- 全量：Node 23 套件 264；selftest 22/22。
+
+### 43.5 留 D 攻坚（🔴/🟡）
+- 🔴 **唤醒后的蠕滑复发**：enableSleeping 是约束-接触同环蠕滑的压制手段（§24.1）。M42 唤醒后，被拖过的物体长期静置可能重新蠕滑（尤其绳/杆连接体）。需要约束-接触同环求解器或接触缓存静摩擦锁定，而不是重新全局 sleep。复现：demo 拖滑块释放后静置 60s 看 position 漂移。
+- 🟡 **真无限地面**：1e6 是工程近似（±5km）。超出后物体落出地面。真无限需分块 ground（相机邻域 chunk 生成/回收）或解析地面平面（y≥groundY 即接触），后者要改碰撞宽phase与渲染，勿在 UI 层补丁。
+- 🟢 小地图比例缩放：用户 earlier 反馈"肯定要有比例缩放"，当前小地图仅点击跳转+自动 bbox；加滚轮/双指缩放与手动复位属 UI 增量，非攻坚。

@@ -767,7 +767,7 @@
 
   /* ---------------- 教学场景预设 ---------------- */
   function ground(Matter, w) {
-    return Matter.Bodies.rectangle(0, 400, w || 2400, 40, {
+    return Matter.Bodies.rectangle(0, 400, w || 1000000, 40, { // M42 无限地面：真宽固定静态体（1e6 px≈10km，broadphase 实测 60fps）
       isStatic: true, friction: 0.5, restitution: 0, label: 'ground',
     });
   }
@@ -877,7 +877,7 @@
     {
       id: 'spring', name: '弹簧振子', desc: 'k=20 N/m，光滑水平面，验证 T=2π√(m/k)',
       build(Matter, engine) {
-        const g = ground(Matter, 2400);
+        const g = ground(Matter);
         g.friction = 0;
         const wall = Matter.Bodies.rectangle(-450, 250, 20, 300, { isStatic: true, label: 'wall' });
         const b = box(Matter, -50, 355, 50, 50, { friction: 0, frictionAir: 0, restitution: 0, label: '振子 1kg' });
@@ -893,7 +893,7 @@
     {
       id: 'collision', name: '碰撞与动量', desc: '1kg@+4m/s 对撞 2kg@−2m/s，总动量为零（弹性碰撞）', follow: 'm₁=1kg',
       build(Matter, engine) {
-        const g = ground(Matter, 2400);
+        const g = ground(Matter);
         g.friction = 0;
         const b1 = setMass(Matter, ball(Matter, -300, 357, 22, { friction: 0, frictionAir: 0, restitution: 1, label: 'm₁=1kg' }), 1);
         const b2 = setMass(Matter, ball(Matter, 300, 347, 32, { friction: 0, frictionAir: 0, restitution: 1, label: 'm₂=2kg' }), 2);
@@ -905,7 +905,7 @@
     {
       id: 'newton2', name: '牛顿第二定律', desc: '相同恒力 10N 拉 1kg 与 2kg 滑块，a=F/m 对比',
       build(Matter, engine) {
-        const g = ground(Matter, 2400);
+        const g = ground(Matter);
         g.friction = 0;
         const b1 = setMass(Matter, box(Matter, -400, 355, 50, 50, { friction: 0, frictionAir: 0, label: 'm=1kg' }), 1);
         const b2 = setMass(Matter, box(Matter, 100, 345, 70, 70, { friction: 0, frictionAir: 0, label: 'm=2kg' }), 2);
@@ -917,7 +917,7 @@
     {
       id: 'pulley', name: '滑轮组(阿特伍德)', desc: '理想定滑轮+不可伸长绳+2kg/1kg：a=(m₁−m₂)g/(m₁+m₂)=3.27m/s²，两侧张力相等=13.1N（滑轮只改方向）',
       build(Matter, engine) {
-        const g = ground(Matter, 2400);
+        const g = ground(Matter);
         const pulley = Matter.Bodies.circle(0, -160, 30, { isStatic: true, label: 'pulley', friction: 0.02 });
         const m1 = setMass(Matter, box(Matter, -30, -60, 40, 40, { friction: 0.1, label: 'm=2kg' }), 2);
         const m2 = setMass(Matter, box(Matter, 30, -60, 40, 40, { friction: 0.1, label: 'm=1kg' }), 1);
@@ -929,7 +929,7 @@
       id: 'ramp-pulley', name: '斜面+滑轮连接体', desc: '光滑30°斜面1kg块经定滑轮连2kg悬挂块：a=(m₂−m₁sinθ)g/(m₁+m₂)=4.9m/s²，T=9.8N（高考经典连接体）',
       build(Matter, engine) {
         const th = Math.PI / 6, w = 360, h = w * Math.tan(th);
-        const g = ground(Matter, 2400);
+        const g = ground(Matter);
         const ramp = createRampBody(Matter, 0, 200, w, h, true, { friction: 0, frictionStatic: 0 });
         const bx = -60 + Math.sin(th) * 14, by = 200 + Math.tan(th) * -60 - Math.cos(th) * 14;
         const block = setMass(Matter, box(Matter, bx, by, 60, 24, { friction: 0, frictionStatic: 0, angle: th, label: 'm=1kg' }), 1);
@@ -942,7 +942,7 @@
     {
       id: 'atwood-g', name: '阿特伍德测 g', desc: '已知 m₁=3kg/m₂=1kg，读加速度 a 反推 g=a(m₁+m₂)/(m₁−m₂)=9.81——实验测重力加速度',
       build(Matter, engine) {
-        const g = ground(Matter, 2400);
+        const g = ground(Matter);
         const pulley = Matter.Bodies.circle(0, -200, 30, { isStatic: true, label: 'pulley', friction: 0.02 });
         const m1 = setMass(Matter, box(Matter, -30, -80, 40, 40, { friction: 0.1, label: 'm=3kg' }), 3);
         const m2 = setMass(Matter, box(Matter, 30, -80, 40, 40, { friction: 0.1, label: 'm=1kg' }), 1);
@@ -954,7 +954,7 @@
       id: 'ramp-pulley-eq', name: '斜面滑轮·平衡条件', desc: '光滑斜面 m₂=1kg：m₂g=m₁g·sinθ=9.8N → 沿绳合力为零，系统平衡（连接体平衡条件；含摩擦场景请用实体绳搭滑轮）',
       build(Matter, engine) {
         const th = Math.PI / 6, w = 360, h = w * Math.tan(th);
-        const g = ground(Matter, 2400);
+        const g = ground(Matter);
         const ramp = createRampBody(Matter, 0, 200, w, h, true, { friction: 0, frictionStatic: 0 });
         const bx = -60 + Math.sin(th) * 12.5, by = 200 + Math.tan(th) * -60 - Math.cos(th) * 12.5;
         const block = setMass(Matter, box(Matter, bx, by, 60, 24, { friction: 0, frictionStatic: 0, angle: th, label: 'm=2kg' }), 2);

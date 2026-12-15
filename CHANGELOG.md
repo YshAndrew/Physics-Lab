@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.23.1 (2026-12-15)
+
+M42 无限地面模式三大 bug 修复（用户实测反馈）+ D 的 M41 命中偏差 incidental 修复。
+
+- **地面真无限**：`ground()` 默认宽 2400 → **1e6 px（≈10 km）**，删除 `followGroundInfinite`（每帧把地面滑到相机中心导致"小平台始终居中"）。地面为固定静态基准，`startDrag` 拒绝拖地面并 toast 提示用平台/斜面搭台。broadphase 实测 1e6 宽 58–60 fps。旧存档/旧预设窄地面启动时 `ensureGroundWide()` 走 `resizeBody` 加宽（保留角度/位置）。
+- **拖拽释放悬停半空+全场假卡死**：根因 demo `enableSleeping=true`，`releaseDrag` 只 `setStatic(false)+setVelocity` 未唤醒休眠体（求解器跳过 sleeping body，速度写了也不积分）。`releaseDrag`/`cancelDrag` 补 `Matter.Sleeping.set(b,false)`。"刷新网页就好"是因为休眠态不入序列化。
+- **小地图**：bbox 排除 ground/view_wall（真宽地面会把小地图缩到看不见）；地面改画横贯线；只剩地面时用当前视口∪地面 y 兜底。
+- **M41 命中偏差修复**：`bodyAt` 松弛渲染命中原为"半径内即返回+倒序"，渲染点距<半径时命中相邻节（selftest hit≠expected）；改全集最近邻。点弧线选错节的真实交互 bug 一并消除。
+- **测试**：新增 m42（4），Node **23 套件 264 断言**；selftest 扩至 **22/22 PASS**（地面真宽且固定 groundDx=0、休眠体拖拽释放唤醒）。
+- **诊断字段**：`_debug()` 增 hover/tool/ptr，供回归页与插件定位拾取/指针表状态。
+- 已推送 origin/main；推送前与协作者 D 的远端提交 fetch 比对（ff 合并 M39–M41 后在其上修复）。
+
 ## 3.23.0 (2026-12-14)
 
 M39 仿真扫描图 + M40 报告语义 HTML + M41 松弛绳纯渲染。

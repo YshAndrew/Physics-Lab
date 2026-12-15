@@ -15,7 +15,7 @@
 <script src="vendor/matter.min.js"></script>
 <script src="report-html.js"></script>
 <script src="rope-render.js"></script>
-<script src="lab-core.js?v=3.23.0"></script>
+<script src="lab-core.js?v=3.23.1"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -1093,7 +1093,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.23.0';
+const APP_VERSION = '3.23.1';
 const APP_CHANGELOG = {
   '3.23.0': {
     label: '仿真扫描/语义报告/松弛绳渲染',
@@ -1258,6 +1258,7 @@ function init() {
   // M38 画布模式：默认无限地面，记忆用户选择
   try { S.viewMode = localStorage.getItem('physics-lab-viewmode') === 'boxed' ? 'boxed' : 'infinite'; } catch (e) {}
   setViewMode(S.viewMode, true);
+  ensureGroundWide(); // M42 启动即真无限地面
 
   updateCounts(); updateZoomDisplay(); syncPlaybackUI();
   S.running = true;
@@ -1355,13 +1356,12 @@ function clampCamMode() {
   if (!g) return;
   S.camera.y = LC.clampInfiniteCam(S.camera, S.camera.zoom, g.position.y, S.width, S.height, 160).y;
 }
-function followGroundInfinite() {
-  if (S.viewMode !== 'infinite') return;
-  const M = window.Matter;
-  const g = M.Composite.allBodies(S.engine.world).find(b => b.label === 'ground');
+function ensureGroundWide() {
+  // M42 旧存档/旧预设的窄地面加宽到真无限（保留角度/位置，走本地尺寸重建）
+  const g = window.Matter.Composite.allBodies(S.engine.world).find(b => b.label === 'ground');
   if (!g) return;
-  const cx = (S.width / 2 - S.camera.x) / S.camera.zoom;
-  if (Math.abs(g.position.x - cx) > 1) M.Body.setPosition(g, { x: cx, y: g.position.y });
+  const w = g.bounds.max.x - g.bounds.min.x;
+  if (w < 100000) resizeBody(g, { w: 1000000, h: g.bounds.max.y - g.bounds.min.y }, { silent: true });
 }
 function syncViewModeBtn() {
   const b = $('btn-viewmode'); if (!b) return;
@@ -1474,10 +1474,15 @@ function setFrictionless(on) {
 /* ---------------- 拾取 ---------------- */
 function bodyAt(wx, wy) {
   // 松弛链节显示在纯渲染曲线上，拾取必须使用同一映射而非物理旧位置。
+  // M42 半径内可能罩住相邻节（渲染点距<半径）：取全集最近邻，避免点弧线选错节。
+  let sb = null, sd = 1e9;
   for (const entry of S.slackRender.values()) {
-    const items = Array.from(entry.posMap.entries()).reverse();
-    for (const [b, p] of items) if (Math.hypot(wx - p.x, wy - p.y) <= (b.circleRadius || 4) + 5 / S.camera.zoom) return b;
+    for (const [b, p] of entry.posMap) {
+      const d = Math.hypot(wx - p.x, wy - p.y);
+      if (d <= (b.circleRadius || 4) + 5 / S.camera.zoom && d < sd) { sd = d; sb = b; }
+    }
   }
+  if (sb) return sb;
   const bodies = window.Matter.Composite.allBodies(S.engine.world);
   const p = { x: wx, y: wy };
   for (let i = bodies.length - 1; i >= 0; i--) {
@@ -1722,6 +1727,7 @@ function clearLongPress() {
 
 /* ---------------- 拖拽 ---------------- */
 function startDrag(body, wp) {
+  if (body.label === 'ground') { toast('地面为固定基准，不可拖动；搭台请用平台/斜面', 'warn'); return; } // M42 防拖走地板
   const base = (S.selection.indexOf(body) >= 0 && S.selection.length > 1) ? S.selection.slice() : [body];
   const group = [];
   base.forEach(b => { // 曲面任一段被拖 → 整组平移，避免拆弧
@@ -1837,7 +1843,7 @@ function cancelDrag() {
   if (!S.drag) return;
   const { group } = S.drag;
   S.drag = null; S.dragSamples = [];
-  group.forEach(m => { if (!m.wasStatic) window.Matter.Body.setStatic(m.b, false); });
+  group.forEach(m => { if (!m.wasStatic) { window.Matter.Body.setStatic(m.b, false); window.Matter.Sleeping.set(m.b, false); } }); // M42 取消拖拽也唤醒
 }
 function releaseDrag() {
   if (!S.drag) return;
@@ -1857,6 +1863,7 @@ function releaseDrag() {
   group.forEach(m => {
     if (!m.wasStatic) {
       window.Matter.Body.setStatic(m.b, false);
+      window.Matter.Sleeping.set(m.b, false); // M42 唤醒：休眠体拖拽释放后不醒=悬停半空+全场假卡死
       window.Matter.Body.setVelocity(m.b, v);
       window.Matter.Body.setAngularVelocity(m.b, 0);
     }
@@ -2165,6 +2172,7 @@ function restoreSnapshot(data) {
   S.trails.clear();
   deselectBody();
   setViewMode(S.viewMode, true); // M38 屏幕墙不入序列化，恢复后重建
+  ensureGroundWide(); // M42 旧存档窄地面加宽
   if (data.extra && data.extra.timeScale) {
     S.timeScale = data.extra.timeScale;
     $('timescale-slider').value = S.timeScale;
@@ -3882,15 +3890,23 @@ function renderMinimap() {
   if (!bodies.length) { S._mmInfo = null; return; }
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   bodies.forEach(b => {
+    if (b.label === 'ground' || b.label === 'view_wall') return; // M42 真宽地面不入 bbox（否则小地图缩到看不见）
     minX = Math.min(minX, b.bounds.min.x); minY = Math.min(minY, b.bounds.min.y);
     maxX = Math.max(maxX, b.bounds.max.x); maxY = Math.max(maxY, b.bounds.max.y);
   });
+  if (!isFinite(minX)) { // 只剩地面：用当前视口∪地面 y
+    const tl = screenToWorld(0, 0), br = screenToWorld(S.width, S.height);
+    const g = bodies.find(b => b.label === 'ground');
+    minX = tl.x; maxX = br.x; minY = Math.min(tl.y, g ? g.position.y : tl.y); maxY = Math.max(br.y, g ? g.position.y : br.y);
+  }
   const pad = 50;
   minX -= pad; minY -= pad; maxX += pad; maxY += pad;
   const scale = Math.min(w / (maxX - minX), h / (maxY - minY)) * S.mmZoom;
   const offX = (w - (maxX - minX) * scale) / 2, offY = (h - (maxY - minY) * scale) / 2;
   S._mmInfo = { minX, minY, scale, offX, offY };
   bodies.forEach(b => {
+    if (b.label === 'view_wall') return;
+    if (b.label === 'ground') { const gy = (b.position.y - minY) * scale + offY; ctx.fillStyle = 'hsl(215,20%,45%)'; ctx.fillRect(0, gy - 1, w, 2); return; } // M42 地面画横贯线
     ctx.fillStyle = b === S.selected ? 'hsl(45,90%,60%)' : b.isStatic ? 'hsl(215,20%,45%)' : 'hsl(205,80%,60%)';
     const bx = (b.position.x - minX) * scale + offX, by = (b.position.y - minY) * scale + offY;
     if (b.circleRadius) {
@@ -4407,7 +4423,6 @@ function loop(now) {
     clampCamMode(); // M38 跟随也不钻到地面以下
   }
   // M38：无限地面=地面随相机 x 延伸+下 pan 钳制；受限视野=相机/视口变化时重建屏幕墙
-  followGroundInfinite();
   if (S.viewMode === 'boxed') {
     const key = S.camera.zoom + '|' + S.camera.x + '|' + S.camera.y + '|' + S.width + '|' + S.height;
     if (key !== S._camKey) { S._camKey = key; rebuildViewWalls(); }
@@ -4750,7 +4765,7 @@ window.PhysicsLab = {
   pause: () => { if (S.running) togglePlay(); },
   setAirDrag: (on, k, model) => { S.airDrag.on = !!on; if (k != null) S.airDrag.k = k; if (model) S.airDrag.model = model; },
   setFrictionless: (on) => { S.frictionless = !!on; },
-  _debug: () => ({ transform: S.transform, sel: S.selection.length, gizmo: !!S.gizmo, handles: gizmoHandles(), drag: !!S.drag }), // 插件/自动化诊断
+  _debug: () => ({ transform: S.transform, sel: S.selection.length, gizmo: !!S.gizmo, handles: gizmoHandles(), drag: !!S.drag, hover: S.hover ? S.hover.label : null, tool: S.tool, ptr: S.pointers.size }), // 插件/自动化诊断
   setViewMode: m => setViewMode(m), viewMode: () => S.viewMode,
   _cam: () => ({ x: S.camera.x, y: S.camera.y, zoom: S.camera.zoom, mode: S.viewMode }), // M38 自动化诊断
   _gizmo: () => S.gizmo ? { cx: S.gizmo.cx, cy: S.gizmo.cy, mode: S.gizmo.mode, sx: S.gizmo.sx, sy: S.gizmo.sy } : null, // 手柄诊断

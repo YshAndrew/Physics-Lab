@@ -207,7 +207,6 @@
     var gs = g0.position.y * cam1.zoom + cam1.y;
     record('M38 无限地面下 pan 钳制', gs >= 800 - 161, { groundScreenY: Math.round(gs), limit: 640 });
     win.Element.prototype.setPointerCapture = shim2;
-
     // 6d) M39 仿真扫描：Worker 实测点 + 不污染当前场景
     PL.loadPreset('ramp'); PL.pause();
     var scanScene0 = JSON.stringify(PL.bodies().map(function(b){ return [b.id, b.position.x, b.position.y, b.angle]; }));
@@ -228,6 +227,39 @@
     var reportDoc = PL._reportHTML();
     record('M40 导出 HTML 含仿真表且无 pre 伪渲染', reportDoc.indexOf('<!doctype html>') === 0 && reportDoc.indexOf('仿真扫描实测') >= 0 && reportDoc.indexOf('<table>') >= 0 && reportDoc.indexOf('<pre') < 0, { bytes: reportDoc.length, tables: (reportDoc.match(/<table>/g) || []).length });
     doc.querySelector('#report-modal [data-close]').click();
+    // 6c2) M42 地面真宽且固定（不随相机滑动）
+    var shim3 = win.Element.prototype.setPointerCapture;
+    win.Element.prototype.setPointerCapture = function(){}; // 合成 pointerId 非活跃指针，真实现会抛 NotFoundError 中断监听
+    var gw = PL.bodies().find(function(b){ return b.label === 'ground'; });
+    var wideOk = (gw.bounds.max.x - gw.bounds.min.x) >= 100000;
+    var gx0 = gw.position.x;
+    pe2('pointerdown', 400, 300); await frames(win, 1);
+    pe2('pointermove', -600, 300); await frames(win, 1);
+    pe2('pointerup', -600, 300); await frames(win, 2);
+    var gx1 = PL.bodies().find(function(b){ return b.label === 'ground'; }).position.x;
+    record('M42 地面真宽且固定不随相机', wideOk && gx1 === gx0, { width: Math.round(gw.bounds.max.x - gw.bounds.min.x), groundDx: Math.round(gx1 - gx0) });
+    // 6c3) M42 休眠体拖拽释放唤醒（修悬停半空+全场假卡死）
+    PL.loadPreset('demo'); PL.play();
+    await frames(win, 100); // 等滑块入睡（demo enableSleeping）
+    var slp = PL.bodies().find(function(b){ return b.label === '滑块'; });
+    var wasSleeping = slp.isSleeping;
+    win.document.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); // 清掉前案残留选中/手柄/模态
+    win.document.dispatchEvent(new win.KeyboardEvent('keyup', { key: ' ', code: 'Space', bubbles: true })); // 清前案空格残留（空格+左键=平移分支会吞掉拖拽）
+    var ptr0 = PL._debug().ptr;
+    for (var pid = 1; pid <= 16; pid++) cv2.dispatchEvent(new win.PointerEvent('pointerup', { pointerId: pid, pointerType: 'touch', clientX: 0, clientY: 0, bubbles: true, cancelable: true, isPrimary: pid === 1 })); // 冲刷前案残留多点触控表（>2 会直接 return）
+    await frames(win, 1);
+    var sps = PL.worldToScreen(slp.position.x, slp.position.y);
+    pe2('pointermove', sps.x, sps.y); await frames(win, 1);
+    var hovAt = PL._debug().hover, toolAt = PL._debug().tool;
+    pe2('pointerdown', sps.x, sps.y); await frames(win, 1);
+    var grabbed = !!PL._debug().drag;
+    pe2('pointermove', sps.x, sps.y - 120); await frames(win, 1);
+    pe2('pointermove', sps.x, sps.y - 120); await frames(win, 1);
+    pe2('pointerup', sps.x, sps.y - 120); await frames(win, 10);
+    var slp2 = PL.byId(slp.id);
+    win.Element.prototype.setPointerCapture = shim3;
+    record('M42 拖拽释放唤醒休眠体', wasSleeping && grabbed && !slp2.isSleeping, { wasSleeping: wasSleeping, grabbed: grabbed, hovAt: hovAt, toolAt: toolAt, ptrBefore: ptr0, ptrAfter: PL._debug().ptr, sps: [Math.round(sps.x), Math.round(sps.y)], nowSleeping: slp2.isSleeping, vy: +slp2.velocity.y.toFixed(2), paused: PL._debug().paused });
+
     f.remove();
 
     // 7) S16-4 iPad：小地图左置可见且不与面板叠
