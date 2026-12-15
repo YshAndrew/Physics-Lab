@@ -1173,6 +1173,39 @@
   }
   /* 理想绳不可伸长：Matter 链式 stiff=1 在轻链节+重端块下病态（实测伸长 107%），
    * 故每步后做 Gauss-Seidel 位置投影（质量加权）+ 分离径向速度清理。仅 stiffness≥0.9 的 rope_joint。 */
+  /* 松弛理想绳：距离只有上限而非定长。双向质量加权投影，禁止旧版逐段定长放样+清零速度。 */
+  function enforceSlackRope(Matter, joints, iterations) {
+    for (let it = 0; it < iterations; it++) {
+      for (const c of joints) {
+        const a = c.bodyA, b = c.bodyB;
+        if (!a || !b) continue;
+        const pa = anchorWorld(a, c.pointA), pb = anchorWorld(b, c.pointB);
+        const dx = pb.x - pa.x, dy = pb.y - pa.y, d = Math.hypot(dx, dy) || 1e-9;
+        if (d <= c.length) continue; // 松弛段完全自由，不恢复旧方向、不补速度
+        const wa = a.isStatic ? 0 : a.inverseMass, wb = b.isStatic ? 0 : b.inverseMass, sum = wa + wb;
+        if (sum <= 0) continue;
+        const corr = (d - c.length) / d / sum;
+        if (wa) Matter.Body.setPosition(a, { x: a.position.x + dx * corr * wa, y: a.position.y + dy * corr * wa });
+        if (wb) Matter.Body.setPosition(b, { x: b.position.x - dx * corr * wb, y: b.position.y - dy * corr * wb });
+      }
+    }
+    // 只消除让约束继续拉长的相对径向速度；切向与真实重力速度保留。
+    for (const c of joints) {
+      const a = c.bodyA, b = c.bodyB;
+      if (!a || !b) continue;
+      const pa = anchorWorld(a, c.pointA), pb = anchorWorld(b, c.pointB);
+      const dx = pb.x - pa.x, dy = pb.y - pa.y, d = Math.hypot(dx, dy) || 1e-9;
+      if (d < c.length - 0.5) continue;
+      const wa = a.isStatic ? 0 : a.inverseMass, wb = b.isStatic ? 0 : b.inverseMass, sum = wa + wb;
+      if (sum <= 0) continue;
+      const ux = dx / d, uy = dy / d;
+      const radial = (b.velocity.x - a.velocity.x) * ux + (b.velocity.y - a.velocity.y) * uy;
+      if (radial > 0) {
+        if (wa) Matter.Body.setVelocity(a, { x: a.velocity.x + ux * radial * wa / sum, y: a.velocity.y + uy * radial * wa / sum });
+        if (wb) Matter.Body.setVelocity(b, { x: b.velocity.x - ux * radial * wb / sum, y: b.velocity.y - uy * radial * wb / sum });
+      }
+    }
+  }
   function enforceRopes(Matter, engine, iterations, opts) {
     const compressSlack = !!(opts && opts.compressSlack); // 暂停拖拽随动时松弛绳压缩贴合；live 保持自然弯折
     const ropes = new Map();
@@ -1185,6 +1218,14 @@
     });
     for (const [id, js] of ropes) {
       const restTotal = js.reduce((s2, j) => s2 + j.length, 0);
+      const rootBody = js[0].bodyA, endBody = js[js.length - 1].bodyB;
+      const ra0 = anchorWorld(rootBody, js[0].pointA), rb0 = anchorWorld(endBody, js[js.length - 1].pointB);
+      const endpointSpan = Math.hypot(rb0.x - ra0.x, rb0.y - ra0.y);
+      // M44（D 交付）：live 且整绳未张紧 → 柔性距离上限；张紧/暂停拖拽随动仍走原精确放样路径。
+      if (!compressSlack && endpointSpan < restTotal - 0.5) {
+        enforceSlackRope(Matter, js, Math.max(32, (iterations || 2) * 8));
+        continue;
+      }
       for (let it = 0; it < (iterations || 2); it++) {
         let prevA = anchorWorld(js[0].bodyA, js[0].pointA);
         let dir = { x: 0, y: 1 };

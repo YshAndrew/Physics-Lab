@@ -175,6 +175,36 @@
     var slink = slinkNow && slinkNow.links[Math.floor(slinkNow.links.length / 2)];
     record('M41 松弛曲线显示链节可命中', !!slink && PL._slackHit(slink.x, slink.y) === slink.id, slink ? { hit: PL._slackHit(slink.x, slink.y), expected: slink.id } : { missing: true });
 
+    var liveLinks0 = PL.bodies().filter(function(b){ return b.plugin && b.plugin.ropeId === slack.id; });
+    var liveP0 = liveLinks0.map(function(b){ return { id: b.id, x: b.position.x, y: b.position.y }; });
+    PL.play(); await frames(win, 10);
+    var liveLinks1 = PL.bodies().filter(function(b){ return b.plugin && b.plugin.ropeId === slack.id; });
+    var moved = Math.max.apply(null, liveLinks1.map(function(b){ var p = liveP0.find(function(q){ return q.id === b.id; }); return p ? Math.hypot(b.position.x - p.x, b.position.y - p.y) : 0; }));
+    var liveSpeed = Math.max.apply(null, liveLinks1.map(function(b){ return Math.hypot(b.velocity.x, b.velocity.y); }));
+    record('M44 live 松弛绳真实运动且静态曲线退出', moved > 1 && liveSpeed > 0.02 && PL._slack().length === 0, { moved: +moved.toFixed(3), speed: +liveSpeed.toFixed(3), staticOverlays: PL._slack().length });
+    PL.pause();
+
+    // M44 live 拖拽端点：端点临时静态，其余链节仍应有真实速度，禁止 compressSlack 冻结。
+    PL.play();
+    var dragLink = sb;
+    var dragScreen = PL.worldToScreen(dragLink.position.x, dragLink.position.y);
+    var shimDrag = win.Element.prototype.setPointerCapture;
+    win.Element.prototype.setPointerCapture = function(){};
+    pe(win, 'pointerdown', dragScreen.x, dragScreen.y);
+    pe(win, 'pointermove', dragScreen.x + 3, dragScreen.y - 2);
+    await frames(win, 3);
+    var dragNow = PL.bodies().find(function(b){ return b.id === dragLink.id; });
+    var freeSpeeds = PL.bodies().filter(function(b){ return b.plugin && b.plugin.ropeId === slack.id && b.id !== dragLink.id; }).map(function(b){ return Math.hypot(b.velocity.x, b.velocity.y); }).sort(function(a,b){ return a-b; });
+    var medianSpeed = freeSpeeds[Math.floor(freeSpeeds.length / 2)] || 0;
+    var dragParts = PL.core.ropeParts(PL.engine(), slack.id), dragJoints = dragParts.joints;
+    var dragRest = dragJoints.reduce(function(sum,j){ return sum+j.length; },0);
+    var dragA = PL.core.anchorWorld(dragJoints[0].bodyA, dragJoints[0].pointA), dragB = PL.core.anchorWorld(dragJoints[dragJoints.length-1].bodyB, dragJoints[dragJoints.length-1].pointB);
+    var dragSpan = Math.hypot(dragB.x-dragA.x, dragB.y-dragA.y);
+    record('M44 live 拖拽不冻结其他松弛链节', dragNow.isStatic && medianSpeed > 0.02 && PL._slack().length === 0, { grabbedStatic: dragNow.isStatic, medianSpeed: +medianSpeed.toFixed(3), staticOverlays: PL._slack().length, span: +dragSpan.toFixed(2), rest: +dragRest.toFixed(2), speeds: freeSpeeds.map(function(v){return +v.toFixed(3);}) });
+    pe(win, 'pointerup', dragScreen.x + 3, dragScreen.y - 2);
+    win.Element.prototype.setPointerCapture = shimDrag;
+    PL.pause();
+
     // 6b) M38 受限视野：高速球碰边反弹且不出屏
     PL.loadPreset('freefall'); PL.pause();
     PL.setViewMode('boxed');

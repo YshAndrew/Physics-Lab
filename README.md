@@ -2,7 +2,7 @@
 
 ![GitHub Pages](https://img.shields.io/badge/hosted%20on-GitHub%20Pages-blue)
 ![Matter.js](https://img.shields.io/badge/physics-Matter.js_0.20-amber)
-![Tests](https://img.shields.io/badge/tests-264_assertions-brightgreen)
+![Tests](https://img.shields.io/badge/tests-272_assertions-brightgreen)
 ![Offline](https://img.shields.io/badge/offline-ready-success)
 
 一个面向**高中力学学习**的交互式二维物理实验室，基于 [Matter.js](https://brm.io/matter-js/)，直接在浏览器中运行，无需安装、**完全离线可用**。
@@ -25,7 +25,7 @@
 - **仿真扫描图（v3.23）**：9 类关系由 Web Worker 批量重建 headless 独立场景，实测散点叠解析曲线，显示平均/最大误差并可导出实测 CSV；扫描不改写当前场景。带摩擦斜面因既有静摩擦锁定显式拒绝失真数据。
 - **语义化实验报告（v3.23）**：预览和 `.html` 下载均为真实标题/列表/响应式表格（不再用 `<pre>`），自定义标签安全转义，自动附扫描实测/理论/误差表与场景截图；保留 `.md` 导出。
 - **松弛绳自然垂坠（v3.23）**：理想绳按自然长与端点跨距生成垂坠曲线，共端点盘绕，张紧/松弛滞回防抖；链节显示与点选共用映射，物理坐标和序列化不变。
-- **浏览器回归页（v3.23）**：`src/selftest.html` 打开即自动跑 **23 项**断言（含 NaN、S15/S16/M38、Worker 扫描、报告 HTML、松弛绳与移动布局），结果表格+JSON，零依赖可重复。
+- **浏览器回归页（v3.23）**：`src/selftest.html` 打开即自动跑 **25 项**断言（含 NaN、S15/S16/M38、Worker 扫描、报告 HTML、松弛绳与移动布局），结果表格+JSON，零依赖可重复。
 - **画布变换手柄（v3.21）**：面板「变换」按钮后拖角手柄缩放/拖圆手柄旋转/拖物体移动；平台/斜面天生静态无开关防误点；受力分析置面板底部限高滚动止抖；iPad 小地图左置不被面板遮。
 - **约束拖拽/初速投影（v3.20）**：杆上/张紧绳上拖拽与摇杆初速按约束投影（不穿模）；松弛方向自由；暂停拖拽链节随动。
 - **探究闭环（v3.9）**：绳面板「剪断成两段」(中段剪断各自独立)；斜面滑轮平衡条件预设(m₂g=m₁g·sinθ)；滑轮张力读数改自由侧(含摩擦场景正确)。
@@ -92,12 +92,13 @@
 │   ├── sim-scan-worker.js  ← 后台独立建场扫描（不访问主页面场景）
 │   ├── report-html.js      ← 报告 Markdown 子集安全语义化渲染（浏览器/Node）
 │   ├── rope-render.js      ← 松弛绳垂坠/盘绕纯显示几何（不改物理）
-│   ├── selftest.html       ← 浏览器回归页（23 断言，打开即跑）
+│   ├── selftest.html       ← 浏览器回归页（25 断言，打开即跑）
 │   └── vendor/matter.min.js← 本地化物理引擎（离线可用，CDN 兜底）
 ├── mcp/
 │   ├── server.mjs          ← 零依赖 MCP stdio server（复用 lab-core，18 tools）
 │   ├── mcp.config.example.json ← agent 填配置即用示例
 │   └── README.md           ← MCP 工具表/自检
+├── handoff/                ← 协作者交付原文（D 的任务清单/改动说明/测试摘要/logs + 合并记录）
 ├── tests/
 │   ├── physics-regression.test.mjs  ← 紧急 bug 回归（7 断言）
 │   ├── core.test.mjs                ← 核心逻辑（22 断言）
@@ -117,6 +118,8 @@
 │   ├── m39.test.mjs                 ← Worker 扫描对应的 headless 核心（29 断言）
 │   ├── m40.test.mjs                 ← 报告语义 HTML/转义（14 断言）
 │   ├── m41.test.mjs                 ← 松弛绳几何/滞回（24 断言）
+│   ├── m42.test.mjs                 ← 无限地面真宽/序列化（4 断言）
+│   ├── m44.test.mjs                 ← 理想绳 live 松弛动力学（8 断言，D 交付）
 │   └── mcp.test.mjs                 ← MCP 端到端（5 断言）
 ├── examples/
 │   ├── plugin-example.mjs  ← Node 扩展示例（注册预设/模板+事件）
@@ -155,11 +158,11 @@
 # 或本地服务器：
 npm run dev            # npx serve src → http://localhost:3000
 
-# 运行全部回归测试（23 套件 264 断言）：
+# 运行全部回归测试（24 套件 272 断言）：
 npm ci
 npm test
 
-# 浏览器回归页（23 断言，零依赖）：
+# 浏览器回归页（25 断言，零依赖）：
 cd src && python3 -m http.server 8765   # 或 npm run dev
 # 打开 http://localhost:8765/selftest.html 自动跑物理/交互/Worker/报告/松弛绳/移动矩阵
 ```
@@ -180,11 +183,11 @@ cd src && python3 -m http.server 8765   # 或 npm run dev
 
 - **U（主代码）**：本 README + `DEV_GUIDE.md` §0 共享契约 / §39 变换手柄 / §40 回归 harness；改 `lab-core.js` 必须 bump `?v=` 并跑 `npm test`。
 - **D（攻坚，持 GPT Plus）**：`DEV_GUIDE.md` 难度标记 🔴🟡🟢 清单（§24.1 约束-接触同环、§30.1 动滑轮省力 2 倍、§35 曲面定量子步、§37 绳 capstan/质量分布等）；已验证死路同章列出，勿重踩。
-- **T（测试）**：`docs/USER_TEST.md` 任务卡 T1–T11 / S1–S19 + SUS 简表；自动化先跑 `src/selftest.html`（23 断言）与 `npm test`（264 断言），FAIL 按实测列复现。
-- **三层回归门禁**：Node 264 断言 → 浏览器回归页 23 断言 → 手工任务卡真机手感；`.github/workflows/deploy.yml` 测试门禁后 Pages 部署。
+- **T（测试）**：`docs/USER_TEST.md` 任务卡 T1–T11 / S1–S20 + SUS 简表；自动化先跑 `src/selftest.html`（25 断言）与 `npm test`（272 断言），FAIL 按实测列复现。
+- **三层回归门禁**：Node 272 断言 → 浏览器回归页 25 断言 → 手工任务卡真机手感；`.github/workflows/deploy.yml` 测试门禁后 Pages 部署。
 - **交接原文清单（全部已直接写入仓库文件，不依赖任何外部链接）**：`DEV_GUIDE.md`（开发指导/攻坚清单/Matter 坑/交接冻结清单）、`docs/HACKATHON_PLAN.md`（排期与里程碑）、`docs/ACCEPTANCE.md`（验收矩阵+已知限制）、`docs/PITCH_QA.md`（答辩 Q&A）、`docs/USER_TEST.md`（教师/学生任务卡+SUS）、`docs/DEMO_SCRIPT.md`（课堂演示脚本）、`docs/API.md`（开发者 API 契约）、`docs/OPTIMIZATION.md`（优化清单与状态）、`CHANGELOG.md`（全版本记录）、`mcp/README.md` 与 `mcp/mcp.config.example.json`（MCP 填配置即用）。飞书云盘如有镜像仅为可选副本，交接一律以仓库原文为准。
 - **外部阻塞项（交接后待输入）**：教师对静力学手动受力图的进一步意见；DeepSeek Key（浏览器直连 CORS 实测，当前无 Key 走本地兜底+MCP 旁路）；D 的 🔴 攻坚排期。
-- **当前基线**：v3.23.1，14 预设 / 18 MCP tools / **264 Node + 23 浏览器断言全绿**；已推送 origin/main（含协作者 D 的 M39–M41 与 U 的 M42 修复）。
+- **当前基线**：v3.23.3，14 预设 / 18 MCP tools / **272 Node + 25 浏览器断言全绿**；已推送 origin/main（含 D 的 M39–M41 与 M44 绳 live 修复、U 的 M42 无限地面与 M43 小地图）。
 
 ## License
 

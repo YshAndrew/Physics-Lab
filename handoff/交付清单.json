@@ -1,0 +1,28 @@
+{
+  "name": "Physics-Lab",
+  "version": "3.23.3 (D 快照 3.23.1 + U 合并)",
+  "commit": "fb5883df62bdf08a44189fc09f7c619c40ff3c3a",
+  "remoteBaseline": "05a3e1d46b2fa86886f89e7962ed30b0d7598891",
+  "newRemoteOperations": true, "mergedBy": "U", "renumber": "D M42 -> M44",
+  "node": {
+    "suites": 24,
+    "assertions": 272,
+    "passed": true
+  },
+  "browser": {
+    "assertions": 25,
+    "passed": 25
+  },
+  "blocked": [
+    "M39 ramp-aθ with μ>0: Matter static-friction lock; explicit error retained"
+  ],
+  "reports": [
+    "handoff/任务清单与状态.md",
+    "handoff/改动说明.md",
+    "handoff/测试结果摘要.md"
+  ],
+  "evidence": [
+    "handoff/logs/node-tests-v3.23.1.txt",
+    "handoff/logs/browser-selftest-v3.23.1.json"
+  ]
+}
