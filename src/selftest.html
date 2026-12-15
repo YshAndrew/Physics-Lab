@@ -258,6 +258,15 @@
     pe2('pointerup', sps.x, sps.y - 120); await frames(win, 10);
     var slp2 = PL.byId(slp.id);
     win.Element.prototype.setPointerCapture = shim3;
+    // 6c4) M43 小地图缩放/复位/滚轮
+    var mz0 = PL._debug().mmZoom;
+    doc.getElementById('mm-in').click(); await frames(win, 2);
+    var mz1 = PL._debug().mmZoom;
+    doc.getElementById('minimap').dispatchEvent(new win.WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true })); await frames(win, 2);
+    var mz2 = PL._debug().mmZoom;
+    doc.getElementById('mm-reset').click(); await frames(win, 2);
+    var mz3 = PL._debug().mmZoom;
+    record('M43 小地图按钮/滚轮缩放与复位', mz0 === 1 && mz1 > 1 && mz2 > mz1 && mz3 === 1, { z0: mz0, zIn: +mz1.toFixed(2), zWheel: +mz2.toFixed(2), zReset: mz3 });
     record('M42 拖拽释放唤醒休眠体', wasSleeping && grabbed && !slp2.isSleeping, { wasSleeping: wasSleeping, grabbed: grabbed, hovAt: hovAt, toolAt: toolAt, ptrBefore: ptr0, ptrAfter: PL._debug().ptr, sps: [Math.round(sps.x), Math.round(sps.y)], nowSleeping: slp2.isSleeping, vy: +slp2.velocity.y.toFixed(2), paused: PL._debug().paused });
 
     f.remove();

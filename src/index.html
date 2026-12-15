@@ -713,7 +713,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
   <input type="file" id="import-file" accept=".json,application/json" style="display:none;" aria-hidden="true">
 
   <!-- 小地图 -->
-  <div id="minimap" title="小地图：点击跳转，滚轮/按钮缩放"><canvas id="minimap-canvas"></canvas><div id="mm-zoom" style="position:absolute;right:3px;top:3px;display:flex;flex-direction:column;gap:2px;"><button id="mm-in" class="ctrl-btn icon-only small" title="放大小地图" aria-label="放大小地图">+</button><button id="mm-out" class="ctrl-btn icon-only small" title="缩小小地图" aria-label="缩小小地图">−</button></div></div>
+  <div id="minimap" title="小地图：点击跳转，滚轮/按钮缩放"><canvas id="minimap-canvas"></canvas><div id="mm-zoom" style="position:absolute;right:3px;top:3px;display:flex;flex-direction:column;gap:2px;"><button id="mm-in" class="ctrl-btn icon-only small" title="放大小地图" aria-label="放大小地图">+</button><button id="mm-out" class="ctrl-btn icon-only small" title="缩小小地图" aria-label="缩小小地图">−</button><button id="mm-reset" class="ctrl-btn icon-only small" title="复位小地图缩放" aria-label="复位小地图缩放">⌂</button></div></div>
 
   <!-- 右键菜单 -->
   <div id="context-menu" class="panel" role="menu">
@@ -1093,7 +1093,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.23.1';
+const APP_VERSION = '3.23.2';
 const APP_CHANGELOG = {
   '3.23.0': {
     label: '仿真扫描/语义报告/松弛绳渲染',
@@ -2574,6 +2574,7 @@ function setupUI() {
 
   // 小地图点击跳转
   $('minimap').addEventListener('click', e => {
+    if (performance.now() - mmPinchAt < 300) return; // M43 捏合后不触发跳转
     const mm = $('minimap').getBoundingClientRect();
     const info = S._mmInfo;
     if (!info) return;
@@ -2585,6 +2586,18 @@ function setupUI() {
   const mmZoomBy = f => { S.mmZoom = LC.clamp(S.mmZoom * f, 0.4, 6); };
   $('mm-in').addEventListener('click', e => { e.stopPropagation(); mmZoomBy(1.3); });
   $('mm-out').addEventListener('click', e => { e.stopPropagation(); mmZoomBy(1 / 1.3); });
+  $('mm-reset').addEventListener('click', e => { e.stopPropagation(); S.mmZoom = 1; }); // M43 一键复位
+  $('minimap').addEventListener('dblclick', e => { e.stopPropagation(); S.mmZoom = 1; });
+  // M43 移动端双指捏合缩放（小地图独立指针表，捏合后 300ms 内抑制点击跳转）
+  const mmPts = new Map(); let mmPinchD = 0, mmPinchAt = 0;
+  $('minimap').addEventListener('pointerdown', e => { mmPts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (mmPts.size === 2) { const p = [...mmPts.values()]; mmPinchD = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y); } });
+  $('minimap').addEventListener('pointermove', e => {
+    if (!mmPts.has(e.pointerId)) return;
+    mmPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (mmPts.size === 2 && mmPinchD > 0) { const p = [...mmPts.values()]; const d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y); mmZoomBy(d / mmPinchD); mmPinchD = d; mmPinchAt = performance.now(); }
+  });
+  const mmUp = e => { mmPts.delete(e.pointerId); if (mmPts.size < 2) mmPinchD = 0; };
+  $('minimap').addEventListener('pointerup', mmUp); $('minimap').addEventListener('pointercancel', mmUp);
   $('minimap').addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation(); mmZoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
 
   updateUndoButtons();
@@ -3902,7 +3915,12 @@ function renderMinimap() {
   const pad = 50;
   minX -= pad; minY -= pad; maxX += pad; maxY += pad;
   const scale = Math.min(w / (maxX - minX), h / (maxY - minY)) * S.mmZoom;
-  const offX = (w - (maxX - minX) * scale) / 2, offY = (h - (maxY - minY) * scale) / 2;
+  // M43 放大后以主相机中心为锚（否则放大即偏离目标）；1× 时整体适配居中
+  let offX = (w - (maxX - minX) * scale) / 2, offY = (h - (maxY - minY) * scale) / 2;
+  if (S.mmZoom > 1.001) {
+    const cc = screenToWorld(S.width / 2, S.height / 2);
+    offX = w / 2 - (cc.x - minX) * scale; offY = h / 2 - (cc.y - minY) * scale;
+  }
   S._mmInfo = { minX, minY, scale, offX, offY };
   bodies.forEach(b => {
     if (b.label === 'view_wall') return;
@@ -3922,6 +3940,10 @@ function renderMinimap() {
   ctx.strokeRect((tl.x - minX) * scale + offX, (tl.y - minY) * scale + offY,
     S.width / S.camera.zoom * scale, S.height / S.camera.zoom * scale);
   ctx.setLineDash([]);
+  if (Math.abs(S.mmZoom - 1) > 0.01) { // M43 倍率角标
+    ctx.fillStyle = 'hsl(205,90%,70%)'; ctx.font = '9px system-ui';
+    ctx.fillText('×' + S.mmZoom.toFixed(1), 4, h - 4);
+  }
 }
 
 function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
@@ -4765,7 +4787,7 @@ window.PhysicsLab = {
   pause: () => { if (S.running) togglePlay(); },
   setAirDrag: (on, k, model) => { S.airDrag.on = !!on; if (k != null) S.airDrag.k = k; if (model) S.airDrag.model = model; },
   setFrictionless: (on) => { S.frictionless = !!on; },
-  _debug: () => ({ transform: S.transform, sel: S.selection.length, gizmo: !!S.gizmo, handles: gizmoHandles(), drag: !!S.drag, hover: S.hover ? S.hover.label : null, tool: S.tool, ptr: S.pointers.size }), // 插件/自动化诊断
+  _debug: () => ({ transform: S.transform, sel: S.selection.length, gizmo: !!S.gizmo, handles: gizmoHandles(), drag: !!S.drag, hover: S.hover ? S.hover.label : null, tool: S.tool, ptr: S.pointers.size, mmZoom: S.mmZoom }), // 插件/自动化诊断
   setViewMode: m => setViewMode(m), viewMode: () => S.viewMode,
   _cam: () => ({ x: S.camera.x, y: S.camera.y, zoom: S.camera.zoom, mode: S.viewMode }), // M38 自动化诊断
   _gizmo: () => S.gizmo ? { cx: S.gizmo.cx, cy: S.gizmo.cy, mode: S.gizmo.mode, sx: S.gizmo.sx, sy: S.gizmo.sy } : null, // 手柄诊断
