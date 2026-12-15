@@ -85,7 +85,7 @@ await test('initialize 握手', async () => {
 await test('tools/list 含讲解类新工具 + bridge_info', async () => {
   const r = await req('tools/list');
   const names = r.result.tools.map(t => t.name);
-  ['explain', 'highlight', 'annotate', 'focus', 'set_paused', 'bridge_info'].forEach(n => assert.ok(names.includes(n), n));
+  ['explain', 'highlight', 'annotate', 'focus', 'set_paused', 'bridge_info', 'load_scene'].forEach(n => assert.ok(names.includes(n), n));
 });
 await test('bridge_info 返回托管地址与状态', async () => {
   const r = parse(await call('bridge_info', {}));
@@ -121,7 +121,7 @@ await test('页面握手 + load_preset 转发到页面并原样回传', async ()
   assert.equal(h.status, 200);
   page = startFakePage(cmd => {
     if (cmd.tool === 'load_preset') return Object.assign({}, fakeScene, { _echo: cmd.args.id });
-    if (cmd.tool === 'explain') return { delivered: true, title: cmd.args.title || 'AI 讲解', step: cmd.args.step || null };
+    if (cmd.tool === 'explain') return { delivered: true, title: cmd.args.title || 'AI 讲解', step: cmd.args.step || null, ...(cmd.args.wait ? { action: 'continue' } : {}) };
     return Object.assign({}, fakeScene, { _echo: cmd.tool });
   });
   const r = parse(await call('load_preset', { id: 'ramp-pulley' }));
@@ -130,6 +130,9 @@ await test('页面握手 + load_preset 转发到页面并原样回传', async ()
   const r2 = parse(await call('explain', { text: '第一步', title: '受力分析', step: 1, total: 3 }));
   assert.equal(r2.delivered, true);
   assert.equal(r2.step, 1);
+  const r3 = parse(await call('explain', { text: '等用户点击继续', wait: true, waitTimeoutMs: 2000 }));
+  assert.equal(r3.action, 'continue');
+  assert.ok(page.got.some(c => c.tool === 'explain' && c.args.wait === true), 'wait 参数原样转发');
 });
 await test('并发调用按顺序串行转发', async () => {
   page.stop();

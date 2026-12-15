@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.24.1 (2026-12-15)
+
+MCP 讲解体验优化：交互式节奏 + 不遮挡画面的覆盖层。
+
+- **交互式讲解**：`explain` 支持 `wait:true`（+`waitTimeoutMs`，默认 120000ms）——MCP 调用阻塞直到用户在讲解面板点「继续 ▶」或按 Enter，返回 `action:"continue"`（超时 `"timeout"`、关闭 `"dismissed"`）；server 端按等待时长放宽转发超时。面板新增 `‹ ›` 上/下一步浏览历史步骤、折叠按钮、关闭；`step/run` 新增 `speed`（0.1~4）可慢放。
+- **布局不再遮挡**：讲解面板从右下移到**左侧窄栏**（300px、可折叠、最大高度自适应），打开时 `focus` 自动把主体画面右移让位（facade `focus/focusWorld` 支持 `offsetX/offsetY`）；操作摘要缩为右上角最多 2 条小胶囊；`annotate` 新增气泡**碰撞避让布局**（安全区内候选位：上/下/左/右+逐级错位，避开讲解面板、属性面板、徽标、其他气泡与上下工具栏，带引线指向锚点），并支持 `replace:true` 一次替换本步标注。
+- **页面侧桥** `src/mcp-bridge.js`（`index.html` 引入 v=7）：新增 `window.__mcpBridge.state()` 字段 waiting/explainIndex/explainCount；场景切换时清空讲解历史与覆盖层。
+- **测试/文档**：`tests/mcp-bridge.test.mjs` 增加 `wait` 参数转发与 `action:"continue"` 断言（仍 8 项、25 套件 280 断言全绿）；更新 `mcp/README.md` 工具表与讲解序列示例。
+
+
 ## 3.24.0 (2026-12-15)
 
 MCP 实时桥：Agent 后台调用 → 前台网页画布实时可见 + 边操作边讲解。

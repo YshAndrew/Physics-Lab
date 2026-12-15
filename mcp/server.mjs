@@ -77,8 +77,8 @@ const TOOLS = [
   { name: 'get_kinematics', description: '查询某物体运动学(SI)', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' } }, required: ['bodyId'] } },
   { name: 'apply_force', description: '给物体设外加恒力(N)', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, fx: { type: 'number' }, fy: { type: 'number' } }, required: ['bodyId'] } },
   { name: 'set_velocity', description: '设物体速度(m/s)', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, vx: { type: 'number' }, vy: { type: 'number' } }, required: ['bodyId'] } },
-  { name: 'step', description: '推进 n 个物理步(60Hz)；页面连接时逐帧可见播放', inputSchema: { type: 'object', properties: { n: { type: 'number' } } } },
-  { name: 'run', description: '推进 ms 毫秒仿真；页面连接时按真实时长可见播放', inputSchema: { type: 'object', properties: { ms: { type: 'number' } } } },
+  { name: 'step', description: '推进 n 个物理步(60Hz)；页面连接时逐帧可见播放', inputSchema: { type: 'object', properties: { n: { type: 'number' }, speed: { type: 'number', description: '页面播放倍速(0.1~4，默认1；0.5=半速)' } } } },
+  { name: 'run', description: '推进 ms 毫秒仿真；页面连接时按真实时长可见播放', inputSchema: { type: 'object', properties: { ms: { type: 'number' }, speed: { type: 'number', description: '页面播放倍速(0.1~4，默认1；0.5=半速)' } } } },
   { name: 'set_air_drag', description: '设置空气阻力(on/k/model)', inputSchema: { type: 'object', properties: { on: { type: 'boolean' }, k: { type: 'number' }, model: { type: 'string' } } } },
   { name: 'set_frictionless', description: '光滑无摩擦开关', inputSchema: { type: 'object', properties: { on: { type: 'boolean' } }, required: ['on'] } },
   { name: 'list_relations', description: '列出高中力学关系函数库(a–F、v–t、F–Δx、T–L等)，供"一个量变另一个量怎么变"出图', inputSchema: { type: 'object', properties: {} } },
@@ -86,18 +86,19 @@ const TOOLS = [
   { name: 'get_rope', description: '查询绳索参数(链节数/总长/段长/弹性/线密度/粗细/碰撞模式)', inputSchema: { type: 'object', properties: { ropeId: { type: 'string' } }, required: ['ropeId'] } },
   { name: 'set_rope', description: '改绳参数: length/segLen/density/radius/mode(virtual|solid) 触发重建, stiffness/damping 原地调', inputSchema: { type: 'object', properties: { ropeId: { type: 'string' }, length: { type: 'number' }, segLen: { type: 'number' }, density: { type: 'number' }, radius: { type: 'number' }, mode: { type: 'string' }, stiffness: { type: 'number' }, damping: { type: 'number' } }, required: ['ropeId'] } },
   /* ---- 讲解类工具（仅浏览器页面连接时生效） ---- */
-  { name: 'explain', description: '在浏览器画面上显示讲解卡片（标题/正文/步骤进度）；用于边操作边讲解', inputSchema: { type: 'object', properties: { text: { type: 'string' }, title: { type: 'string' }, step: { type: 'number' }, total: { type: 'number' }, sticky: { type: 'boolean' } }, required: ['text'] } },
+  { name: 'explain', description: '在页面左侧显示讲解面板（标题/正文/步骤进度/上一步下一步/折叠）。wait:true 时阻塞直到用户点「继续 ▶」（或按 Enter，超时返回 action:"timeout"），用于控制讲解节奏与互动', inputSchema: { type: 'object', properties: { text: { type: 'string' }, title: { type: 'string' }, step: { type: 'number' }, total: { type: 'number' }, sticky: { type: 'boolean' }, wait: { type: 'boolean', description: 'true=等待用户点击「继续」后才返回' }, waitTimeoutMs: { type: 'number', description: '等待超时(默认120000ms)' } }, required: ['text'] } },
   { name: 'highlight', description: '高亮页面上的物体（脉动描边+可选标签）', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, on: { type: 'boolean' }, color: { type: 'string' }, label: { type: 'string' } }, required: ['bodyId'] } },
-  { name: 'annotate', description: '在物体旁或世界坐标(x,y)挂标注气泡；clear:true 清空全部标注', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, text: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, offsetX: { type: 'number' }, offsetY: { type: 'number' }, clear: { type: 'boolean' } } } },
-  { name: 'focus', description: '页面镜头平滑聚焦到物体或世界坐标(x,y,zoom)；不传参数复位视野', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number' }, follow: { type: 'boolean' }, duration: { type: 'number' } } } },
+  { name: 'annotate', description: '在物体旁挂标注气泡（自动避让讲解面板/其他标注/面板，不叠字）；clear:true 清空，replace:true 先清空再添加', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, text: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, offsetX: { type: 'number' }, offsetY: { type: 'number' }, color: { type: 'string' }, clear: { type: 'boolean' }, replace: { type: 'boolean' } } } },
+  { name: 'focus', description: '页面镜头平滑聚焦到物体或世界坐标(x,y,zoom)，自动给左侧讲解面板让位；不传参数复位视野', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number' }, follow: { type: 'boolean' }, duration: { type: 'number' } } } },
   { name: 'set_paused', description: '控制页面仿真播放/暂停（paused:true 暂停，false 继续播放）', inputSchema: { type: 'object', properties: { paused: { type: 'boolean' } }, required: ['paused'] } },
+  { name: 'load_scene', description: '加载自定义场景（schema v2，与 get_scene 返回格式相同），用于题库自建场景', inputSchema: { type: 'object', properties: { scene: { type: 'object' } }, required: ['scene'] } },
   { name: 'bridge_info', description: '查询浏览器实时桥状态：页面 URL / 是否已连接 / 外部静态页面接入方式（任何 MCP 客户端都可调用）', inputSchema: { type: 'object', properties: {} } },
 ];
 
 const FORWARD_TOOLS = new Set([
   'load_preset', 'load_template', 'get_scene', 'export_scene', 'query_forces', 'get_kinematics',
   'apply_force', 'set_velocity', 'step', 'run', 'set_air_drag', 'set_frictionless', 'relation_curve',
-  'get_rope', 'set_rope', 'explain', 'highlight', 'annotate', 'focus', 'set_paused',
+  'get_rope', 'set_rope', 'explain', 'highlight', 'annotate', 'focus', 'set_paused', 'load_scene',
 ]);
 const NEW_TOOLS = new Set(['explain', 'highlight', 'annotate', 'focus', 'set_paused']);
 
@@ -127,9 +128,17 @@ const NO_BRIDGE = argv.includes('--no-bridge') || process.env.PHYSICS_LAB_BRIDGE
 let basePort = Number(argVal('--port') != null ? argVal('--port') : (process.env.PHYSICS_LAB_BRIDGE_PORT || 8765));
 if (!Number.isFinite(basePort) || basePort < 0) basePort = 8765;
 const BRIDGE_HOST = argVal('--host') || process.env.PHYSICS_LAB_BRIDGE_HOST || '127.0.0.1';
-const BRIDGE_TOKEN = process.env.PHYSICS_LAB_BRIDGE_TOKEN || crypto.randomBytes(12).toString('hex');
-const CLIENT_TTL = Number(process.env.PHYSICS_LAB_BRIDGE_TTL_MS || 3000);
 const INFO_FILE = process.env.PHYSICS_LAB_BRIDGE_INFO_FILE || path.join(os.tmpdir(), 'physics-lab-bridge.json');
+function persistedToken() {
+  // 复用上次的 token：server 重启后已打开的页面无需刷新即可自动重连
+  try {
+    const j = JSON.parse(fs.readFileSync(INFO_FILE, 'utf8'));
+    if (j && typeof j.token === 'string' && /^[0-9a-f]{8,}$/.test(j.token)) return j.token;
+  } catch (e) {}
+  return '';
+}
+const BRIDGE_TOKEN = process.env.PHYSICS_LAB_BRIDGE_TOKEN || persistedToken() || crypto.randomBytes(12).toString('hex');
+const CLIENT_TTL = Number(process.env.PHYSICS_LAB_BRIDGE_TTL_MS || 8000);
 function publicHost() { return (BRIDGE_HOST === '0.0.0.0' || BRIDGE_HOST === '::') ? '127.0.0.1' : BRIDGE_HOST; }
 const bridge = { port: null, server: null, queue: [], pending: new Map(), waiters: [], lastSeen: 0, seq: 0, connectedCount: 0, activeCid: '' };
 
@@ -312,7 +321,9 @@ async function callTool(name, a) {
   /* 有页面连接：把调用转发到页面真实引擎执行（讲解类工具仅页面模式有效） */
   if (FORWARD_TOOLS.has(name) && bridgeConnected()) {
     try {
-      const r = await enqueueCommand(name, a);
+      // explain(wait:true) 会等用户点击「继续」，给足超时
+      const waitMs = (name === 'explain' && a.wait) ? Math.min(600000, Math.max(1000, Number(a.waitTimeoutMs) || 120000)) : 0;
+      const r = await enqueueCommand(name, a, waitMs ? waitMs + 10000 : 12000);
       if (r && typeof r === 'object' && r.version === 2 && Array.isArray(r.bodies)) syncHeadless(r);
       else if (r && r.scene && r.scene.version === 2) syncHeadless(r.scene);
       return text(r);
@@ -342,6 +353,15 @@ async function callTool(name, a) {
       return text({ scene: scene(), problem: t.problem(p), steps: t.steps(p) });
     }
     case 'get_scene': case 'export_scene': return text(scene());
+    case 'load_scene': {
+      if (!a.scene || typeof a.scene !== 'object' || !Array.isArray(a.scene.bodies)) throw new Error('load_scene 需要 scene 对象（schema v2，含 bodies 数组）');
+      Composite.clear(engine.world, false);
+      LabCore.deserializeScene(Matter, engine, a.scene);
+      engine.gravity.y = 1;
+      if (a.scene.extra && a.scene.extra.airDrag) airDrag = { on: !!a.scene.extra.airDrag.on, k: a.scene.extra.airDrag.k != null ? a.scene.extra.airDrag.k : 0.5, model: a.scene.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear' };
+      if (a.scene.extra && a.scene.extra.frictionless != null) frictionless = !!a.scene.extra.frictionless;
+      return text(scene());
+    }
     case 'query_forces': {
       const b = findBody(a.bodyId);
       return text(LabCore.analyzeForces(engine, b, { g: engine.gravity.y * LabCore.G0, accel: b.plugin && b.plugin._accel, dragOn: airDrag.on, dragK: airDrag.k * b.mass, dragModel: airDrag.model }));

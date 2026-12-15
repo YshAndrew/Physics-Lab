@@ -4822,14 +4822,16 @@ window.PhysicsLab = {
     const tz = opts.zoom != null ? LC.clamp(+opts.zoom, 0.2, 5) : S.camera.zoom;
     if (opts.follow) { selectBody(b); setFollow(true); return true; }
     setFollow(false);
-    animateCamera(S.width / 2 - b.position.x * tz, S.height / 2 - b.position.y * tz, tz, opts.duration);
+    const ox = +opts.offsetX || 0, oy = +opts.offsetY || 0; // 屏幕像素偏移：给侧栏/讲解面板让位
+    animateCamera(S.width / 2 + ox - b.position.x * tz, S.height / 2 + oy - b.position.y * tz, tz, opts.duration);
     return true;
   },
   focusWorld: (wx, wy, opts) => {
     opts = opts || {};
     const tz = opts.zoom != null ? LC.clamp(+opts.zoom, 0.2, 5) : S.camera.zoom;
     setFollow(false);
-    animateCamera(S.width / 2 - wx * tz, S.height / 2 - wy * tz, tz, opts.duration);
+    const ox = +opts.offsetX || 0, oy = +opts.offsetY || 0;
+    animateCamera(S.width / 2 + ox - wx * tz, S.height / 2 + oy - wy * tz, tz, opts.duration);
     return true;
   },
   focusReset: () => { setFollow(false); frameScene(); return true; },
@@ -4848,6 +4850,6 @@ else boot();
 
 })();
 </script>
-<script src="mcp-bridge.js?v=5"></script>
+<script src="mcp-bridge.js?v=7"></script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 /* Physics-Lab MCP 桥（页面侧，零依赖）
  * 由 http://127.0.0.1:<port>/ 托管时自动注入 window.__PHYSICS_LAB_BRIDGE__（token/base）。
- * 长轮询接收 MCP 工具命令 → 在页面真实引擎/画布上执行 → 回传结果；
- * 同时提供画布覆盖层：高亮物体、标注气泡、讲解卡片、连接徽标与 AI 操作日志。
+ * 长轮询接收 MCP 工具命令 → 在页面真实引擎/画布上执行 → 回传结果。
+ * 覆盖层：连接徽标、操作摘要、左侧讲解面板（可交互：步骤切换/继续按钮/折叠）、
+ *        碰撞避让的高亮与标注气泡（自动避开讲解面板/属性面板/其他标注，不遮挡画面主体）。
  * 桥不可用时静默重试；以 file:// 或 minis:// 直接打开且无注入配置时完全不启动、不显示任何 UI。 */
 (function () {
   'use strict';
@@ -28,17 +29,25 @@
     '#mcp-badge.on{color:#3ddc97;border-color:#2b6e58}',
     '#mcp-badge .dot{width:7px;height:7px;border-radius:50%;background:#4b5d7d}',
     '#mcp-badge.on .dot{background:#3ddc97;box-shadow:0 0 6px #3ddc97}',
-    '#mcp-log{position:fixed;top:38px;left:50%;transform:translateX(-50%);z-index:94;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;max-width:92vw}',
-    '.mcp-op{font:500 11.5px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#bcd0ee;background:rgba(15,23,42,.88);border:1px solid #27406b;border-radius:8px;padding:3px 10px;transition:opacity .3s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:92vw}',
-    '#mcp-explain{position:fixed;right:14px;bottom:100px;z-index:93;width:min(340px,calc(100vw - 28px));max-height:46vh;overflow:auto;background:rgba(15,24,44,.96);border:1px solid #3c5f9e;border-left:3px solid #4da3ff;border-radius:12px;padding:12px 14px;color:#e6edf7;font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.4);display:none}',
-    '#mcp-explain .ex-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}',
-    '#mcp-explain .ex-title{font-weight:700;font-size:13px;color:#4da3ff;flex:1}',
-    '#mcp-explain .ex-step{font-size:11px;color:#06162e;background:#ffb454;border-radius:999px;padding:1px 8px;font-weight:700;white-space:nowrap}',
-    '#mcp-explain .ex-close{appearance:none;border:none;background:transparent;color:#93a4c3;font-size:16px;line-height:1;cursor:pointer;padding:0 2px}',
-    '#mcp-explain .ex-body p{margin:0 0 6px}',
+    '#mcp-log{position:fixed;right:12px;top:66px;z-index:94;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none;max-width:46vw}',
+    '.mcp-op{font:500 11px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#bcd0ee;background:rgba(15,23,42,.86);border:1px solid #27406b;border-radius:7px;padding:2px 8px;transition:opacity .3s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}',
+    /* 左侧讲解面板：窄列 + 可折叠，配合镜头右移让出主体 */
+    '#mcp-explain{position:fixed;left:10px;top:96px;z-index:93;width:min(300px,calc(100vw - 20px));max-height:calc(100vh - 200px);overflow:auto;background:rgba(15,24,44,.95);border:1px solid #3c5f9e;border-left:3px solid #4da3ff;border-radius:11px;padding:9px 11px;color:#e6edf7;font:13px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.38);display:none}',
+    '#mcp-explain.collapsed{padding-bottom:6px}',
+    '#mcp-explain.collapsed .ex-body,#mcp-explain.collapsed .ex-actions{display:none}',
+    '#mcp-explain .ex-head{display:flex;align-items:center;gap:5px;margin-bottom:5px}',
+    '#mcp-explain .ex-title{font-weight:700;font-size:12.5px;color:#4da3ff;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '#mcp-explain .ex-step{font-size:10.5px;color:#06162e;background:#ffb454;border-radius:999px;padding:1px 7px;font-weight:700;white-space:nowrap}',
+    '#mcp-explain .ex-nav{display:flex;gap:3px;align-items:center}',
+    '#mcp-explain button.ex-btn{appearance:none;border:1px solid #2f4a78;background:#16233f;color:#cfe0f8;border-radius:7px;padding:1px 6px;font-size:11px;line-height:1.5;cursor:pointer;-webkit-tap-highlight-color:transparent}',
+    '#mcp-explain button.ex-btn:disabled{opacity:.35}',
+    '#mcp-explain .ex-body p{margin:0 0 5px}',
     '#mcp-explain .ex-body p:last-child{margin-bottom:0}',
-    '#mcp-explain .ex-body code{background:#0b1427;border:1px solid #233a63;border-radius:4px;padding:0 4px;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:#cfe0ff}',
+    '#mcp-explain .ex-body code{background:#0b1427;border:1px solid #233a63;border-radius:4px;padding:0 4px;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#cfe0ff}',
     '#mcp-explain .ex-body b{color:#ffb454}',
+    '#mcp-explain .ex-actions{margin-top:7px}',
+    '#mcp-explain button.ex-continue{appearance:none;display:block;width:100%;border:none;border-radius:8px;background:#4da3ff;color:#06162e;font:700 13px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;padding:7px 10px;cursor:pointer;-webkit-tap-highlight-color:transparent}',
+    '#mcp-explain .ex-wait-hint{font-size:10.5px;color:#8ea3c4;margin-top:4px;text-align:center}',
     '#mcp-overlay{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:40;pointer-events:none;display:none}'
   ].join('\n');
   document.head.appendChild(style);
@@ -53,6 +62,7 @@
   var overlay = document.createElement('canvas');
   overlay.id = 'mcp-overlay';
   var overlayCtx = overlay.getContext('2d');
+  var collapsed = false;
   function mountUI() {
     if (!document.body) return;
     if (!badge.parentNode) { document.body.appendChild(badge); document.body.appendChild(logBox); document.body.appendChild(explainEl); document.body.appendChild(overlay); }
@@ -67,15 +77,14 @@
   }
   function logOp(name, args) {
     var NAMES = {
-      load_preset: '加载预设', load_template: '加载题目', step: '单步推进', run: '播放仿真',
+      load_preset: '加载预设', load_template: '加载题目', load_scene: '加载场景', step: '单步推进', run: '播放仿真',
       apply_force: '施加恒力', set_velocity: '设置初速度', set_air_drag: '空气阻力', set_frictionless: '光滑无摩擦',
       set_rope: '调整绳参数', explain: '讲解', highlight: '高亮', annotate: '标注', focus: '镜头聚焦',
       set_paused: '播放/暂停', query_forces: '查询受力', get_kinematics: '查询运动学', get_scene: '读取场景'
     };
     var label = NAMES[name] || name;
     var extra = '';
-    if (name === 'load_preset' && args && args.id) extra = ' · ' + args.id;
-    else if (name === 'load_template' && args && args.id) extra = ' · ' + args.id;
+    if ((name === 'load_preset' || name === 'load_template') && args && args.id) extra = ' · ' + args.id;
     else if ((name === 'apply_force' || name === 'set_velocity' || name === 'highlight' || name === 'annotate') && args && args.bodyId) extra = ' · ' + args.bodyId;
     else if (name === 'step' && args && args.n) extra = ' · ' + args.n + ' 步';
     else if (name === 'run' && args && args.ms) extra = ' · ' + args.ms + ' ms';
@@ -84,8 +93,8 @@
     el.className = 'mcp-op';
     el.textContent = 'AI：' + label + extra;
     logBox.appendChild(el);
-    while (logBox.children.length > 4) logBox.removeChild(logBox.firstChild);
-    setTimeout(function () { el.style.opacity = '0'; setTimeout(function () { el.remove(); }, 320); }, 2400);
+    while (logBox.children.length > 2) logBox.removeChild(logBox.firstChild);
+    setTimeout(function () { el.style.opacity = '0'; setTimeout(function () { el.remove(); }, 300); }, 1800);
   }
 
   /* ---------------- 世界/物体工具 ---------------- */
@@ -109,8 +118,124 @@
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function extraOf() { var sc = PL().getScene(); return (sc && sc.extra) || {}; }
 
-  /* ---------------- 覆盖层：高亮 / 标注 ---------------- */
-  var highlights = new Map(); // key(字符串 bodyId) → {color,label}
+  /* ---------------- 讲解面板（交互式） ---------------- */
+  var explainHistory = [];   // [{title,text,step,total}]
+  var explainIndex = -1;
+  var pendingWait = null;    // {resolve, timer}
+  var explainTimer = null;
+
+  function mdLite(text) {
+    var frag = document.createDocumentFragment();
+    String(text == null ? '' : text).split(/\n+/).forEach(function (para) {
+      var p = document.createElement('p');
+      var re = /(\*\*[^*]+\*\*|`[^`]+`)/g, last = 0, m;
+      while ((m = re.exec(para))) {
+        if (m.index > last) p.appendChild(document.createTextNode(para.slice(last, m.index)));
+        var tok = m[0];
+        if (tok[0] === '*') { var bEl = document.createElement('b'); bEl.textContent = tok.slice(2, -2); p.appendChild(bEl); }
+        else { var cEl = document.createElement('code'); cEl.textContent = tok.slice(1, -1); p.appendChild(cEl); }
+        last = m.index + tok.length;
+      }
+      if (last < para.length) p.appendChild(document.createTextNode(para.slice(last)));
+      frag.appendChild(p);
+    });
+    return frag;
+  }
+
+  function renderExplain(waiting) {
+    var e = explainHistory[explainIndex];
+    explainEl.innerHTML = '';
+    if (!e) { explainEl.style.display = 'none'; return; }
+    explainEl.style.display = 'block';
+    explainEl.classList.toggle('collapsed', collapsed);
+    var head = document.createElement('div'); head.className = 'ex-head';
+    var title = document.createElement('div'); title.className = 'ex-title';
+    title.textContent = e.title || 'AI 讲解';
+    head.appendChild(title);
+    if (e.step != null && e.total != null) {
+      var sp = document.createElement('span'); sp.className = 'ex-step';
+      sp.textContent = e.step + '/' + e.total;
+      head.appendChild(sp);
+    }
+    var nav = document.createElement('div'); nav.className = 'ex-nav';
+    var prev = document.createElement('button'); prev.className = 'ex-btn'; prev.type = 'button'; prev.textContent = '‹';
+    prev.title = '上一步'; prev.disabled = explainIndex <= 0;
+    prev.addEventListener('click', function () { if (explainIndex > 0) { explainIndex--; renderExplain(!!pendingWait); } });
+    var next = document.createElement('button'); next.className = 'ex-btn'; next.type = 'button'; next.textContent = '›';
+    next.title = '下一步'; next.disabled = explainIndex >= explainHistory.length - 1;
+    next.addEventListener('click', function () { if (explainIndex < explainHistory.length - 1) { explainIndex++; renderExplain(!!pendingWait); } });
+    var col = document.createElement('button'); col.className = 'ex-btn'; col.type = 'button'; col.textContent = collapsed ? '▸' : '▾';
+    col.title = collapsed ? '展开讲解' : '收起讲解';
+    col.addEventListener('click', function () { collapsed = !collapsed; renderExplain(!!pendingWait); });
+    var close = document.createElement('button'); close.className = 'ex-btn'; close.type = 'button'; close.textContent = '✕';
+    close.title = '关闭'; close.addEventListener('click', function () { explainEl.style.display = 'none'; if (pendingWait) resolveWait('dismissed'); });
+    nav.appendChild(prev); nav.appendChild(next); nav.appendChild(col); nav.appendChild(close);
+    head.appendChild(nav);
+    explainEl.appendChild(head);
+
+    var body = document.createElement('div'); body.className = 'ex-body';
+    body.appendChild(mdLite(e.text || ''));
+    explainEl.appendChild(body);
+
+    if (waiting && pendingWait) {
+      var actions = document.createElement('div'); actions.className = 'ex-actions';
+      var btn = document.createElement('button'); btn.className = 'ex-continue'; btn.type = 'button'; btn.textContent = '继续 ▶';
+      btn.addEventListener('click', function () { resolveWait('continue'); });
+      actions.appendChild(btn);
+      var hint = document.createElement('div'); hint.className = 'ex-wait-hint';
+      hint.textContent = '看完点「继续」（或按 Enter），Agent 才进入下一步';
+      actions.appendChild(hint);
+      explainEl.appendChild(actions);
+    }
+  }
+
+  function resolveWait(action) {
+    if (!pendingWait) return;
+    var p = pendingWait; pendingWait = null;
+    clearTimeout(p.timer);
+    renderExplain(false);
+    p.resolve(action);
+  }
+  document.addEventListener('keydown', function (ev) {
+    if (!pendingWait) return;
+    if (ev.key === 'Enter') { ev.preventDefault(); resolveWait('continue'); }
+  }, true);
+
+  function waitForUserContinue(timeoutMs) {
+    return new Promise(function (resolve) {
+      if (pendingWait) resolveWait('dismissed');
+      var ms = Math.max(1000, Math.min(600000, timeoutMs || 120000));
+      pendingWait = {
+        resolve: resolve,
+        timer: setTimeout(function () { if (pendingWait) { pendingWait = null; renderExplain(false); resolve('timeout'); } }, ms)
+      };
+      renderExplain(true);
+    });
+  }
+
+  function showExplain(args) {
+    var entry = { title: args.title || 'AI 讲解', text: args.text || '', step: args.step, total: args.total };
+    if (entry.step != null) {
+      var i = -1;
+      for (var k = 0; k < explainHistory.length; k++) if (explainHistory[k].step === entry.step) { i = k; break; }
+      if (i >= 0) { explainHistory[i] = entry; explainIndex = i; }
+      else { explainHistory.push(entry); explainHistory.sort(function (a, b) { return (a.step || 0) - (b.step || 0); }); explainIndex = explainHistory.indexOf(entry); }
+    } else {
+      explainHistory.push(entry); explainIndex = explainHistory.length - 1;
+    }
+    collapsed = false;
+    renderExplain(false);
+    if (explainTimer) { clearTimeout(explainTimer); explainTimer = null; }
+    if (!args.sticky && !args.wait) explainTimer = setTimeout(function () { if (!pendingWait) explainEl.style.display = 'none'; }, 6500);
+  }
+  function resetExplain() {
+    if (pendingWait) resolveWait('dismissed');
+    explainHistory.length = 0; explainIndex = -1;
+    explainEl.style.display = 'none';
+  }
+
+  /* ---------------- 覆盖层：高亮 / 标注（碰撞避让） ---------------- */
+  var highlights = new Map(); // key → {color,label}
   var annotations = [];       // {bodyId?, text, x?, y?, ox, oy, color}
   var overlayRunning = false;
 
@@ -124,11 +249,12 @@
     if (highlights.size || annotations.length) return;
     overlayRunning = false;
     overlay.style.display = 'none';
-    overlayCtx && overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
+    try { overlayCtx.clearRect(0, 0, overlay.width, overlay.height); } catch (e) {}
   }
   function clearOverlays() { highlights.clear(); annotations.length = 0; stopOverlayIfEmpty(); }
 
   function rrect(ctx, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
     ctx.beginPath();
     ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
     ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
@@ -149,15 +275,37 @@
   }
   function chip(ctx, text, cx, cy, color) {
     ctx.save();
-    ctx.font = '600 12px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif';
-    var w = ctx.measureText(text).width + 16, h = 22;
+    ctx.font = '600 11.5px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif';
+    var w = ctx.measureText(text).width + 14, h = 20;
     var x = cx - w / 2, y = cy - h / 2;
-    ctx.fillStyle = 'rgba(10,18,35,.92)'; rrect(ctx, x, y, w, h, 11); ctx.fill();
+    ctx.fillStyle = 'rgba(10,18,35,.92)'; rrect(ctx, x, y, w, h, 10); ctx.fill();
     ctx.strokeStyle = color || '#ffb454'; ctx.lineWidth = 1.2; ctx.stroke();
     ctx.fillStyle = color || '#ffb454'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(text, cx, cy + 0.5);
     ctx.restore();
   }
+  function rectsIntersect(a, b, m) {
+    m = m || 0;
+    return a.x < b.x + b.w + m && a.x + a.w + m > b.x && a.y < b.y + b.h + m && a.y + a.h + m > b.y;
+  }
+  function overlapArea(a, b) {
+    var ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+    var oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+    return ox > 0 && oy > 0 ? ox * oy : 0;
+  }
+  function forbiddenRects() {
+    var out = [];
+    function add(el) {
+      if (!el) return;
+      var cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return;
+      var r = el.getBoundingClientRect();
+      if (r.width > 1 && r.height > 1) out.push({ x: r.left, y: r.top, w: r.width, h: r.height });
+    }
+    add(explainEl); add(badge); add(document.getElementById('prop-panel')); add(document.getElementById('data-panel'));
+    return out;
+  }
+
   function overlayLoop() {
     if (!overlayRunning) return;
     var p = PL();
@@ -170,21 +318,40 @@
     ctx.clearRect(0, 0, w, h);
     var now = performance.now() / 1000;
 
+    /* 高亮：脉动框 + 标签（标签限制在安全区并避开讲解面板） */
+    var forbid = forbiddenRects();
     highlights.forEach(function (hl, key) {
       var b = findBody(key); if (!b) return;
       var p1 = p.worldToScreen(b.bounds.min.x, b.bounds.min.y);
       var p2 = p.worldToScreen(b.bounds.max.x, b.bounds.max.y);
-      var pad = 9 + Math.sin(now * 4.5) * 2.5;
+      var pad = 8 + Math.sin(now * 4.5) * 2;
       var col = hl.color || '#ffb454';
       ctx.save();
-      ctx.strokeStyle = col; ctx.lineWidth = 2.4; ctx.setLineDash([7, 5]); ctx.lineDashOffset = -now * 26;
-      rrect(ctx, p1.x - pad, p1.y - pad, (p2.x - p1.x) + pad * 2, (p2.y - p1.y) + pad * 2, 9); ctx.stroke();
-      ctx.setLineDash([]); ctx.globalAlpha = 0.2; ctx.lineWidth = 7;
-      rrect(ctx, p1.x - pad, p1.y - pad, (p2.x - p1.x) + pad * 2, (p2.y - p1.y) + pad * 2, 9); ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.setLineDash([7, 5]); ctx.lineDashOffset = -now * 24;
+      rrect(ctx, p1.x - pad, p1.y - pad, (p2.x - p1.x) + pad * 2, (p2.y - p1.y) + pad * 2, 8); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 0.16; ctx.lineWidth = 6;
+      rrect(ctx, p1.x - pad, p1.y - pad, (p2.x - p1.x) + pad * 2, (p2.y - p1.y) + pad * 2, 8); ctx.stroke();
       ctx.restore();
-      if (hl.label) chip(ctx, hl.label, (p1.x + p2.x) / 2, p1.y - pad - 16, col);
+      if (hl.label) {
+        ctx.save();
+        ctx.font = '600 11.5px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif';
+        var lw = ctx.measureText(hl.label).width + 14;
+        ctx.restore();
+        var lx = Math.max(6 + lw / 2, Math.min(w - 6 - lw / 2, (p1.x + p2.x) / 2));
+        var ly = Math.max(80, p1.y - pad - 15);
+        chip(ctx, hl.label, lx, ly, col);
+      }
     });
 
+    /*
+     * 标注气泡布局：安全区（避开顶栏/底栏/讲解面板/属性面板/其他气泡）
+     * 候选位依次尝试：上、下、右、左 + 逐级错位，选重叠面积最小且合法的一个。
+     */
+    var safe = { x: 8, y: 76, w: w - 16, h: h - 76 - 78 };
+    var placed = forbid.map(function (r) { return { x: r.x - 6, y: r.y - 6, w: r.w + 12, h: r.h + 12 }; });
+    var layout = [];
+    ctx.save();
+    ctx.font = '600 11.5px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif';
     annotations.forEach(function (a) {
       var ax, ay;
       if (a.bodyId != null) {
@@ -193,80 +360,76 @@
       } else {
         var s2 = p.worldToScreen(a.x || 0, a.y || 0); ax = s2.x; ay = s2.y;
       }
-      var ox = a.ox != null ? a.ox : 0, oy = a.oy != null ? a.oy : -54;
-      var col = a.color || '#4da3ff';
-      ctx.save();
-      ctx.font = '600 12.5px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif';
-      var lines = wrapText(ctx, a.text, 220);
-      var lh = 17, tw = 0;
+      var lines = wrapText(ctx, a.text, 178);
+      var lh = 16, tw = 0;
       lines.forEach(function (ln) { tw = Math.max(tw, ctx.measureText(ln).width); });
-      var bw = tw + 20, bh = lines.length * lh + 12;
-      var bx = Math.max(6, Math.min(w - bw - 6, ax + ox - bw / 2));
-      var by = Math.max(6, Math.min(h - bh - 6, ay + oy - bh / 2));
-      // 引线
-      ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.setLineDash([3, 3]);
-      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx + bw / 2, by + bh); ctx.stroke();
+      var bw = tw + 18, bh = lines.length * lh + 10;
+      var gap = 28;
+      var cands = [];
+      var baseY = ay + (a.oy != null ? a.oy : 0), baseX = ax + (a.ox != null ? a.ox : 0);
+      var first = [
+        { x: baseX - bw / 2, y: baseY - bh / 2 - gap },            // 上方
+        { x: baseX - bw / 2, y: baseY - bh / 2 + gap },            // 下方
+        { x: baseX + gap, y: baseY - bh / 2 },                      // 右
+        { x: baseX - bw - gap, y: baseY - bh / 2 }                  // 左
+      ];
+      first.forEach(function (c) { cands.push(c); });
+      var stepY = bh + 10;
+      for (var s = 1; s <= 4; s++) {
+        cands.push({ x: first[0].x, y: first[0].y - s * stepY });
+        cands.push({ x: first[1].x, y: first[1].y + s * stepY });
+        cands.push({ x: first[2].x, y: first[2].y + (s % 2 ? s : -s) * stepY });
+        cands.push({ x: first[3].x, y: first[3].y + (s % 2 ? s : -s) * stepY });
+      }
+      var best = null, bestScore = Infinity;
+      for (var ci = 0; ci < cands.length; ci++) {
+        var r = { x: cands[ci].x, y: cands[ci].y, w: bw, h: bh };
+        // 夹到安全区
+        r.x = Math.max(safe.x, Math.min(safe.x + safe.w - bw, r.x));
+        r.y = Math.max(safe.y, Math.min(safe.y + safe.h - bh, r.y));
+        var ov = 0;
+        for (var pi = 0; pi < placed.length; pi++) ov += overlapArea(r, placed[pi]);
+        // 也避免盖住锚点附近的物体中心（小惩罚）
+        var score = ov * 10 + Math.abs(r.x + bw / 2 - baseX) * 0.2 + Math.abs(r.y + bh / 2 - baseY) * 0.2;
+        if (ov === 0) { best = r; break; }
+        if (score < bestScore) { bestScore = score; best = r; }
+      }
+      placed.push(best);
+      layout.push({ rect: best, lines: lines, lh: lh, anchor: { x: ax, y: ay }, color: a.color || '#4da3ff' });
+    });
+    ctx.restore();
+
+    layout.forEach(function (it) {
+      var r = it.rect, ax = it.anchor.x, ay = it.anchor.y;
+      // 引线：从锚点指向气泡最近边缘点
+      var ex = Math.max(r.x, Math.min(r.x + r.w, ax));
+      var ey = Math.max(r.y, Math.min(r.y + r.h, ay));
+      ctx.save();
+      ctx.strokeStyle = it.color; ctx.lineWidth = 1.3; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ex, ey); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(12,22,43,.94)'; rrect(ctx, bx, by, bw, bh, 8); ctx.fill();
-      ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = '#e6edf7'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      lines.forEach(function (ln, i) { ctx.fillText(ln, bx + 10, by + 6 + i * lh); });
+      ctx.beginPath(); ctx.arc(ax, ay, 2.6, 0, Math.PI * 2); ctx.fillStyle = it.color; ctx.fill();
+      // 气泡
+      ctx.fillStyle = 'rgba(12,22,43,.95)'; rrect(ctx, r.x, r.y, r.w, r.h, 8); ctx.fill();
+      ctx.strokeStyle = it.color; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.fillStyle = '#e6edf7'; ctx.font = '600 11.5px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      it.lines.forEach(function (ln, i) { ctx.fillText(ln, r.x + 9, r.y + 6 + i * it.lh); });
       ctx.restore();
     });
 
     requestAnimationFrame(overlayLoop);
   }
 
-  /* ---------------- 讲解卡片 ---------------- */
-  var explainTimer = null;
-  function mdLite(text) {
-    var frag = document.createDocumentFragment();
-    String(text == null ? '' : text).split(/\n{1,}/).forEach(function (para) {
-      var p = document.createElement('p');
-      var re = /(\*\*[^*]+\*\*|`[^`]+`)/g, last = 0, m;
-      while ((m = re.exec(para))) {
-        if (m.index > last) p.appendChild(document.createTextNode(para.slice(last, m.index)));
-        var tok = m[0];
-        if (tok[0] === '*') { var bEl = document.createElement('b'); bEl.textContent = tok.slice(2, -2); p.appendChild(bEl); }
-        else { var cEl = document.createElement('code'); cEl.textContent = tok.slice(1, -1); p.appendChild(cEl); }
-        last = m.index + tok.length;
-      }
-      if (last < para.length) p.appendChild(document.createTextNode(para.slice(last)));
-      frag.appendChild(p);
-    });
-    return frag;
-  }
-  function showExplain(args) {
-    explainEl.innerHTML = '';
-    var head = document.createElement('div'); head.className = 'ex-head';
-    var title = document.createElement('div'); title.className = 'ex-title';
-    title.textContent = args.title || 'AI 讲解';
-    head.appendChild(title);
-    if (args.step != null && args.total != null) {
-      var sp = document.createElement('span'); sp.className = 'ex-step';
-      sp.textContent = '步骤 ' + args.step + ' / ' + args.total;
-      head.appendChild(sp);
-    }
-    var close = document.createElement('button'); close.className = 'ex-close'; close.type = 'button'; close.textContent = '✕';
-    close.addEventListener('click', function () { explainEl.style.display = 'none'; });
-    head.appendChild(close);
-    var body = document.createElement('div'); body.className = 'ex-body';
-    body.appendChild(mdLite(args.text || ''));
-    explainEl.appendChild(head);
-    explainEl.appendChild(body);
-    explainEl.style.display = 'block';
-    if (explainTimer) { clearTimeout(explainTimer); explainTimer = null; }
-    if (!args.sticky) explainTimer = setTimeout(function () { explainEl.style.display = 'none'; }, 6500);
-  }
-
   /* ---------------- 步进/播放动画 ---------------- */
-  async function animateSteps(n) {
+  async function animateSteps(n, speed) {
     var p = PL();
     p.pause(); // 由桥接管推进节奏，页面自动循环不再自行步进（保证确定性）
     n = Math.max(1, Math.round(n || 1));
+    speed = Math.max(0.1, Math.min(4, +speed || 1));
     if (n === 1) { p.step(); return; }
     // 按墙钟时间推进（即使后台标签页定时器被降频，也能一次补齐应走的步数）
-    var totalMs = Math.min(n * (1000 / 60), 1600);
+    var totalMs = Math.min(Math.max(n * (1000 / 60) / speed, 60), 12000);
     var stepMs = totalMs / n;
     var t0 = performance.now(), done = 0;
     await new Promise(function (resolve) {
@@ -283,11 +446,19 @@
 
   /* ---------------- 工具分发 ---------------- */
   function dismissModals() {
-    // Agent 接管画布时，收起首次引导等遮挡画布的弹窗（不改变任何场景状态）
     try {
       var ob = document.getElementById('onboard-modal');
       if (ob && ob.classList.contains('show')) ob.classList.remove('show');
     } catch (e) {}
+  }
+  function explainOffsetX() {
+    try {
+      if (explainEl.style.display === 'block' && !collapsed) {
+        var r = explainEl.getBoundingClientRect();
+        return Math.min(190, Math.round(r.right / 2 + 4)); // 把主体画面右移，让出左侧讲解栏
+      }
+    } catch (e) {}
+    return 0;
   }
   async function handleCmd(cmd) {
     var p = PL(), L = LC();
@@ -300,9 +471,9 @@
       case 'list_relations': return L.RELATIONS.map(function (r) { return { id: r.id, name: r.name, formula: r.formula, x: r.x, params: r.params }; });
       case 'load_preset': {
         if (!L.PRESETS.some(function (x) { return x.id === a.id; })) throw new Error('未知预设: ' + a.id);
-        clearOverlays();
+        clearOverlays(); resetExplain();
         p.loadPreset(a.id);
-        p.setPaused(true); // 桥模式默认暂停，由 step/run 驱动，便于观察与复现
+        p.setPaused(true);
         return p.getScene();
       }
       case 'load_template': {
@@ -313,12 +484,19 @@
           var v = a.params && a.params[x.key] != null ? a.params[x.key] : x.def;
           params[x.key] = L.clamp(L.num(v, x.def), x.min != null ? x.min : -Infinity, x.max != null ? x.max : Infinity);
         });
-        clearOverlays();
+        clearOverlays(); resetExplain();
         p.loadTemplate(a.id, params);
         p.setPaused(true);
         return { scene: p.getScene(), problem: t.problem(params), steps: t.steps(params) };
       }
       case 'get_scene': case 'export_scene': return p.getScene();
+      case 'load_scene': {
+        if (!a.scene || typeof a.scene !== 'object' || !Array.isArray(a.scene.bodies)) throw new Error('load_scene 需要 scene 对象（schema v2，含 bodies 数组）');
+        clearOverlays(); resetExplain();
+        p.deserialize(a.scene);
+        p.setPaused(true);
+        return p.getScene();
+      }
       case 'query_forces': {
         var b = findBodyStrict(a.bodyId);
         var ex = extraOf(); var ad = ex.airDrag || { on: false, k: 0.5, model: 'linear' };
@@ -328,8 +506,8 @@
       case 'get_kinematics': return L.kinematics(findBodyStrict(a.bodyId));
       case 'apply_force': { var b2 = findBodyStrict(a.bodyId); p.applyForce(b2.id, a.fx || 0, a.fy || 0); return p.getScene(); }
       case 'set_velocity': { var b3 = findBodyStrict(a.bodyId); p.setVelocity(b3.id, a.vx || 0, a.vy || 0); return p.getScene(); }
-      case 'step': await animateSteps(a.n || 60); return p.getScene();
-      case 'run': await animateSteps(Math.max(1, Math.round((a.ms || 1000) / (1000 / 60)))); return p.getScene();
+      case 'step': await animateSteps(a.n || 60, a.speed); return p.getScene();
+      case 'run': await animateSteps(Math.max(1, Math.round((a.ms || 1000) / (1000 / 60))), a.speed); return p.getScene();
       case 'set_air_drag': { var r = p.setAirDrag(!!a.on, a.k != null ? a.k : 0.5, a.model === 'quadratic' ? 'quadratic' : 'linear'); return { airDrag: (r && r.airDrag) || p.getScene().extra.airDrag }; }
       case 'set_frictionless': { var f = p.setFrictionless(!!a.on); return { frictionless: f != null ? !!f : !!a.on }; }
       case 'relation_curve': {
@@ -354,7 +532,9 @@
       }
       case 'explain': {
         showExplain(a);
-        return { delivered: true, title: a.title || 'AI 讲解', step: a.step != null ? a.step : null, total: a.total != null ? a.total : null, sticky: !!a.sticky };
+        var action = null;
+        if (a.wait) action = await waitForUserContinue(a.waitTimeoutMs || 120000);
+        return { delivered: true, title: a.title || 'AI 讲解', step: a.step != null ? a.step : null, total: a.total != null ? a.total : null, sticky: !!a.sticky, ...(a.wait ? { action: action } : {}) };
       }
       case 'highlight': {
         findBodyStrict(a.bodyId);
@@ -366,16 +546,18 @@
       case 'annotate': {
         if (a.clear) { annotations.length = 0; stopOverlayIfEmpty(); return { delivered: true, cleared: true, count: 0 }; }
         if (a.bodyId != null) findBodyStrict(a.bodyId);
+        if (a.replace) annotations.length = 0;
         annotations.push({ bodyId: a.bodyId != null ? String(a.bodyId) : null, text: a.text || '', x: a.x, y: a.y, ox: a.offsetX, oy: a.offsetY, color: a.color || '#4da3ff' });
         startOverlay();
         return { delivered: true, count: annotations.length };
       }
       case 'focus': {
+        var offX = explainOffsetX();
         if (a.bodyId != null) {
-          if (!p.focus(resolveId(a.bodyId), { zoom: a.zoom, follow: !!a.follow, duration: a.duration })) throw new Error('未找到物体: ' + a.bodyId);
+          if (!p.focus(resolveId(a.bodyId), { zoom: a.zoom, follow: !!a.follow, duration: a.duration, offsetX: offX })) throw new Error('未找到物体: ' + a.bodyId);
           return { delivered: true, bodyId: a.bodyId, zoom: a.zoom != null ? a.zoom : null, follow: !!a.follow };
         }
-        if (a.x != null && a.y != null) { p.focusWorld(+a.x, +a.y, { zoom: a.zoom, duration: a.duration }); return { delivered: true, x: +a.x, y: +a.y }; }
+        if (a.x != null && a.y != null) { p.focusWorld(+a.x, +a.y, { zoom: a.zoom, duration: a.duration, offsetX: offX }); return { delivered: true, x: +a.x, y: +a.y }; }
         p.focusReset();
         return { delivered: true, reset: true };
       }
@@ -401,7 +583,6 @@
     if (!res.ok) throw new Error('result post ' + res.status);
   }
   async function pollLoop() {
-    // 首次握手：立即点亮徽标
     try {
       var hr = await fetch(base + '/hello?token=' + encodeURIComponent(token) + '&cid=' + encodeURIComponent(cid), { cache: 'no-store' });
       if (hr.ok) setConnected(true);
@@ -414,7 +595,7 @@
         var to = setTimeout(function () { ctrl.abort(); }, 14000);
         var r = await fetch(base + '/next?token=' + encodeURIComponent(token) + '&wait=8000&cid=' + encodeURIComponent(cid), { signal: ctrl.signal, cache: 'no-store' });
         clearTimeout(to);
-        if (r.status === 409) { setConnected(false); await sleep(2000); continue; } // 另一页面已接管
+        if (r.status === 409) { setConnected(false); await sleep(2000); continue; }
         setConnected(true);
         if (r.status === 204) continue;
         if (!r.ok) throw new Error('next ' + r.status);
@@ -433,10 +614,15 @@
   }
   mountUI();
   pollLoop();
-  // 供自动化/调试检查
   window.__mcpBridge = {
     isConnected: function () { return connected; },
     clearOverlays: clearOverlays,
-    state: function () { return { connected: connected, highlights: highlights.size, annotations: annotations.length, explainVisible: explainEl.style.display === 'block' }; }
+    state: function () {
+      return {
+        connected: connected, highlights: highlights.size, annotations: annotations.length,
+        explainVisible: explainEl.style.display === 'block', waiting: !!pendingWait,
+        explainIndex: explainIndex, explainCount: explainHistory.length, collapsed: collapsed
+      };
+    }
   };
 })();

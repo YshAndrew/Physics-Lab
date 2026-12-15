@@ -57,8 +57,8 @@ stdio 配置（各客户端字段名略有差异，核心都是 `command` + `arg
 | `--port N` | `PHYSICS_LAB_BRIDGE_PORT` | 8765 | 桥端口（占用自动 +1 重试；`0` = 随机端口，测试用） |
 | `--host H` | `PHYSICS_LAB_BRIDGE_HOST` | 127.0.0.1 | 监听地址；`0.0.0.0` 可让局域网设备访问（注意 token 保护，仅可信网络使用） |
 | `--no-bridge` | `PHYSICS_LAB_BRIDGE_DISABLE=1` | — | 关闭 HTTP 桥，只用 headless（纯计算场景） |
-| — | `PHYSICS_LAB_BRIDGE_TOKEN` | 随机 | 固定 token（每次启动默认随机） |
-| — | `PHYSICS_LAB_BRIDGE_TTL_MS` | 3000 | 无长轮询在途时判定页面断开的超时 |
+| — | `PHYSICS_LAB_BRIDGE_TOKEN` | 随机（写入信息文件并跨重启复用） | 固定 token；不指定时会复用信息文件里的旧 token，server 重启后已打开页面无需刷新即可重连 |
+| — | `PHYSICS_LAB_BRIDGE_TTL_MS` | 8000 | 无长轮询在途时判定页面断开的超时 |
 | — | `PHYSICS_LAB_BRIDGE_INFO_FILE` | `<tmpdir>/physics-lab-bridge.json` | 桥信息文件路径 |
 | `--help` | — | — | 打印用法 |
 
@@ -77,7 +77,7 @@ stdio 配置（各客户端字段名略有差异，核心都是 `command` + `arg
 | query_forces | 某物体真实受力（牛顿） |
 | get_kinematics | 某物体运动学（SI） |
 | apply_force / set_velocity | 设外加恒力(N)/速度(m/s) |
-| step / run | 推进 n 步 / ms 毫秒（页面模式下按约 60 帧/秒可见播放） |
+| step / run | 推进 n 步 / ms 毫秒（页面模式下按约 60 帧/秒可见播放；可加 `speed` 0.1~4 调慢/加快，如 `speed:0.5` 半速） |
 | set_air_drag / set_frictionless | 理想化开关 |
 | list_relations / relation_curve | 关系函数库与曲线点列 |
 | get_rope / set_rope | 绳参数查询/调整 |
@@ -85,10 +85,10 @@ stdio 配置（各客户端字段名略有差异，核心都是 `command` + `arg
 ### 讲解类（仅页面连接时生效）
 | tool | 参数 | 页面效果 |
 |---|---|---|
-| `explain` | `text, title?, step?, total?, sticky?` | 画布右下出现讲解卡片（支持 `**粗体**` 与 `` `公式` ``），`step/total` 显示进度；非 sticky 约 6.5s 后淡出 |
+| `explain` | `text, title?, step?, total?, sticky?, wait?, waitTimeoutMs?` | 页面左侧出现讲解面板（支持 `**粗体**` 与 `` `公式` ``），带 `step/total` 进度、`‹ ›` 上一步/下一步、折叠、关闭；非 sticky 约 6.5s 后淡出。**`wait:true` 时该调用阻塞，直到用户点击面板上的「继续 ▶」（或按 Enter）才返回 `{action:"continue"}`，超时返回 `{action:"timeout"}`**——用来把节奏交给用户、做真正的互动讲解 |
 | `highlight` | `bodyId, on?=true, color?, label?` | 物体加脉动描边光圈 + 标签 |
-| `annotate` | `bodyId? / x,y, text, offsetX?, offsetY?, clear?` | 物体旁/世界坐标挂标注气泡；`clear:true` 清空 |
-| `focus` | `bodyId? / x,y, zoom?, follow?, duration?` | 镜头平滑聚焦；不传参数复位视野 |
+| `annotate` | `bodyId? / x,y, text, offsetX?, offsetY?, color?, clear?, replace?` | 物体旁挂标注气泡；**自动避让**讲解面板、属性面板、其他标注气泡与屏幕边缘（不叠字、不盖主体）；`clear:true` 清空，`replace:true` 先清空再加 |
+| `focus` | `bodyId? / x,y, zoom?, follow?, duration?` | 镜头平滑聚焦；不传参数复位视野。讲解面板打开时自动把主体画面右移让位 |
 | `set_paused` | `paused` | true 暂停 / false 恢复页面自动播放 |
 
 ### 桥信息（任何模式都可用）
@@ -105,8 +105,8 @@ bridge_info {}                                                 # 拿页面地址
 load_template {id:"tpl-ramp", params:{m:2,theta:30,mu:0.3}}   # 画布出题（自动暂停）
 focus {bodyId:"滑块 m=2kg", zoom:1.2}                           # 镜头推近
 highlight {bodyId:"滑块 m=2kg", label:"研究对象", color:"#ffb454"}
-explain {title:"斜面滑块", step:1, total:4, sticky:true, text:"**审题**：……"}
-run {ms:500}                                                   # 画布上真实运动 0.5s
+explain {title:"斜面滑块", step:1, total:4, sticky:true, wait:true, text:"**审题**：……"}  # 等用户点「继续 ▶」
+run {ms:500, speed:0.5}                                        # 画布上慢速可见运动
 query_forces {bodyId:"滑块 m=2kg"}                              # 读数
 annotate {bodyId:"滑块 m=2kg", text:"N = mg·cos30° = 17.0 N"}
 explain {step:2, ...}
