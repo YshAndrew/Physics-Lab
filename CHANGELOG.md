@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.24.0 (2026-12-15)
+
+MCP 实时桥：Agent 后台调用 → 前台网页画布实时可见 + 边操作边讲解。
+
+- **`mcp/server.mjs`**：内嵌零依赖 HTTP 桥（node:http，只绑 127.0.0.1 + 随机 token，默认 8765，`--port` / `PHYSICS_LAB_BRIDGE_PORT` 可改，占用自动 +1；`--port 0` 随机端口供测试）。同进程静态托管 `src/`，`/` 响应注入 `window.__PHYSICS_LAB_BRIDGE__`。页面通过 `GET /bridge/next` 长轮询取命令、`POST /bridge/result` 回执；有页面时全部状态类工具转发给页面真实引擎执行并回传结果，页面回传场景同步进 headless 影子引擎；无页面/超时/断开自动回退 headless（返回结构不变）。多标签页由最新 `cid` 接管（旧页 409）。
+- **一般化（不绑定特定客户端）**：标准 MCP stdio 可用于任意客户端；`--help` / `--port` / `--host`（`PHYSICS_LAB_BRIDGE_HOST`）/ `--no-bridge`；桥信息写 `<tmpdir>/physics-lab-bridge.json`（`PHYSICS_LAB_BRIDGE_INFO_FILE` 可改）；新增 `bridge_info` 工具返回页面 URL/接入提示/连接状态；`/bridge/*` 开启 CORS + `OPTIONS` 预检，`src/mcp-bridge.js` 支持 `?bridge=http://127.0.0.1:8765&token=<token>`，页面由任何静态服务器（`npm run dev` / `python -m http.server` 等）托管都能跨源接入。
+- **新增 5 个讲解类工具 + bridge_info**（共 24 个）：`explain`（讲解卡片）、`highlight`（物体脉动高亮+标签）、`annotate`（引线标注气泡/清空）、`focus`（镜头平滑聚焦/复位）、`set_paused`。无页面时返回 `{delivered:false, mode:'headless'}`。
+- **`src/mcp-bridge.js`**（页面侧，零依赖，非桥页面零副作用）：长轮询客户端 + 工具分发（只用 `window.PhysicsLab` 与 `LabCore`）；桥模式加载场景后自动暂停，由 `step`/`run` 按墙钟节奏可见推进（后台标签页定时器降频也能补齐）；顶部连接徽标与「AI：…」操作日志；独立覆盖层 canvas 绘制高亮/标注；讲解卡片 DOM；Agent 接管时自动收起首次引导弹窗。
+- **`src/index.html`**：引入 `mcp-bridge.js?v=4`；facade 新增 `setPaused / focus / focusWorld / focusReset / toast`，修正 facade 的 `setAirDrag / setFrictionless` 真正作用到页面实体与 UI；`animateCamera` 加后台标签页直接落位兜底。
+- **测试**：新增 `tests/mcp-bridge.test.mjs`（8 断言：静态托管/token 鉴权/CORS/bridge_info/转发回传/串行/讲解工具/断开回退），Node **25 套件 280 断言**全绿；`tests/mcp.test.mjs` 原 5 断言不变全绿。
+- **文档**：重写 `mcp/README.md`（通用客户端配置、三种页面接入方式、24 tools、讲解序列示例、CLI 参数/环境变量）；`docs/API.md` 新增 §9（桥协议 + 新 facade 方法）；`mcp/mcp.config.example.json` 更新。
+- 实测：浏览器打开 `http://127.0.0.1:8765/`，通过 MCP 顺序调用 `load_preset ramp-pulley → focus → highlight → explain → run 500ms → query_forces → annotate`，画布同步运动并显示讲解；`get_kinematics` 实测 a=4.905 m/s²、v(0.5s)=2.28 m/s，与 headless 一致。
+
+
 ## 3.23.3 (2026-12-15)
 
 M44 合并协作者 D 交付的「理想松弛绳 live 修复」（D 按交接做成 zip，未直接提交；由 U 合并入库）。

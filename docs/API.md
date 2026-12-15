@@ -127,3 +127,40 @@ const result = LabCore.simulateScan(Matter, 'n2-aF', { m: 2 }, {
 - `drapePoints(a, b, restPx, count?)`：返回 `{points,length,sag,coiled}`；普通松弛用二分反算显示弧长，共端点用折线弦长修正的盘绕。
 - `pointAt(points, t)`：按弧长比例取显示点与切线角，供链节绘制/命中共用。
 - 这些函数**仅返回显示几何**，不得回写 `body.position`、约束长度或场景快照。
+
+## 9. MCP 实时桥与讲解覆盖层（v3.24）
+
+### 架构
+- `mcp/server.mjs` 启动时在本机 `127.0.0.1:<port>`（默认 8765，`--port` / `PHYSICS_LAB_BRIDGE_PORT` 可改）起 HTTP 服务：
+  - `GET /` 及 `/xxx.js|.css|...` → 静态托管 `src/`；HTML 响应会注入 `window.__PHYSICS_LAB_BRIDGE__ = { token, base: '/bridge' }`。
+  - `/bridge/*` 响应带 CORS 头（`access-control-allow-origin: *`，支持 `OPTIONS` 预检），页面不由 server 托管时可带 `?bridge=http://127.0.0.1:8765&token=<token>` 跨源接入；`mcp-bridge.js` 读取 `location.search` 的 `bridge`/`token`。
+  - `GET /bridge/hello?token&cid`：页面握手，最新 `cid` 成为活动页面。
+  - `GET /bridge/next?token&wait&cid`：长轮询取命令（队列为空最多挂 `wait` ms 返回 204；非活动页面返回 409）。
+  - `POST /bridge/result?token&cid`：页面回执 `{id, ok, result, error}`。
+- 有活动页面（在途长轮询或 `lastSeen < TTL`）时，除 `list_*` 外的工具调用都转发给页面执行；页面返回的场景会 `deserializeScene` 同步到 server 的 headless 影子引擎。页面断开/超时 → 自动回退 headless 引擎。
+- 默认仅绑定 127.0.0.1（`--host` / `PHYSICS_LAB_BRIDGE_HOST` 可改；`--no-bridge` / `PHYSICS_LAB_BRIDGE_DISABLE=1` 关闭桥），所有 `/bridge/*` 需 token；`src/mcp-bridge.js` 仅在发现注入配置（或 `?bridge=&token=`）时启动，`file://`/`minis://` 直接打开时零副作用。
+- 桥信息：监听成功后 stderr 打印地址；同时写 `<tmpdir>/physics-lab-bridge.json`（`PHYSICS_LAB_BRIDGE_INFO_FILE` 可改）；MCP 工具 `bridge_info` 返回 `url / connectUrl / externalPageHint / connected / mode / infoFile`。
+
+### 页面侧桥（`src/mcp-bridge.js`）
+- 只通过 `window.PhysicsLab` facade + `window.LabCore` 操作页面引擎/画布，不另写物理。
+- 桥模式加载场景后调用 `setPaused(true)`：由 MCP 的 `step`/`run` 按约 60 帧/秒（墙钟节奏、后台标签页可补齐）推进，保证确定性与可见性。
+- 覆盖层（独立 fixed canvas + DOM，不影响原有 UI）：
+  - `explain` → 右下讲解卡片（`**粗体**`、`` `code` ``、步骤进度）；
+  - `highlight` → 脉动虚线框 + 标签（按物体 bounds 实时跟随）；
+  - `annotate` → 引线气泡（跟随物体或固定世界坐标）；
+  - `focus` → 调 facade 镜头平滑动画；
+  - 页面顶部状态徽标 `#mcp-badge` 与操作日志 `#mcp-log`；首次引导弹窗在 Agent 接管时自动收起。
+- 调试接口：`window.__mcpBridge.state()`（connected/highlights/annotations/explainVisible）、`window.__mcpBridge.clearOverlays()`。
+
+### facade 新增方法（MCP 桥/插件可用）
+| 方法 | 说明 |
+|---|---|
+| `setPaused(paused)` | 设页面播放/暂停，返回是否已暂停 |
+| `focus(idOrLabel, { zoom?, follow?, duration? })` | 镜头平滑聚焦到物体（follow=true 锁定跟随并选中） |
+| `focusWorld(wx, wy, { zoom?, duration? })` | 镜头聚焦到世界坐标（Matter 世界 px） |
+| `focusReset()` | 停止跟随并 `frameScene()` 复位 |
+| `toast(msg, kind?)` | 弹页面提示 |
+| `setAirDrag(on, k?, model?)` / `setFrictionless(on)` | 现真实作用于页面实体与 UI 开关并返回值 |
+
+### MCP 新增工具（仅页面连接时有效，否则返回 `{delivered:false, mode:"headless", note}`）
+`explain {text,title?,step?,total?,sticky?}`、`highlight {bodyId,on?,color?,label?}`、`annotate {bodyId?,x?,y?,text,offsetX?,offsetY?,clear?}`、`focus {bodyId?|x,y,zoom?,follow?,duration?}`、`set_paused {paused}`；另有任何模式都有效的 `bridge_info {}`。

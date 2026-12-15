@@ -1462,6 +1462,19 @@ function focusBody(b) {
   S.camera.x = S.width / 2 - b.position.x * S.camera.zoom;
   S.camera.y = S.height / 2 - b.position.y * S.camera.zoom;
 }
+function animateCamera(tx, ty, tz, duration) {
+  const x0 = S.camera.x, y0 = S.camera.y, z0 = S.camera.zoom;
+  const dur = duration != null ? Math.max(0, +duration) : 420;
+  if (dur <= 0 || document.hidden) { S.camera.x = tx; S.camera.y = ty; S.camera.zoom = tz; updateZoomDisplay(); return; }
+  const t0 = performance.now();
+  const tick = now => {
+    const k = Math.min(1, (now - t0) / dur), e = k * (2 - k);
+    S.camera.x = x0 + (tx - x0) * e; S.camera.y = y0 + (ty - y0) * e; S.camera.zoom = z0 + (tz - z0) * e;
+    updateZoomDisplay();
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
 function setFollow(on) {
   S.follow = !!on && !!S.selected;
   const btn = $('btn-follow');
@@ -4797,8 +4810,29 @@ window.PhysicsLab = {
   step: () => stepPhysics(),
   play: () => { if (!S.running) togglePlay(); },
   pause: () => { if (S.running) togglePlay(); },
-  setAirDrag: (on, k, model) => { S.airDrag.on = !!on; if (k != null) S.airDrag.k = k; if (model) S.airDrag.model = model; },
-  setFrictionless: (on) => { S.frictionless = !!on; },
+  setAirDrag: (on, k, model) => { S.airDrag.on = !!on; if (k != null) S.airDrag.k = k; if (model) S.airDrag.model = model === 'quadratic' ? 'quadratic' : 'linear'; syncDragUI(); return { airDrag: { ...S.airDrag } }; },
+  setFrictionless: (on) => { setFrictionless(!!on); return S.frictionless; },
+  toast: (msg, kind) => toast(msg, kind),
+  setPaused: (paused) => { const want = !paused; if (S.running !== want) togglePlay(); return !S.running; },
+  // 镜头平滑聚焦（MCP 桥/插件用）：物体或世界坐标；follow:true 时锁定跟随
+  focus: (idOrLabel, opts) => {
+    opts = opts || {};
+    const b = typeof idOrLabel === 'object' ? idOrLabel : bodyById(idOrLabel);
+    if (!b) return false;
+    const tz = opts.zoom != null ? LC.clamp(+opts.zoom, 0.2, 5) : S.camera.zoom;
+    if (opts.follow) { selectBody(b); setFollow(true); return true; }
+    setFollow(false);
+    animateCamera(S.width / 2 - b.position.x * tz, S.height / 2 - b.position.y * tz, tz, opts.duration);
+    return true;
+  },
+  focusWorld: (wx, wy, opts) => {
+    opts = opts || {};
+    const tz = opts.zoom != null ? LC.clamp(+opts.zoom, 0.2, 5) : S.camera.zoom;
+    setFollow(false);
+    animateCamera(S.width / 2 - wx * tz, S.height / 2 - wy * tz, tz, opts.duration);
+    return true;
+  },
+  focusReset: () => { setFollow(false); frameScene(); return true; },
   _debug: () => ({ transform: S.transform, sel: S.selection.length, gizmo: !!S.gizmo, handles: gizmoHandles(), drag: !!S.drag, hover: S.hover ? S.hover.label : null, tool: S.tool, ptr: S.pointers.size, mmZoom: S.mmZoom, running: S.running, ts: S.timeScale }), // 插件/自动化诊断
   setViewMode: m => setViewMode(m), viewMode: () => S.viewMode,
   _cam: () => ({ x: S.camera.x, y: S.camera.y, zoom: S.camera.zoom, mode: S.viewMode }), // M38 自动化诊断
@@ -4814,5 +4848,6 @@ else boot();
 
 })();
 </script>
+<script src="mcp-bridge.js?v=5"></script>
 </body>
 </html>

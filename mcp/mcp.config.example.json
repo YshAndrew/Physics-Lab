@@ -2,7 +2,12 @@
   "mcpServers": {
     "physics-lab": {
       "command": "node",
-      "args": ["/绝对路径/physics-lab/mcp/server.mjs"]
+      "args": [
+        "/absolute/path/to/Physics-Lab/mcp/server.mjs"
+      ],
+      "env": {
+        "PHYSICS_LAB_BRIDGE_PORT": "8765"
+      }
     }
   }
 }

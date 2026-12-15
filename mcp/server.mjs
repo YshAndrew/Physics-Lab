@@ -1,15 +1,27 @@
 #!/usr/bin/env node
 // Physics-Lab MCP server（stdio, 零外部依赖, 原生 JSON-RPC 2.0）
 // 复用 src/lab-core.js + headless matter-js，保证与网页同一套物理/单位/受力。
+// 两种模式：
+//   1) 浏览器页面已连接（页面通过本地 HTTP 桥长轮询接入）→ 工具调用转发给页面执行，用户在画布上实时看到操作；
+//   2) 没有页面连接 → 本进程 headless 引擎兜底（原有行为不变）。
 // 任何支持 MCP 的 agent（Claude Desktop/豆包/Cursor）填 mcp.config.example.json 即可驱动实验室。
 // 注意：stdout 只输出 JSON-RPC；调试信息一律走 stderr。
 import readline from 'node:readline';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 import Matter from 'matter-js';
 import LabCore from '../src/lab-core.js';
 
 LabCore.bindMatter(Matter);
 const { Engine, Composite, Body } = Matter;
 const STEP = 1000 / 60;
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SRC_DIR = path.resolve(__dirname, '..', 'src');
 
 const engine = Engine.create();
 engine.gravity.y = 1; engine.positionIterations = 10; engine.velocityIterations = 8;
@@ -43,6 +55,17 @@ function setFrictionless(on) {
 const scene = () => LabCore.serializeScene(engine, { airDrag, frictionless });
 const text = (o) => ({ content: [{ type: 'text', text: typeof o === 'string' ? o : JSON.stringify(o) }] });
 
+/* 把页面回传的场景同步到 headless 影子引擎：页面断开后兜底仍与最后画布状态一致 */
+function syncHeadless(sc) {
+  try {
+    Composite.clear(engine.world, false);
+    LabCore.deserializeScene(Matter, engine, sc);
+    engine.gravity.y = 1;
+    if (sc.extra && sc.extra.airDrag) airDrag = { on: !!sc.extra.airDrag.on, k: sc.extra.airDrag.k != null ? sc.extra.airDrag.k : 0.5, model: sc.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear' };
+    if (sc.extra && sc.extra.frictionless != null) frictionless = !!sc.extra.frictionless;
+  } catch (e) { process.stderr.write('[physics-lab-mcp] syncHeadless failed: ' + e.message + '\n'); }
+}
+
 const TOOLS = [
   { name: 'list_presets', description: '列出所有教学场景预设(id/name/desc)', inputSchema: { type: 'object', properties: {} } },
   { name: 'load_preset', description: '加载预设并返回场景', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
@@ -54,18 +77,254 @@ const TOOLS = [
   { name: 'get_kinematics', description: '查询某物体运动学(SI)', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' } }, required: ['bodyId'] } },
   { name: 'apply_force', description: '给物体设外加恒力(N)', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, fx: { type: 'number' }, fy: { type: 'number' } }, required: ['bodyId'] } },
   { name: 'set_velocity', description: '设物体速度(m/s)', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, vx: { type: 'number' }, vy: { type: 'number' } }, required: ['bodyId'] } },
-  { name: 'step', description: '推进 n 个物理步(60Hz)', inputSchema: { type: 'object', properties: { n: { type: 'number' } } } },
-  { name: 'run', description: '推进 ms 毫秒仿真', inputSchema: { type: 'object', properties: { ms: { type: 'number' } } } },
+  { name: 'step', description: '推进 n 个物理步(60Hz)；页面连接时逐帧可见播放', inputSchema: { type: 'object', properties: { n: { type: 'number' } } } },
+  { name: 'run', description: '推进 ms 毫秒仿真；页面连接时按真实时长可见播放', inputSchema: { type: 'object', properties: { ms: { type: 'number' } } } },
   { name: 'set_air_drag', description: '设置空气阻力(on/k/model)', inputSchema: { type: 'object', properties: { on: { type: 'boolean' }, k: { type: 'number' }, model: { type: 'string' } } } },
   { name: 'set_frictionless', description: '光滑无摩擦开关', inputSchema: { type: 'object', properties: { on: { type: 'boolean' } }, required: ['on'] } },
   { name: 'list_relations', description: '列出高中力学关系函数库(a–F、v–t、F–Δx、T–L等)，供"一个量变另一个量怎么变"出图', inputSchema: { type: 'object', properties: {} } },
   { name: 'relation_curve', description: '计算关系函数曲线点列(函数图线数据)', inputSchema: { type: 'object', properties: { id: { type: 'string' }, params: { type: 'object' }, n: { type: 'number' } }, required: ['id'] } },
   { name: 'get_rope', description: '查询绳索参数(链节数/总长/段长/弹性/线密度/粗细/碰撞模式)', inputSchema: { type: 'object', properties: { ropeId: { type: 'string' } }, required: ['ropeId'] } },
   { name: 'set_rope', description: '改绳参数: length/segLen/density/radius/mode(virtual|solid) 触发重建, stiffness/damping 原地调', inputSchema: { type: 'object', properties: { ropeId: { type: 'string' }, length: { type: 'number' }, segLen: { type: 'number' }, density: { type: 'number' }, radius: { type: 'number' }, mode: { type: 'string' }, stiffness: { type: 'number' }, damping: { type: 'number' } }, required: ['ropeId'] } },
+  /* ---- 讲解类工具（仅浏览器页面连接时生效） ---- */
+  { name: 'explain', description: '在浏览器画面上显示讲解卡片（标题/正文/步骤进度）；用于边操作边讲解', inputSchema: { type: 'object', properties: { text: { type: 'string' }, title: { type: 'string' }, step: { type: 'number' }, total: { type: 'number' }, sticky: { type: 'boolean' } }, required: ['text'] } },
+  { name: 'highlight', description: '高亮页面上的物体（脉动描边+可选标签）', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, on: { type: 'boolean' }, color: { type: 'string' }, label: { type: 'string' } }, required: ['bodyId'] } },
+  { name: 'annotate', description: '在物体旁或世界坐标(x,y)挂标注气泡；clear:true 清空全部标注', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, text: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, offsetX: { type: 'number' }, offsetY: { type: 'number' }, clear: { type: 'boolean' } } } },
+  { name: 'focus', description: '页面镜头平滑聚焦到物体或世界坐标(x,y,zoom)；不传参数复位视野', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number' }, follow: { type: 'boolean' }, duration: { type: 'number' } } } },
+  { name: 'set_paused', description: '控制页面仿真播放/暂停（paused:true 暂停，false 继续播放）', inputSchema: { type: 'object', properties: { paused: { type: 'boolean' } }, required: ['paused'] } },
+  { name: 'bridge_info', description: '查询浏览器实时桥状态：页面 URL / 是否已连接 / 外部静态页面接入方式（任何 MCP 客户端都可调用）', inputSchema: { type: 'object', properties: {} } },
 ];
 
-function callTool(name, a) {
+const FORWARD_TOOLS = new Set([
+  'load_preset', 'load_template', 'get_scene', 'export_scene', 'query_forces', 'get_kinematics',
+  'apply_force', 'set_velocity', 'step', 'run', 'set_air_drag', 'set_frictionless', 'relation_curve',
+  'get_rope', 'set_rope', 'explain', 'highlight', 'annotate', 'focus', 'set_paused',
+]);
+const NEW_TOOLS = new Set(['explain', 'highlight', 'annotate', 'focus', 'set_paused']);
+
+/* ---------------- 本地 HTTP 桥（零依赖：node:http + 长轮询） ---------------- */
+const argv = process.argv.slice(2);
+function argVal(flag) { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : null; }
+if (argv.includes('--help') || argv.includes('-h')) {
+  process.stderr.write([
+    'Physics-Lab MCP server (stdio, JSON-RPC 2.0)',
+    '',
+    'Usage: node mcp/server.mjs [options]',
+    '',
+    'Options:',
+    '  --port <n>   Browser bridge port (default 8765, env PHYSICS_LAB_BRIDGE_PORT; 0 = random; auto +1 if busy)',
+    '  --host <h>   Bridge bind address (default 127.0.0.1, env PHYSICS_LAB_BRIDGE_HOST; use 0.0.0.0 to expose on LAN)',
+    '  --no-bridge  Disable the local HTTP bridge (headless-only mode)',
+    '  --help       Show this help',
+    '',
+    'Env: PHYSICS_LAB_BRIDGE_PORT / _HOST / _TOKEN / _TTL_MS / _INFO_FILE',
+    '',
+    'Once running, open the printed URL (or call the bridge_info tool) in a browser to see',
+    'agent operations live on the canvas. Without a connected page, tools run headless.',
+  ].join('\n') + '\n');
+  process.exit(0);
+}
+const NO_BRIDGE = argv.includes('--no-bridge') || process.env.PHYSICS_LAB_BRIDGE_DISABLE === '1';
+let basePort = Number(argVal('--port') != null ? argVal('--port') : (process.env.PHYSICS_LAB_BRIDGE_PORT || 8765));
+if (!Number.isFinite(basePort) || basePort < 0) basePort = 8765;
+const BRIDGE_HOST = argVal('--host') || process.env.PHYSICS_LAB_BRIDGE_HOST || '127.0.0.1';
+const BRIDGE_TOKEN = process.env.PHYSICS_LAB_BRIDGE_TOKEN || crypto.randomBytes(12).toString('hex');
+const CLIENT_TTL = Number(process.env.PHYSICS_LAB_BRIDGE_TTL_MS || 3000);
+const INFO_FILE = process.env.PHYSICS_LAB_BRIDGE_INFO_FILE || path.join(os.tmpdir(), 'physics-lab-bridge.json');
+function publicHost() { return (BRIDGE_HOST === '0.0.0.0' || BRIDGE_HOST === '::') ? '127.0.0.1' : BRIDGE_HOST; }
+const bridge = { port: null, server: null, queue: [], pending: new Map(), waiters: [], lastSeen: 0, seq: 0, connectedCount: 0, activeCid: '' };
+
+function bridgeConnected() { return bridge.waiters.some(w => !w.done) || (bridge.lastSeen > 0 && (Date.now() - bridge.lastSeen) < CLIENT_TTL); }
+
+function deliverToWaiter(cmd) {
+  for (let i = 0; i < bridge.waiters.length; i++) {
+    const w = bridge.waiters[i];
+    if (w.done || (bridge.activeCid && w.cid && w.cid !== bridge.activeCid)) continue;
+    bridge.waiters.splice(i, 1);
+    w.done = true; clearTimeout(w.timer);
+    bridge.lastSeen = Date.now();
+    try {
+      w.res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      w.res.end(JSON.stringify(cmd));
+    } catch (e) { /* client gone */ }
+    return true;
+  }
+  return false;
+}
+function enqueueCommand(tool, args, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const id = 'cmd-' + (++bridge.seq);
+    const cmd = { id, tool, args: args || {} };
+    const timer = setTimeout(() => {
+      if (!bridge.pending.has(id)) return;
+      bridge.pending.delete(id);
+      const qi = bridge.queue.findIndex(c => c.id === id);
+      if (qi >= 0) bridge.queue.splice(qi, 1);
+      reject(new Error('页面响应超时'));
+    }, timeoutMs || 12000);
+    bridge.pending.set(id, {
+      resolve: v => { clearTimeout(timer); bridge.pending.delete(id); resolve(v); },
+      reject: e => { clearTimeout(timer); bridge.pending.delete(id); reject(e); },
+    });
+    if (!deliverToWaiter(cmd)) bridge.queue.push(cmd);
+  });
+}
+function authOk(req, urlObj) {
+  const tk = urlObj.searchParams.get('token') || req.headers['x-bridge-token'] || '';
+  return tk === BRIDGE_TOKEN;
+}
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.map': 'application/json' };
+
+function handleHttp(req, res) {
+  let urlObj;
+  try { urlObj = new URL(req.url, 'http://127.0.0.1'); } catch (e) { res.writeHead(400); res.end(); return; }
+  const pn = urlObj.pathname;
+
+  if (pn.startsWith('/bridge/')) {
+    // CORS：允许任意静态托管的页面（如 localhost:3000 / 局域网 / GitHub Pages 本地调试）跨源连接本地桥
+    res.setHeader('access-control-allow-origin', '*');
+    res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
+    res.setHeader('access-control-allow-headers', 'content-type, x-bridge-token');
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+    if (!authOk(req, urlObj)) { res.writeHead(403, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'forbidden' })); return; }
+    if (pn === '/bridge/hello') {
+      const cid = urlObj.searchParams.get('cid') || '';
+      if (cid) bridge.activeCid = cid; // 最新打开的页面接管桥（防止多标签页轮流拿命令导致状态不一致）
+      bridge.lastSeen = Date.now();
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ ok: true, server: 'physics-lab', version: '3.23.3-bridge', pending: bridge.queue.length }));
+      return;
+    }
+    if (pn === '/bridge/next' && req.method === 'GET') {
+      const cid = urlObj.searchParams.get('cid') || '';
+      if (bridge.activeCid && cid && cid !== bridge.activeCid) {
+        res.writeHead(409, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        res.end(JSON.stringify({ error: 'superseded', active: true }));
+        return;
+      }
+      bridge.lastSeen = Date.now();
+      if (bridge.queue.length) {
+        const cmd = bridge.queue.shift();
+        bridge.lastSeen = Date.now();
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        res.end(JSON.stringify(cmd));
+        return;
+      }
+      const waitMs = Math.max(0, Math.min(25000, Number(urlObj.searchParams.get('wait') || 8000)));
+      const w = { res, done: false, timer: null, cid };
+      w.timer = setTimeout(() => {
+        w.done = true;
+        const i = bridge.waiters.indexOf(w); if (i >= 0) bridge.waiters.splice(i, 1);
+        bridge.lastSeen = Date.now();
+        try { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); } catch (e) {}
+      }, waitMs);
+      bridge.waiters.push(w);
+      req.on('close', () => {
+        if (!w.done) { w.done = true; clearTimeout(w.timer); const i = bridge.waiters.indexOf(w); if (i >= 0) bridge.waiters.splice(i, 1); }
+      });
+      return;
+    }
+    if (pn === '/bridge/result' && req.method === 'POST') {
+      bridge.lastSeen = Date.now();
+      let body = '';
+      req.on('data', d => { body += d; if (body.length > 5e6) req.destroy(); });
+      req.on('end', () => {
+        try {
+          const msg = JSON.parse(body || '{}');
+          const pend = bridge.pending.get(msg.id);
+          if (pend) {
+            if (msg.ok === false) pend.reject(new Error(msg.error || '页面执行失败'));
+            else pend.resolve(msg.result);
+          }
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ ok: true }));
+        } catch (e) {
+          res.writeHead(400, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, error: 'bad json' }));
+        }
+      });
+      return;
+    }
+    res.writeHead(404, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'not found' })); return;
+  }
+
+  /* 静态托管 src/（同源页面） */
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
+  let rel = pn === '/' ? 'index.html' : decodeURIComponent(pn).replace(/^\/+/, '');
+  const fp = path.resolve(SRC_DIR, rel);
+  if (!fp.startsWith(SRC_DIR + path.sep) && fp !== SRC_DIR) { res.writeHead(403); res.end(); return; }
+  fs.readFile(fp, (err, buf) => {
+    if (err) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Not found'); return; }
+    const ext = path.extname(fp).toLowerCase();
+    if (ext === '.html') {
+      let html = buf.toString('utf8');
+      const inject = '<script>window.__PHYSICS_LAB_BRIDGE__=' + JSON.stringify({ token: BRIDGE_TOKEN, base: '/bridge' }) + ';</script>';
+      html = html.includes('</head>') ? html.replace('</head>', inject + '</head>') : (inject + html);
+      res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' });
+      res.end(html);
+      return;
+    }
+    res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': 'no-store' });
+    res.end(buf);
+  });
+}
+
+function startBridge() {
+  let port = basePort, tries = 0;
+  const tryListen = () => {
+    const srv = http.createServer(handleHttp);
+    srv.on('error', err => {
+      if (err && err.code === 'EADDRINUSE' && basePort !== 0 && tries < 20) { tries++; port = basePort + tries; setTimeout(tryListen, 30); }
+      else process.stderr.write('[physics-lab-mcp] bridge error: ' + (err && err.message) + '\n');
+    });
+    srv.listen(port, BRIDGE_HOST, () => {
+      bridge.port = srv.address().port; bridge.server = srv;
+      const url = 'http://' + publicHost() + ':' + bridge.port + '/';
+      process.stderr.write('[physics-lab-mcp] bridge ' + url + '?token=' + BRIDGE_TOKEN + '\n');
+      try {
+        fs.writeFileSync(INFO_FILE, JSON.stringify({ url, token: BRIDGE_TOKEN, port: bridge.port, host: BRIDGE_HOST, pid: process.pid, startedAt: new Date().toISOString() }, null, 2));
+      } catch (e) { /* info file is best-effort */ }
+    });
+  };
+  tryListen();
+}
+if (NO_BRIDGE) process.stderr.write('[physics-lab-mcp] bridge disabled (--no-bridge / headless only)\n');
+else startBridge();
+
+function bridgeInfo() {
+  const port = bridge.port || basePort;
+  const origin = 'http://' + publicHost() + ':' + port;
+  const connected = bridgeConnected();
+  return {
+    ok: true,
+    url: origin + '/',
+    connectUrl: origin + '/?token=' + BRIDGE_TOKEN,
+    externalPageHint: '页面不由此 server 托管时（如 npm run dev / 任意静态服务器）：在页面 URL 后加 ?bridge=' + encodeURIComponent(origin) + '&token=' + BRIDGE_TOKEN,
+    port, host: BRIDGE_HOST, connected,
+    mode: connected ? 'browser' : 'headless',
+    infoFile: bridge.server ? INFO_FILE : null,
+    note: connected ? '浏览器页面已连接：工具调用会转发到页面画布实时执行。' : '尚未检测到页面连接：当前走 headless 兜底。请用浏览器打开 url（或上方 externalPageHint），页面顶部出现「MCP 已连接」即可。',
+  };
+}
+
+/* ---------------- 工具实现 ---------------- */
+async function callTool(name, a) {
   a = a || {};
+  /* 有页面连接：把调用转发到页面真实引擎执行（讲解类工具仅页面模式有效） */
+  if (FORWARD_TOOLS.has(name) && bridgeConnected()) {
+    try {
+      const r = await enqueueCommand(name, a);
+      if (r && typeof r === 'object' && r.version === 2 && Array.isArray(r.bodies)) syncHeadless(r);
+      else if (r && r.scene && r.scene.version === 2) syncHeadless(r.scene);
+      return text(r);
+    } catch (e) {
+      process.stderr.write('[physics-lab-mcp] forward ' + name + ' failed: ' + e.message + ' → fallback headless\n');
+    }
+  }
+  if (name === 'bridge_info') return text(bridgeInfo());
+  if (NEW_TOOLS.has(name)) {
+    const port = bridge.port || basePort;
+    return text({ delivered: false, mode: 'headless', tool: name, note: NO_BRIDGE ? '桥已禁用（--no-bridge）：讲解类操作仅在有浏览器页面时显示。' : '未检测到浏览器页面连接（讲解类操作不会显示）。请在浏览器打开 http://' + publicHost() + ':' + port + '/ 后重试，或先调用 bridge_info 查看接入方式。' });
+  }
   switch (name) {
     case 'list_presets': return text(LabCore.PRESETS.map(p => ({ id: p.id, name: p.name, desc: p.desc })));
     case 'load_preset': {
@@ -133,8 +392,10 @@ rl.on('line', line => {
     else if (method === 'ping') respond(id, {});
     else if (method === 'tools/list') respond(id, { tools: TOOLS });
     else if (method === 'tools/call') {
-      try { respond(id, callTool(params.name, params.arguments)); }
-      catch (e) { respond(id, { content: [{ type: 'text', text: '错误: ' + e.message }], isError: true }); }
+      Promise.resolve()
+        .then(() => callTool(params.name, params.arguments))
+        .then(res => respond(id, res))
+        .catch(e => respond(id, { content: [{ type: 'text', text: '错误: ' + e.message }], isError: true }));
     }
     else if (id != null) respondErr(id, -32601, 'Method not found: ' + method);
   } catch (e) { if (id != null) respondErr(id, -32603, e.message); }
