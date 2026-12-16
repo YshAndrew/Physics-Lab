@@ -13,9 +13,10 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
+<script src="theme.js?v=1"></script><!-- C 亮色主题：必须早于首帧渲染安装画布配色映射 -->
 <script src="report-html.js"></script>
 <script src="rope-render.js"></script>
-<script src="lab-core.js?v=3.25.0"></script>
+<script src="lab-core.js?v=3.26.0"></script>
 <script src="ai-coach.js?v=1"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
@@ -80,6 +81,10 @@ button { font-family: inherit; }
 .ctrl-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
 .ctrl-btn.toggled { background: var(--primary-soft); border-color: var(--primary); color: hsl(205 90% 80%); }
 .ctrl-btn:disabled { opacity: .4; cursor: default; }
+/* 弹出菜单（文件/更多）：整行按钮、左对齐 */
+.pop-col .ctrl-btn { width: 100%; justify-content: flex-start; white-space: nowrap; }
+.pop-col .ctx-sep { margin: 2px 4px; }
+#btn-ai span { font-weight: 600; }
 
 .tool-btn {
   display: flex; align-items: center; gap: 10px; padding: 9px 12px;
@@ -137,7 +142,8 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 
 /* 定位 */
 .abs-tl { position: absolute; top: 16px; left: 16px; z-index: 10; }
-.abs-tr { position: absolute; top: 16px; right: 16px; z-index: 10; }
+.abs-tr { position: absolute; top: 16px; right: 16px; z-index: 97; } /* 高于 AI 老师侧栏(96)，保证「更多」弹层不被遮 */
+#agent-panel { touch-action: auto; cursor: default; } /* 挂入 canvas-wrap 后还原触摸滚动与光标 */
 .abs-bl { position: absolute; left: 16px; bottom: 16px; z-index: 10; }
 .abs-bc { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 10; }
 
@@ -200,7 +206,7 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 .collapse-btn svg { width: 14px; height: 14px; transition: transform .25s; }
 
 /* 设置面板 */
-#settings-panel { padding: 12px 16px; max-width: min(96vw, 900px); }
+#settings-panel { padding: 12px 16px; max-width: min(96vw, 560px); }
 #settings-panel .srow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; }
 .slider-group { display: flex; align-items: center; gap: 8px; }
 .slider-group input[type="range"] { width: 110px; }
@@ -266,12 +272,26 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 .onboard-tip:last-of-type { border-bottom: 0; }
 .onboard-tip .ob-ico { flex: 0 0 26px; height: 26px; border-radius: 8px; background: hsl(205 80% 60% / .15); color: hsl(205 80% 70%); display: flex; align-items: center; justify-content: center; font-size: 14px; }
 .onboard-tip b { color: hsl(45 90% 65%); }
+/* D6：游戏式互动引导（聚光灯挖孔 + 脉冲高亮环 + 步骤卡片） */
+#tour-overlay { position: fixed; inset: 0; z-index: 1700; pointer-events: none; }
+.tour-shade { position: absolute; background: hsla(215, 45%, 4%, .72); pointer-events: auto; }
+#tour-ring {
+  position: absolute; border: 2px solid var(--primary); border-radius: 10px; pointer-events: none;
+  animation: tour-pulse 1.2s ease-in-out infinite;
+}
+@keyframes tour-pulse {
+  0%, 100% { box-shadow: 0 0 0 4px hsl(205 90% 58% / .25), 0 0 14px hsl(205 90% 58% / .4); }
+  50% { box-shadow: 0 0 0 8px hsl(205 90% 58% / .12), 0 0 26px hsl(205 90% 58% / .65); }
+}
+#tour-card { position: absolute; width: min(320px, calc(100vw - 24px)); padding: 14px 16px; pointer-events: auto; }
+#tour-card #tour-body b { color: hsl(45 90% 65%); }
 @media (max-width: 640px) { .preset-grid { grid-template-columns: 1fr; } }
 /* 课堂投影模式：隐藏编辑 UI、放大数据 */
 body.projection #panel-create, body.projection #settings-panel, body.projection #prop-panel,
 body.projection #minimap, body.projection #mobile-bar { display: none !important; }
 body.projection #btn-presets, body.projection #btn-templates, body.projection #btn-quiz,
-body.projection #btn-path, body.projection #btn-report, body.projection #btn-undo, body.projection #btn-redo, body.projection #btn-multiselect, body.projection #btn-learn { display: none !important; }
+body.projection #btn-path, body.projection #btn-report, body.projection #btn-undo, body.projection #btn-redo, body.projection #btn-multiselect, body.projection #btn-learn,
+body.projection #btn-file, body.projection #btn-sys { display: none !important; }
 body.projection #data-panel { font-size: 15px; }
 body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 /* 手动受力列表 / 题目讲解 */
@@ -327,15 +347,16 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 #boot-error.show { display: flex; }
 #boot-error .panel { padding: 32px; max-width: 420px; text-align: center; }
 
-/* 移动端底部工具栏 */
+/* 移动端底部工具栏（D5：手机 8+1 项等分不横滚；iPad 展开常用项） */
 #mobile-bar {
-  display: none; position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+  display: none; position: fixed; bottom: 0; left: 0; right: 0; z-index: 97; /* 高于 AI 老师侧栏，底栏弹层不被遮 */
   background: hsl(215 35% 12% / 0.95); border-top: 1px solid hsl(215 25% 22%);
   backdrop-filter: blur(10px); padding: 6px 8px;
   padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
-  overflow-x: auto; gap: 4px; align-items: center; scrollbar-width: none;
+  gap: 2px; align-items: center; justify-content: space-between;
 }
-#mobile-bar::-webkit-scrollbar { display: none; }
+#mobile-bar > .mobile-tool-btn { flex: 1 1 0; min-width: 0; padding: 6px 2px; }
+#mobile-bar .mb-tab { display: none; }
 .mobile-tool-btn {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   padding: 6px 10px; background: transparent; border: 1px solid transparent;
@@ -346,7 +367,21 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 .mobile-tool-btn.active { color: hsl(205 90% 75%); background: var(--primary-soft); border-color: hsl(205 90% 58% / 0.3); }
 .mobile-tool-btn:active { transform: scale(0.92); }
 .mobile-tool-btn:disabled { opacity: .35; cursor: default; }
+.mobile-tool-btn.danger { color: hsl(0 70% 68%); }
 #mobile-bar .sep { width: 1px; height: 24px; background: hsl(215 25% 22%); flex-shrink: 0; }
+/* 底栏上弹面板（创建▾ / ⋯更多） */
+#mobile-bar .mb-pop {
+  position: fixed; left: 8px; right: 8px; bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  z-index: 45; padding: 10px; max-height: 52vh; overflow-y: auto;
+}
+.mb-pop .mb-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mb-pop .mobile-tool-btn { background: var(--surface2); border: 1px solid var(--border); padding: 8px 4px; font-size: 10px; }
+.mb-pop .tool-category { grid-column: 1 / -1; margin-top: 2px; }
+@media (min-width: 768px) and (max-width: 1366px) {
+  #mobile-bar .mb-tab { display: flex; }
+  #mobile-bar > .mobile-tool-btn { flex: 0 1 auto; padding: 6px 8px; }
+}
+@media (min-width: 768px) { .mb-phone-only { display: none !important; } }
 
 /* 滚动条 */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -359,8 +394,9 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
   #mobile-bar { display: flex; }
   /* 播放/历史/多选已下沉到拇指底栏，顶栏去重 */
   #btn-play, #btn-step, #btn-reset, #btn-undo, #btn-redo, #btn-multiselect { display: none !important; }
-  /* 设置入口底栏已有，顶栏齿轮去重 */
-  #btn-settings { display: none !important; }
+  /* 设置入口底栏已有，顶栏齿轮去重；系统设置收进底栏⋯ */
+  #btn-settings, #btn-sys { display: none !important; }
+  #btn-ai span { display: none; }
   .abs-tl { top: 10px; left: 10px; padding: 6px 8px; }
   .abs-tl .ctrl-btn span { display: none; }
   .abs-tl .ctrl-btn { padding: 6px; width: 32px; height: 32px; }
@@ -416,6 +452,8 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
 </style>
+<!-- C 亮色主题：后置覆盖，只改颜色不改布局（由 scripts/build-light-theme.mjs 生成） -->
+<link rel="stylesheet" href="theme-light.css?v=1">
 </head>
 <body>
 
@@ -438,6 +476,18 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     </button>
     <button id="btn-undo" class="ctrl-btn icon-only" title="撤销 (Ctrl+Z)" aria-label="撤销"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
     <button id="btn-redo" class="ctrl-btn icon-only" title="重做 (Ctrl+Y)" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <div class="sep-v"></div>
+    <div style="position:relative;">
+      <button id="btn-file" class="ctrl-btn" title="文件：保存 / 导出 / 导入 / 截图 / 清空" aria-label="打开文件菜单" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span>文件</span></button>
+      <div id="file-pop" class="panel col gap-1 pop-col" style="display:none;position:absolute;top:calc(100% + 6px);left:0;z-index:70;padding:6px;min-width:150px;">
+        <button id="btn-save" class="ctrl-btn" title="保存到浏览器"><span>💾 保存到浏览器</span></button>
+        <button id="btn-export" class="ctrl-btn" title="导出场景 JSON"><span>📤 导出场景 JSON</span></button>
+        <button id="btn-import" class="ctrl-btn" title="导入场景 JSON"><span>📥 导入场景 JSON</span></button>
+        <button id="btn-screenshot" class="ctrl-btn" title="截图 PNG"><span>📷 截图 PNG</span></button>
+        <div class="ctx-sep"></div>
+        <button id="btn-clear" class="ctrl-btn danger" title="清空画布"><span>🗑 清空画布</span></button>
+      </div>
+    </div>
     <button id="btn-presets" class="ctrl-btn" title="教学场景库" aria-label="打开教学场景库"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>场景库</span></button>
     <button id="btn-templates" class="ctrl-btn" title="参数化题目模板" aria-label="打开题目模板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg><span>题目</span></button>
     <div style="position:relative;">
@@ -454,25 +504,32 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 
   <div id="pause-badge" class="panel">⏸ 已暂停 · 可继续编辑</div>
 
-  <!-- 右上：视图控制 -->
+  <!-- 右上：视图控制（D1 收敛：低频项收进「更多」，AI 导师主视觉） -->
   <div class="abs-tr panel row gap-1" style="padding:8px;" role="toolbar" aria-label="视图控制">
     <button id="btn-zoom-out" class="ctrl-btn icon-only" title="缩小 (-)" aria-label="缩小"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg></button>
     <span id="zoom-val" class="value-mono" style="min-width:42px;text-align:center;">100%</span>
     <button id="btn-zoom-in" class="ctrl-btn icon-only" title="放大 (+)" aria-label="放大"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg></button>
     <div class="sep-v"></div>
-    <button id="btn-viewmode" class="ctrl-btn icon-only" title="无限地面（点击切到受限视野）" aria-label="画布模式" aria-pressed="false"><svg class="vm-inf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 19h20"/><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/></svg><svg class="vm-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="3"/></svg></button><button id="btn-reset-view" class="ctrl-btn icon-only" title="视角回正 (0)：回到默认视角并停止跟随" aria-label="视角回正"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M21 12a9 9 0 1 0-3 6.7L21 16"/><path d="M21 21v-5h-5"/></svg></button>
     <button id="btn-grid" class="ctrl-btn icon-only toggled" title="网格 (G)" aria-label="切换网格" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg></button>
     <button id="btn-forces" class="ctrl-btn icon-only toggled" title="受力箭头" aria-label="切换受力箭头" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/><line x1="5" y1="19" x2="19" y2="19"/></svg></button>
-    <button id="btn-decomp" class="ctrl-btn icon-only" title="正交分解（选中物体）" aria-label="切换正交分解" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V4"/><path d="M4 20h16"/><path d="M4 20L18 6" stroke-dasharray="3"/><path d="M18 6v14" stroke-dasharray="3"/><path d="M18 6H4" stroke-dasharray="3"/></svg></button>
-    <button id="btn-projection" class="ctrl-btn icon-only" title="课堂投影模式（隐藏编辑UI/放大）" aria-label="切换投影模式" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></button>
-    <button id="btn-plot" class="ctrl-btn icon-only" title="实时关系图线 (G)" aria-label="开关实时关系图线" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M6 15l4-6 4 3 5-8"/></svg></button>
-    <button id="btn-sweep" class="ctrl-btn icon-only" title="函数图线：一个量变另一个量怎么变" aria-label="打开函数图线"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M6 16c3 0 3-9 6-9s3 9 6 9"/></svg></button>
-    <button id="btn-ai" class="ctrl-btn icon-only" title="AI 自学导师" aria-label="开关AI自学面板" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></button>
+    <button id="btn-plot" class="ctrl-btn icon-only" title="实时关系图线 (J)" aria-label="开关实时关系图线" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M6 15l4-6 4 3 5-8"/></svg></button>
     <div class="sep-v"></div>
-    <button id="btn-settings" class="ctrl-btn icon-only toggled" title="全局设置面板" aria-label="开关设置面板" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
-    <button id="btn-help" class="ctrl-btn icon-only" title="帮助 (?)" aria-label="打开帮助">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-    </button>
+    <button id="btn-ai" class="ctrl-btn primary" title="AI 自学导师 / MCP" aria-label="开关AI自学面板" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span>AI 导师</span></button>
+    <div class="sep-v"></div>
+    <button id="btn-settings" class="ctrl-btn icon-only toggled" title="物理设置面板" aria-label="开关物理设置面板" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button id="btn-sys" class="ctrl-btn icon-only" title="系统设置（刷新率 / 受力比例 / 显示）" aria-label="开关系统设置" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></button>
+    <div style="position:relative;">
+      <button id="btn-more" class="ctrl-btn icon-only" title="更多视图工具" aria-label="打开更多视图工具" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+      <div id="more-pop" class="panel col gap-1 pop-col" style="display:none;position:absolute;top:calc(100% + 6px);right:0;left:auto;z-index:70;padding:6px;min-width:150px;">
+        <button id="btn-viewmode" class="ctrl-btn" title="无限地面（点击切到受限视野）" aria-label="画布模式" aria-pressed="false"><svg class="vm-inf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 19h20"/><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/></svg><svg class="vm-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="3"/></svg><span>画布模式</span></button>
+        <button id="btn-reset-view" class="ctrl-btn" title="视角回正 (0)：回到默认视角并停止跟随" aria-label="视角回正"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M21 12a9 9 0 1 0-3 6.7L21 16"/><path d="M21 21v-5h-5"/></svg><span>视角回正 (0)</span></button>
+        <button id="btn-decomp" class="ctrl-btn" title="正交分解（选中物体）" aria-label="切换正交分解" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V4"/><path d="M4 20h16"/><path d="M4 20L18 6" stroke-dasharray="3"/><path d="M18 6v14" stroke-dasharray="3"/><path d="M18 6H4" stroke-dasharray="3"/></svg><span>正交分解</span></button>
+        <button id="btn-projection" class="ctrl-btn" title="课堂投影模式（隐藏编辑UI/放大）" aria-label="切换投影模式" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg><span>投影模式</span></button>
+        <button id="btn-sweep" class="ctrl-btn" title="函数图线：一个量变另一个量怎么变" aria-label="打开函数图线"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M6 16c3 0 3-9 6-9s3 9 6 9"/></svg><span>函数图线</span></button>
+        <div class="ctx-sep"></div>
+        <button id="btn-help" class="ctrl-btn" title="帮助 (?)" aria-label="打开帮助"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>帮助 (?)</span></button>
+      </div>
+    </div>
   </div>
 
   <!-- 数据面板 -->
@@ -685,34 +742,17 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     </div>
   </div>
 
-  <!-- 底部：全局设置 + 操作 -->
+  <!-- 底部：物理设置（D4 瘦身：只留物理相关；性能/显示/文件已移出） -->
   <div id="settings-panel" class="abs-bc panel">
     <div class="panel-header" id="settings-header" style="cursor:default;">
-      <span class="panel-title">全局设置</span>
-      <button class="collapse-btn" id="btn-close-settings" title="关闭设置面板" aria-label="关闭设置面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      <span class="panel-title">物理设置</span>
+      <button class="collapse-btn" id="btn-close-settings" title="关闭物理设置" aria-label="关闭物理设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
     </div>
     <div class="srow">
       <div class="slider-group"><span class="label-sm">重力</span><input type="range" id="gravity-slider" min="0" max="30" step="0.1" value="9.81" aria-label="重力加速度"><span id="gravity-val" class="value-mono" style="min-width:74px;text-align:right;">9.81 m/s²</span></div>
       <div class="slider-group"><span class="label-sm">时间流速</span><input type="range" id="timescale-slider" min="0.1" max="3" step="0.1" value="1" aria-label="时间流速"><span id="timescale-val" class="value-mono" style="min-width:38px;text-align:right;">1.0x</span></div>
-      <div class="row gap-2"><span class="label-sm">FPS</span><span id="fps-val" class="value-mono">60</span></div>
-      <div class="slider-group" title="面板/小地图/数据刷新频率上限（Hz），越高越跟手但更耗性能"><span class="label-sm">刷新Hz</span><input type="range" id="ui-hz" min="1" max="60" step="1" value="10" aria-label="界面刷新频率"><span id="ui-hz-val" class="value-mono" style="min-width:44px;text-align:right;">10 Hz</span></div>
-      <div class="row gap-2"><span class="label-sm">物体</span><span id="body-count" class="value-mono">0</span></div>
       <div class="sep-v"></div>
       <div class="row gap-1" id="force-filter-bar" role="group" aria-label="受力类型过滤"></div>
-      <div class="row gap-2" title="受力箭头等比缩放：自动按最大力适配使小力也清晰；比例尺见画布左下">
-        <span class="label-sm">受力比例</span>
-        <select id="force-scale-mode" aria-label="受力缩放模式"><option value="auto">自动</option><option value="manual">手动</option></select>
-        <input type="range" id="force-scale" min="0.5" max="20" step="0.1" value="2.2" aria-label="受力比例 px/N">
-        <span id="force-scale-val" class="value-mono" style="min-width:92px;text-align:right;">2.2 px/N</span>
-      </div>
-      <div class="sep-v"></div>
-      <div class="row gap-2">
-        <span class="label-sm">轨迹</span><button id="sw-trails" class="switch" role="switch" aria-checked="false" aria-label="运动轨迹"></button>
-        <span class="label-sm">速度/加速度</span><button id="sw-vectors" class="switch" role="switch" aria-checked="false" aria-label="速度加速度矢量"></button>
-        <span class="label-sm">标签</span><button id="sw-labels" class="switch" role="switch" aria-checked="false" aria-label="物体标签"></button>
-        <span class="label-sm">抛掷释放</span><button id="sw-throw" class="switch" role="switch" aria-checked="false" aria-label="拖拽释放传递速度"></button>
-        <span class="label-sm">关闭所有引导</span><button id="sw-guides-off" class="switch" role="switch" aria-checked="false" aria-label="关闭所有引导"></button>
-      </div>
       <div class="sep-v"></div>
       <div class="row gap-2" id="drag-group" title="空气阻力：默认关闭，适用于忽略阻力的理想化题目">
         <span class="label-sm">空气阻力</span><button id="sw-drag" class="switch" role="switch" aria-checked="false" aria-label="空气阻力开关"></button>
@@ -727,17 +767,39 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <span class="label-sm">受力模式</span>
         <select id="force-mode" aria-label="受力模式"><option value="sim">仿真受力</option><option value="manual">教学作图</option></select>
       </div>
-      <div class="sep-v"></div>
-      <div class="row gap-1">
-        <button id="btn-save" class="ctrl-btn small" title="保存到浏览器">保存</button>
-        <button id="btn-export" class="ctrl-btn small" title="导出场景 JSON">导出</button>
-        <button id="btn-import" class="ctrl-btn small" title="导入场景 JSON">导入</button>
-        <button id="btn-screenshot" class="ctrl-btn icon-only" title="截图 PNG" aria-label="截图"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
-        <button id="btn-clear" class="ctrl-btn danger small" title="清空画布">清空</button>
-      </div>
     </div>
   </div>
   <input type="file" id="import-file" accept=".json,application/json" style="display:none;" aria-hidden="true">
+
+  <!-- D2：系统设置（低频项收纳：性能 / 受力比例 / 显示与交互） -->
+  <div id="sys-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="系统设置">
+    <div class="panel" style="max-width:420px;">
+      <div class="phead"><strong>🛠 系统设置</strong><button id="btn-sys-close" class="icon-btn" aria-label="关闭系统设置">✕</button></div>
+      <div class="pbody col gap-3">
+        <div class="col gap-2">
+          <div class="tool-category">性能</div>
+          <div class="srow" title="面板/小地图/数据刷新频率上限（Hz），越高越跟手但更耗性能"><span class="label-sm">刷新Hz</span><input type="range" id="ui-hz" min="1" max="60" step="1" value="10" style="flex:1;" aria-label="界面刷新频率"><span id="ui-hz-val" class="value-mono" style="min-width:44px;text-align:right;">10 Hz</span></div>
+          <div class="srow"><span class="label-sm">FPS</span><span id="fps-val" class="value-mono">60</span><span class="label-sm" style="margin-left:16px;">物体</span><span id="body-count" class="value-mono">0</span></div>
+        </div>
+        <div class="col gap-2">
+          <div class="tool-category">受力箭头比例</div>
+          <div class="srow" title="受力箭头等比缩放：自动按最大力适配使小力也清晰；比例尺见画布左下">
+            <select id="force-scale-mode" aria-label="受力缩放模式"><option value="auto">自动</option><option value="manual">手动</option></select>
+            <input type="range" id="force-scale" min="0.5" max="20" step="0.1" value="2.2" style="flex:1;" aria-label="受力比例 px/N">
+            <span id="force-scale-val" class="value-mono" style="min-width:80px;text-align:right;">2.2 px/N</span>
+          </div>
+        </div>
+        <div class="col gap-2">
+          <div class="tool-category">显示与交互</div>
+          <div class="prop-row"><span class="label-sm">运动轨迹</span><button id="sw-trails" class="switch" role="switch" aria-checked="false" aria-label="运动轨迹"></button></div>
+          <div class="prop-row"><span class="label-sm">速度/加速度矢量</span><button id="sw-vectors" class="switch" role="switch" aria-checked="false" aria-label="速度加速度矢量"></button></div>
+          <div class="prop-row"><span class="label-sm">物体标签</span><button id="sw-labels" class="switch" role="switch" aria-checked="false" aria-label="物体标签"></button></div>
+          <div class="prop-row"><span class="label-sm">抛掷释放（拖拽松手传递速度）</span><button id="sw-throw" class="switch" role="switch" aria-checked="false" aria-label="拖拽释放传递速度"></button></div>
+          <div class="prop-row"><span class="label-sm">关闭所有引导</span><button id="sw-guides-off" class="switch" role="switch" aria-checked="false" aria-label="关闭所有引导"></button></div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- 小地图 -->
   <div id="minimap" title="小地图：点击跳转，滚轮/按钮缩放"><canvas id="minimap-canvas"></canvas><div id="mm-zoom" style="position:absolute;right:3px;top:3px;display:flex;flex-direction:column;gap:2px;"><button id="mm-in" class="ctrl-btn icon-only small" title="放大小地图" aria-label="放大小地图">+</button><button id="mm-out" class="ctrl-btn icon-only small" title="缩小小地图" aria-label="缩小小地图">−</button><button id="mm-reset" class="ctrl-btn icon-only small" title="复位小地图缩放" aria-label="复位小地图缩放">⌂</button></div></div>
@@ -752,32 +814,85 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     <div class="ctx-item" data-action="cancel" role="menuitem" tabindex="0">取消</div>
   </div>
 
-  <!-- 移动端底部工具栏 -->
+  <!-- 移动端底部工具栏（D5 收敛：手机 8+1 项不横滚；iPad 展开常用项；低频进上弹面板） -->
   <div id="mobile-bar" role="toolbar" aria-label="移动端工具栏">
     <button id="m-btn-play" class="mobile-tool-btn" aria-label="播放或暂停"><svg id="m-icon-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><svg id="m-icon-pause" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg><span id="m-play-label">播放</span></button>
-    <button id="m-btn-step" class="mobile-tool-btn" aria-label="单步前进"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5v14l8-7zM16 5h2v14h-2z"/></svg><span>单步</span></button>
-    <button id="m-btn-reset" class="mobile-tool-btn" aria-label="重置场景"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>重置</span></button>
-    <button id="m-btn-undo" class="mobile-tool-btn" aria-label="撤销"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>撤销</span></button>
-    <button id="m-btn-redo" class="mobile-tool-btn" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg><span>重做</span></button>
-    <button id="m-btn-multi" class="mobile-tool-btn" aria-label="多选模式" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><path d="M13 7h8M7 13v8"/></svg><span>多选</span></button>
-    <div class="sep"></div>
+    <button id="m-btn-step" class="mobile-tool-btn mb-tab" aria-label="单步前进"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5v14l8-7zM16 5h2v14h-2z"/></svg><span>单步</span></button>
+    <button id="m-btn-reset" class="mobile-tool-btn mb-tab" aria-label="重置场景"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>重置</span></button>
+    <button id="m-btn-undo" class="mobile-tool-btn mb-tab" aria-label="撤销"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>撤销</span></button>
+    <button id="m-btn-redo" class="mobile-tool-btn mb-tab" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg><span>重做</span></button>
+    <button id="m-btn-multi" class="mobile-tool-btn mb-tab" aria-label="多选模式" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><path d="M13 7h8M7 13v8"/></svg><span>多选</span></button>
+    <div class="sep mb-tab"></div>
     <button class="mobile-tool-btn active" data-tool="select"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4L11 20L13 13L20 11L4 4Z"/></svg><span>选择</span></button>
     <button class="mobile-tool-btn" data-tool="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/></svg><span>方块</span></button>
     <button class="mobile-tool-btn" data-tool="circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg><span>圆球</span></button>
     <button class="mobile-tool-btn" data-tool="ramp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20L20 20L4 8Z"/></svg><span>斜面</span></button>
-    <button class="mobile-tool-btn" data-tool="platform"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="10" width="20" height="4" rx="1"/></svg><span>平台</span></button>
-    <button class="mobile-tool-btn" data-tool="curve"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8 C 7 20, 17 20, 21 8"/></svg><span>曲面</span></button>
+    <button id="m-btn-create" class="mobile-tool-btn" aria-label="更多创建工具" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M17.5 14v7M14 17.5h7"/></svg><span>创建</span></button>
+    <button id="m-btn-plot" class="mobile-tool-btn mb-tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M6 15l4-6 4 3 5-8"/></svg><span>图线</span></button>
     <div class="sep"></div>
-    <button class="mobile-tool-btn" data-tool="spring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12 L7 6 L10 18 L13 6 L16 18 L19 6 L20 12" stroke-linecap="round"/></svg><span>弹簧</span></button>
-    <button class="mobile-tool-btn" data-tool="rod"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="20" x2="20" y2="4"/><circle cx="4" cy="20" r="2" fill="currentColor"/><circle cx="20" cy="4" r="2" fill="currentColor"/></svg><span>杆</span></button>
-    <button class="mobile-tool-btn" data-tool="ropechain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2 C 8 8, 16 10, 12 16 C 8 22, 16 20, 12 22"/></svg><span>绳索</span></button>
-    <div class="sep"></div>
-    <button class="mobile-tool-btn" data-tool="delete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0l-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg><span>删除</span></button>
-    <div class="sep"></div>
-    <button id="m-btn-plot" class="mobile-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M6 15l4-6 4 3 5-8"/></svg><span>图线</span></button>
-    <button id="m-btn-sweep" class="mobile-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M6 16c3 0 3-9 6-9s3 9 6 9"/></svg><span>函数</span></button>
-    <button id="m-btn-settings" class="mobile-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>设置</span></button>
+    <button id="m-btn-settings" class="mobile-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>物理</span></button>
+    <button id="m-btn-more" class="mobile-tool-btn" aria-label="更多功能" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg><span>更多</span></button>
     <button id="m-btn-prop" class="mobile-tool-btn" style="display:none;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg><span>属性</span></button>
+
+    <!-- 创建▾：其余几何体 / 约束 / 删除 -->
+    <div id="m-create-pop" class="mb-pop panel" style="display:none;">
+      <div class="mb-grid">
+        <button class="mobile-tool-btn" data-tool="platform"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="10" width="20" height="4" rx="1"/></svg><span>平台</span></button>
+        <button class="mobile-tool-btn" data-tool="curve"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8 C 7 20, 17 20, 21 8"/></svg><span>曲面</span></button>
+        <button class="mobile-tool-btn" data-tool="spring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12 L7 6 L10 18 L13 6 L16 18 L19 6 L20 12" stroke-linecap="round"/></svg><span>弹簧</span></button>
+        <button class="mobile-tool-btn" data-tool="rod"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="20" x2="20" y2="4"/><circle cx="4" cy="20" r="2" fill="currentColor"/><circle cx="20" cy="4" r="2" fill="currentColor"/></svg><span>杆</span></button>
+        <button class="mobile-tool-btn" data-tool="ropechain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2 C 8 8, 16 10, 12 16 C 8 22, 16 20, 12 22"/></svg><span>绳索</span></button>
+        <button class="mobile-tool-btn" data-tool="delete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0l-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg><span>删除</span></button>
+      </div>
+    </div>
+
+    <!-- ⋯更多：仿真 / 分析 / 文件 / 其他（iPad 已展开的项自动隐藏） -->
+    <div id="m-more-pop" class="mb-pop panel" style="display:none;">
+      <div class="mb-grid">
+        <div class="tool-category mb-phone-only">仿真</div>
+        <button id="m2-step" class="mobile-tool-btn mb-phone-only"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5v14l8-7zM16 5h2v14h-2z"/></svg><span>单步</span></button>
+        <button id="m2-reset" class="mobile-tool-btn mb-phone-only"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>重置</span></button>
+        <button id="m2-undo" class="mobile-tool-btn mb-phone-only"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>撤销</span></button>
+        <button id="m2-redo" class="mobile-tool-btn mb-phone-only"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg><span>重做</span></button>
+        <button id="m2-multi" class="mobile-tool-btn mb-phone-only"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><path d="M13 7h8M7 13v8"/></svg><span>多选</span></button>
+        <div class="tool-category">分析</div>
+        <button id="m2-plot" class="mobile-tool-btn mb-phone-only"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M6 15l4-6 4 3 5-8"/></svg><span>图线</span></button>
+        <button id="m2-sweep" class="mobile-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M6 16c3 0 3-9 6-9s3 9 6 9"/></svg><span>函数</span></button>
+        <div class="tool-category">文件</div>
+        <button id="m2-save" class="mobile-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg><span>保存</span></button>
+        <button id="m2-export" class="mobile-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>导出</span></button>
+        <button id="m2-import" class="mobile-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>导入</span></button>
+        <button id="m2-shot" class="mobile-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span>截图</span></button>
+        <button id="m2-clear" class="mobile-tool-btn danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0l-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg><span>清空</span></button>
+        <div class="tool-category">其他</div>
+        <button id="m2-sys" class="mobile-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>系统</span></button>
+        <button id="m2-help" class="mobile-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>帮助</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- D6：互动引导遮罩（聚光灯挖孔，孔内按钮可真实点击） -->
+  <div id="tour-overlay" style="display:none;" aria-label="新手互动引导">
+    <div class="tour-shade" id="tour-shade-t"></div>
+    <div class="tour-shade" id="tour-shade-l"></div>
+    <div class="tour-shade" id="tour-shade-r"></div>
+    <div class="tour-shade" id="tour-shade-b"></div>
+    <div id="tour-ring" style="display:none;"></div>
+    <div id="tour-card" class="panel" role="dialog" aria-label="引导步骤">
+      <div class="row" style="justify-content:space-between;gap:8px;">
+        <strong id="tour-title" style="font-size:14px;color:hsl(205 80% 75%);"></strong>
+        <span id="tour-count" class="muted" style="font-size:11px;flex-shrink:0;"></span>
+      </div>
+      <div id="tour-body" style="font-size:12.5px;line-height:1.7;color:hsl(210 15% 88%);margin:8px 0;"></div>
+      <div id="tour-hint" style="font-size:11px;color:hsl(45 90% 65%);margin-bottom:6px;">👆 点击高亮的按钮继续</div>
+      <div class="row gap-1" style="justify-content:space-between;">
+        <button id="tour-skip" class="ctrl-btn small">跳过引导</button>
+        <div class="row gap-1">
+          <button id="tour-prev" class="ctrl-btn small">← 上一步</button>
+          <button id="tour-next" class="ctrl-btn primary small">下一步 →</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- toast -->
@@ -828,8 +943,9 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div class="onboard-tip"><span class="ob-ico">🕹️</span><span><b>摇杆/吸附</b>：属性面板拖<b>圆摇杆</b>直接设初速度；点<b>磁铁</b>把面板吸附到物体上跟着走；<b>空格</b>或 <b>.</b> 暂停；右下<b>小地图</b>可缩放/点击跳转。</span></div>
       <div class="onboard-tip"><span class="ob-ico">📚</span><span><b>场景库</b>：左上「场景库」一键加载 14 个教学实验；左上还有<b>撤销/重做</b>。详细说明书点左上 <b>?</b>。</span></div>
       <div class="row" style="justify-content:flex-end;margin-top:14px;gap:8px;">
+        <button id="btn-onboard-skip" class="ctrl-btn small">自己探索</button>
         <button id="btn-onboard-help" class="ctrl-btn small">看完整说明书</button>
-        <button id="btn-onboard-start" class="ctrl-btn primary">开始探索</button>
+        <button id="btn-onboard-start" class="ctrl-btn primary">🎮 互动引导</button>
       </div>
     </div>
   </div>
@@ -843,6 +959,10 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
           <button id="btn-ai-dock" class="ctrl-btn icon-only" title="钉到侧栏（边讲边看画布）" aria-label="钉到侧栏" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg></button>
           <button id="btn-ai-close" class="ctrl-btn icon-only" aria-label="关闭AI面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
+      </div>
+      <div id="ai-mcp-row" style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11px;color:hsl(215 15% 65%);">
+        <span id="ai-mcp-dot" style="width:7px;height:7px;border-radius:50%;background:hsl(215 15% 45%);flex-shrink:0;"></span>
+        <span id="ai-mcp-text">MCP 未连接 · 本地讲解模式</span>
       </div>
       <details id="ai-cfg" style="margin-top:8px;">
         <summary style="cursor:pointer;font-size:11.5px;color:hsl(215 15% 68%);">接口设置（可选：填 Key 更灵活；不填用本地脚本讲解）</summary>
@@ -944,7 +1064,10 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     <div class="panel">
       <div class="row" style="justify-content:space-between;margin-bottom:8px;">
         <h2 class="panel-title" style="margin:0;padding:0;border:0;font-size:15px;">📖 力学虚拟实验室 · 说明书</h2>
-        <button id="btn-help-close" class="ctrl-btn icon-only" aria-label="关闭帮助"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        <div class="row gap-1">
+          <button id="btn-tour-replay" class="ctrl-btn small" title="重新播放互动引导">🎮 重播引导</button>
+          <button id="btn-help-close" class="ctrl-btn icon-only" aria-label="关闭帮助"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
       </div>
       <h3>🚀 30 秒上手</h3>
       <ul>
@@ -955,11 +1078,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       </ul>
       <h3>🖥️ 界面布局</h3>
       <ul>
-        <li><b>左上</b>：播放/单步/重置、<b>撤销/重做</b>、<b>场景库</b>、帮助(?)。</li>
+        <li><b>左上</b>：播放/单步/重置、撤销/重做、<b>文件▾</b>（保存/导出/导入/截图/清空）、<b>场景库</b>、<b>题目</b>、<b>学习▾</b>（自测/路径/报告）。</li>
         <li><b>左侧</b>：创建工具栏（几何体 / 约束 / 选择 / 删除）。</li>
-        <li><b>右上</b>：缩放、视角回正、网格、受力开关、<b>设置面板开关(齿轮)</b>。</li>
+        <li><b>右上</b>：缩放、网格、受力、图线(J)、<b>AI 导师</b>、物理设置(齿轮)、系统设置(滑杆)、<b>⋯ 更多</b>（画布模式/视角回正/正交分解/投影/函数图线/帮助）。</li>
         <li><b>右侧</b>：选中后显示「物体属性」（改参数/尺寸/位置）与「实时数据」（m/v/a/能量等）；点绳/杆/弹簧显示「约束属性」。</li>
-        <li><b>底部</b>：重力/时间流速、受力过滤、显示开关、空气阻力、无摩擦、存档/导出/截图（可用右上齿轮或面板✕收起）。</li>
+        <li><b>底部</b>：物理设置（重力/时间流速/受力过滤/空气阻力/无摩擦/受力模式）；刷新率、受力比例、显示开关在<b>系统设置</b>。</li>
+        <li><b>移动端底栏</b>：播放 + 常用工具 + 创建▾ + 物理 + ⋯更多；iPad 直接展开单步/重置/撤销/重做/多选/图线。</li>
         <li><b>右下小地图</b>：全局俯视，点击跳转；<b>左下比例尺</b>：1 米参考。</li>
       </ul>
       <h3>🧰 创建与编辑</h3>
@@ -977,7 +1101,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <li><b>总长或段长改变时链节数自动重布</b>：绳越长/段长越短，链节越多、越精确（上限 80 节）。</li>
         <li><b>虚拟</b>=链节不碰撞（穿过物体，默认）；<b>实体</b>=同绳链节互不碰撞但可搭在滑轮/物体上绕过拉动——滑轮组、绕柱拉绳场景用实体。</li>
         <li>弹性(刚度) 0.02–1：低=橡皮绳明显伸长，高≈不可伸长绳；面板「总长」显示实测跨距（含伸长）。</li>
-        <li><b>张力色带</b>（设置开关）：绳按张力大小着色蓝→红、线宽加权；绳面板/属性面板显示端点与最大张力(N)。轻绳近似处处相等。</li>
+        <li><b>张力色带</b>（系统设置开关）：绳按张力大小着色蓝→红、线宽加权；绳面板/属性面板显示端点与最大张力(N)。轻绳近似处处相等。</li>
         <li><b>滑轮组(阿特伍德)预设</b>：理想定滑轮+不可伸长绳，两侧张力相等、滑轮只改方向；a=(m₁−m₂)g/(m₁+m₂)，画布标注 T 值。</li>
         <li><b>斜面+滑轮连接体预设</b>：光滑斜面块经滑轮连悬挂块，a=(m₂−m₁sinθ)g/(m₁+m₂)；高考经典连接体。</li>
         <li><b>绳材质</b>下拉一键切换棉绳/橡皮绳/钢丝；<b>断裂阈值</b>(N)：张力超过即断绳（0=不断），可观察断后运动。</li>
@@ -990,9 +1114,9 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <li><b>缩放</b>：滚轮 / + − / 双指捏合。</li>
         <li><b>跟随 (L)</b>：镜头锁定选中物体，飞走也自动居中；手动平移会自动停止跟随。</li>
         <li><b>视角回正 (0)</b>：一键回到默认视角并停止跟随——跟随落体太久找不到原位时用这个。</li>
-        <li><b>画布双模式</b>：顶栏「画布模式」钮切换。<b>无限地面</b>（默认）：地面左右无限延伸、视角可无限上升/左/右，但不能一直钻到地面以下；<b>受限视野</b>：屏幕四边是实体边界（蓝色边界框），物体碰边反弹过不去、拖拽也出不去，平移/缩放锁定（再点切回）。</li>
+        <li><b>画布双模式</b>：右上「⋯ 更多 → 画布模式」切换。<b>无限地面</b>（默认）：地面左右无限延伸、视角可无限上升/左/右，但不能一直钻到地面以下；<b>受限视野</b>：屏幕四边是实体边界（蓝色边界框），物体碰边反弹过不去、拖拽也出不去，平移/缩放锁定（再点切回）。</li>
         <li><b>情境引导</b>：物体持续掉出视野时顶部提示条给「跟随它/回正视角/不再提示」；设置「关闭所有引导」可一次性退出首次引导与全部情境提示（记忆到本地）。</li>
-        <li><b>抛掷释放默认开</b>：拖拽物体松手即按拖动速度抛出；不需要时在设置关闭。</li>
+        <li><b>抛掷释放默认开</b>：拖拽物体松手即按拖动速度抛出；不需要时在系统设置关闭。</li>
         <li><b>聚焦 (F)</b>：把选中物体移到屏幕中心（一次性）。</li>
       </ul>
       <h3>▶️ 播放控制</h3>
@@ -1002,7 +1126,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       </ul>
       <h3>📐 受力箭头（真实牛顿值）</h3>
       <ul>
-        <li><b>等比缩放</b>：设置里「受力比例」自动/手动。自动按最大力适配，小力也清晰；画布左下有<b>受力比例尺</b>（如"10 N"参考长度+当前 px/N）。</li>
+        <li><b>等比缩放</b>：系统设置里「受力箭头比例」自动/手动。自动按最大力适配，小力也清晰；画布左下有<b>受力比例尺</b>（如"10 N"参考长度+当前 px/N）。</li>
         <li><b>属性面板受力分析</b>：选中物体后面板列出每个力的大小(N)与方向(°)、ΣF 及平衡判定；多选时逐个列出并给合计。</li>
         <li><b>自由体图(FBD)</b>：属性面板内小画布把选中物体<b>形状居中固定</b>，受力箭头从形心实时画出（随自转同步），ΣF 白虚线；物体飞走也能在面板里看清受力。</li>
         <li><b>读数止抖</b>：力/加速度显示经平滑+死区冻结，静止物体 ΣF 恒为 0（平衡），不再"零点几反复跳"；默认弹性系数 e=0（理想不弹跳）。</li>
@@ -1030,9 +1154,9 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <li><b>能量条</b>：蓝=动能、绿=势能，直观看能量转化（下落时绿转蓝）。</li>
         <li><b>状态</b>：合力≈0 且静止=平衡(静止)；合力≈0 但运动=平衡(匀速)；否则非平衡。</li>
       </ul>
-      <h3>📈 关系图线（G）与函数图线</h3>
+      <h3>📈 关系图线（J）与函数图线</h3>
       <ul>
-        <li><b>实时关系图线</b>：顶栏折线图标或按 <b>G</b>（移动端底栏「图线」）。任选两个物理量作 X/Y（t、x、y、h、vx、vy、v、a、Ek、Ep、E、p、N、f、T、F合、θ），播放即自动描点，如 v–t 看匀变速直线、Ek–h 看能量转化。</li>
+        <li><b>实时关系图线</b>：顶栏折线图标或按 <b>J</b>（移动端：iPad 底栏「图线」、手机「⋯更多」）。任选两个物理量作 X/Y（t、x、y、h、vx、vy、v、a、Ek、Ep、E、p、N、f、T、F合、θ），播放即自动描点，如 v–t 看匀变速直线、Ek–h 看能量转化。</li>
         <li>图线跟随<b>选中物体</b>；未选中时取首个可动物体。换物体/换坐标自动重新记录；「暂停记录」可冻结曲线观察。</li>
         <li><b>函数图线</b>：顶栏曲线图标（移动端底栏「函数」）。16 条高中力学关系（a–F、a–m、v–t、h–t、v–h、F–Δx、T–L、R–θ、H–θ、f–N、a–θ、Ek–v、p–v、F–v…），拖滑块改变常量时<b>上一条曲线以浅色虚线保留</b>；点「📌 保留当前曲线」可<b>叠画最多 4 条</b>不同参数曲线（彩色图例+chips 可单条移除、点 chip 高亮单条），导出 PNG 自带图例、导出 CSV 拿数据，直接回答"一个量变了另一个量怎么变"。</li>
         <li>投影模式下两图均可用，适合课堂边讲边画。</li>
@@ -1057,8 +1181,8 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       </ul>
       <h3>📐 正交分解 / 📽 投影模式</h3>
       <ul>
-        <li><b>正交分解</b>（右上图标）：选中物体后把每个力沿水平/竖直虚线分解，标 Fx/Fy 分量值。</li>
-        <li><b>投影模式</b>（右上图标）：隐藏编辑 UI、放大数据与标注，适合课堂投影；Esc 或再点退出。</li>
+        <li><b>正交分解</b>（⋯ 更多）：选中物体后把每个力沿水平/竖直虚线分解，标 Fx/Fy 分量值。</li>
+        <li><b>投影模式</b>（⋯ 更多）：隐藏编辑 UI、放大数据与标注，适合课堂投影；Esc 或再点退出。</li>
       </ul>
       <h3>🤖 AI 自学导师 / MCP</h3>
       <ul>
@@ -1091,14 +1215,14 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <span><b>S</b> 弹簧 / <b>H</b> 杆 / <b>K</b> 绳索</span><span><b>D</b> 删除工具 / <b>Del</b> 删除选中</span>
         <span><b>空格</b> 播放/暂停（按住拖拽=平移）</span><span><b>→</b> 单步（暂停时）</span>
         <span><b>Ctrl+Z / Y</b> 撤销 / 重做</span><span><b>Ctrl+D</b> 复制选中</span>
-        <span><b>F</b> 聚焦 / <b>L</b> 跟随 / <b>0</b> 视角回正</span><span><b>G</b> 网格 / <b>T</b> 轨迹 / <b>+ −</b> 缩放</span>
-        <span><b>方向键</b> 微调选中物体</span><span><b>Esc</b> 取消 / 回到选择</span>
+        <span><b>F</b> 聚焦 / <b>L</b> 跟随 / <b>0</b> 视角回正</span><span><b>G</b> 网格 / <b>J</b> 图线 / <b>T</b> 轨迹</span>
+        <span><b>+ −</b> 缩放 / <b>方向键</b> 微调选中</span><span><b>Esc</b> 取消 / 回到选择</span>
       </div>
       <h3>📏 单位制</h3>
       <p>1 米 ≈ 102 像素（网格每 5 格 = 2 米）。速度 m/s、力 N、能量 J 均为真实国际单位，由引擎量纲严格换算。</p>
       <h3>💡 新手常见疑问</h3>
       <ul>
-        <li><b>为什么物体不受阻力？</b>默认理想化（无空气阻力），需要时在底部打开开关。</li>
+        <li><b>为什么物体不受阻力？</b>默认理想化（无空气阻力），需要时在物理设置打开开关。</li>
         <li><b>物体飞走了找不到？</b>按 0 视角回正，或选中后按 L 跟随。</li>
         <li><b>属性面板怎么没了？</b>单击空白处或 Esc 取消选中；平移不会让它消失。</li>
       </ul>
@@ -1130,8 +1254,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.25.0';
+const APP_VERSION = '3.26.0';
 const APP_CHANGELOG = {
+  '3.26.0': {
+    label: '曲面创建修复 + 受力比例平滑 + 亮色主题',
+    detail: '• 修：曲面工具点了没反应——创建分支漏了 curve，且曲面分支被嵌在方块/圆/斜面里成了死代码；现在单击=默认圆弧槽，拖拽定半径（向下拖=凹弧、向上拖=凸弧），画布上有真实圆弧预览\n• 修：受力比例每帧按瞬时最大力重算，球落地一两帧几百 N 就把整屏箭头压没→改时间窗高分位(p85/0.75s)+对数域缓动(0.22s)+保持型死区，弹跳场景逐帧跳变 0%（旧算法 62.9%）；手动档仍即时生效\n• 画布箭头改用与属性栏同源的 dispForces，数值一致并复用矢量平滑\n• 新：亮色主题（米白纸感）为默认，画布/面板/AI 老师/MCP 覆盖层统一转亮；?theme=dark 或 LabTheme.toggle() 可切回暗色\n• 修：m-btn-sweep 被移除后 setupUI 空引用抛错导致 init 中断、渲染循环不启动（表现为全场卡死）\n• 回归：Node 28 套件（321 断言）+ selftest 34/34',
+  },
   '3.25.0': {
     label: 'AI 讲题闭环 + 网页内 AI 物理老师 + MCP 教学复合工具',
     detail: '• 新增 src/ai-coach.js 讲题引擎：@@step/focus/highlight/note 指令，AI 说话时同步聚焦、高亮、挂气泡（指令不显示给学生）\n• 分步讲题卡：1/N 进度、‹ › 逐步、可展开全部；切到第几步就执行那一步的画布动作；有画布动作时自动钉侧栏（宽屏左栏/窄屏底部抽屉），不再用居中弹窗盖住画面\n• 讲题上下文注入本题权威数值 answerKey，模型按算好的数讲；无 Key 也能「🎬 演示讲题」（8 套内置脚本走同一渲染管线）\n• 右侧 AI 物理老师聊天面板：离线即可一步步互动；点选项或自由输入，答错先提示，卡住再讲解\n• 传送带互动课用真实 Matter 动力学分阶段演示：75N/30N 等效摩擦驱动、实时 HUD、轨迹、第(3)问拉力方向动态扫描\n• 可选 API Agent 自由对话：OpenAI 兼容接口 + 工具调用（加载场景/播放阶段/提问等待/标注），Key 仅存本地\n• MCP 新增 teach_step / ask_user / get_state / open_page；桥按可见性接管活动页、支持 keepOverlays，setup 步骤从 6~8 次调用压缩为 1 次 teach_step；等待讲解时学生可「举手提问」，返回 action:question 交给 Agent 先答再继续\n• 修：初始/复位视野被 1e6 宽地面算进缩放包围盒拖到 zoom 0.2（现改为只按内容物体框选）',
@@ -1212,6 +1340,7 @@ const S = {
   forceScale: { mode: 'auto', pxPerN: 2.2 }, // 受力箭头等比缩放 + 比例尺
   transform: false, gizmo: null, _mmLeft: false, // M33 画布变换手柄 / iPad 小地图左置
   marquee: null, _pxPerN: 2.2, _forceUiT: 0,
+  _fScale: null, _fScaleFbd: null, _frameDt: 1 / 60, // B 受力比例平滑（画布/面板各一份，按真实 dt）
   forceMode: 'sim', showDecomp: false, projection: false,
   knownLabels: [], activeTemplate: null, manualDraft: null, tplId: null, tplParams: {}, lastPreset: null,
   drag: null, create: null,
@@ -1432,7 +1561,7 @@ function setGuidesOff(on) {
   S.guidesOff = !!on;
   syncSwitch('sw-guides-off', S.guidesOff);
   try { localStorage.setItem('physics-lab-guides-off', S.guidesOff ? '1' : '0'); } catch (e) {}
-  if (S.guidesOff) { $('ov-hint').classList.remove('show'); $('onboard-modal').classList.remove('show'); }
+  if (S.guidesOff) { $('ov-hint').classList.remove('show'); $('onboard-modal').classList.remove('show'); if (tour) finishTour(); }
 }
 // 情境引导：动态物体持续出视野 1.2s 时提示跟随/回正/小地图（30s 冷却；可一键不再提示）
 function checkOutOfView() {
@@ -1653,7 +1782,7 @@ function setupInput() {
     } else if (S.tool === 'delete') {
       if (body) removeBody(body);
       else { const con = constraintAt(wp.x, wp.y); if (con) removeConstraint(con); }
-    } else if (['box', 'circle', 'ramp', 'platform'].includes(S.tool)) {
+    } else if (['box', 'circle', 'ramp', 'platform', 'curve'].includes(S.tool)) {
       S.create = { type: S.tool, start: wp, end: wp };
     } else if (['spring', 'rod', 'ropechain'].includes(S.tool)) {
       if (body) S.create = { type: S.tool, start: wp, end: wp, bodyA: body };
@@ -1955,6 +2084,14 @@ function applyDrag() {
 }
 
 /* ---------------- 创建 ---------------- */
+/* 曲面拖拽几何：创建与预览共用同一函数，避免"预览一套、生成另一套" */
+function curveGeomFromDrag(start, end) {
+  const d = Math.hypot(end.x - start.x, end.y - start.y);
+  const isClick = Math.abs(end.x - start.x) < 10 && Math.abs(end.y - start.y) < 10;
+  const r = isClick ? LC.CURVE_DEFAULTS.r : LC.clamp(d, 0.4 * LC.PX_PER_M, 8 * LC.PX_PER_M);
+  const kind = isClick ? 'valley' : (end.y >= start.y ? 'valley' : 'hill');
+  return { cx: start.x, cy: start.y, r, kind, spanDeg: LC.CURVE_DEFAULTS.spanDeg };
+}
 function finishCreate(wp) {
   const c = S.create; S.create = null;
   if (!c) return;
@@ -1980,16 +2117,19 @@ function finishCreate(wp) {
     } else if (c.type === 'ramp') {
       if (isClick) { w = 200; h = 80; }
       body = LC.createRampBody(M, cx, cy, Math.max(w, 20), Math.max(h, 10), end.x >= start.x);
-    } else if (c.type === 'curve') {
-      const res = LC.createCurve(M, S.engine, { cx: start.x, cy: start.y });
-      selectBody(res.segs[0]); pushHistory(); updateCounts();
-      toast('曲面已创建：选中可改半径/跨度/凹凸', 'success');
     }
     if (body) {
       M.Composite.add(S.engine.world, body);
       if (S.frictionless) { body.plugin = body.plugin || {}; body.plugin._fric = { f: body.friction, fs: body.frictionStatic }; body.friction = 0; body.frictionStatic = 0; }
       selectBody(body); pushHistory(); updateCounts();
     }
+  } else if (c.type === 'curve') {
+    // 起点=槽底/顶点；拖拽距离=半径，向下拖=凹（圆弧槽），向上拖=凸（凸弧）
+    const g = curveGeomFromDrag(start, end);
+    const res = LC.createCurve(M, S.engine, g);
+    if (S.frictionless) res.segs.forEach(b => { b.plugin = b.plugin || {}; b.plugin._fric = { f: b.friction, fs: b.frictionStatic }; b.friction = 0; b.frictionStatic = 0; });
+    selectBody(res.segs[0]); pushHistory(); updateCounts();
+    toast((g.kind === 'hill' ? '凸弧' : '圆弧槽') + '已创建：r=' + (g.r / LC.PX_PER_M).toFixed(2) + ' m，选中可改半径/跨度/凹凸', 'success');
   } else if (c.type === 'spring' || c.type === 'rod') {
     const bodyB = bodyAt(end.x, end.y);
     if (c.bodyA && bodyB && c.bodyA !== bodyB) {
@@ -2229,6 +2369,7 @@ function pushHistory() {
   scheduleAutosave();
 }
 function restoreSnapshot(data) {
+  resetForceScale();
   if (!data) return;
   LC.deserializeScene(window.Matter, S.engine, data);
   S.trails.clear();
@@ -2281,8 +2422,9 @@ function saveLocal() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot()));
   } catch (e) { console.warn('自动保存失败', e); }
 }
+function resetForceScale() { if (S._fScale) S._fScale.reset(); if (S._fScaleFbd) S._fScaleFbd.reset(); }
 function loadPreset(id, silent) {
-  S.simTime = 0; plotReset();
+  S.simTime = 0; plotReset(); resetForceScale();
   const preset = LC.PRESETS.find(p => p.id === id);
   if (!preset) return;
   if (!silent) pushHistory();
@@ -2313,7 +2455,7 @@ function resetScene() {
   toast('已重置到场景初始状态');
 }
 function clearScene() {
-  pushHistory();
+  pushHistory(); resetForceScale();
   window.Matter.Composite.clear(S.engine.world, false);
   S.trails.clear(); deselectBody(); updateCounts(); scheduleAutosave();
   toast('画布已清空（Ctrl+Z 可撤销）', 'warn');
@@ -2343,6 +2485,7 @@ function setTool(tool) {
   S.tool = tool; S.create = null;
   document.querySelectorAll('.tool-btn[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
   document.querySelectorAll('.mobile-tool-btn[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
+  const mc = $('m-btn-create'); if (mc) mc.classList.toggle('active', ['platform', 'curve', 'spring', 'rod', 'ropechain', 'delete'].includes(tool));
   const wrap = $('canvas-wrap');
   wrap.classList.toggle('create-tool', tool !== 'select' && tool !== 'delete');
 }
@@ -2363,6 +2506,236 @@ function setMultiMode(on) {
 }
 function togglePlay() { S.running = !S.running; if (S.running) { S._loopTiming.lastTime = performance.now(); S._loopTiming.accumulator = 0; } syncPlaybackUI(); }
 function singleStep() { if (!S.running) { stepPhysics(); } }
+
+/* ---------------- D1/D3/D5：弹出菜单统一管理（文件/更多/创建▾/⋯，互斥开合） ---------------- */
+const UI_POPS = [
+  { btn: 'btn-file', pop: 'file-pop', disp: 'flex' },
+  { btn: 'btn-more', pop: 'more-pop', disp: 'flex' },
+  { btn: 'm-btn-create', pop: 'm-create-pop', disp: 'block' },
+  { btn: 'm-btn-more', pop: 'm-more-pop', disp: 'block' },
+];
+function closeAllPops(except) {
+  UI_POPS.forEach(p => {
+    if (p.pop === except) return;
+    const el = $(p.pop); if (el) el.style.display = 'none';
+    const b = $(p.btn); if (b) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('toggled'); }
+  });
+}
+function syncMorePop() {
+  $('m2-undo').disabled = $('m-btn-undo').disabled;
+  $('m2-redo').disabled = $('m-btn-redo').disabled;
+  $('m2-multi').classList.toggle('active', S.multiMode);
+  $('m2-plot').classList.toggle('active', S.plot.open);
+}
+function setupPops() {
+  UI_POPS.forEach(p => {
+    const btn = $(p.btn), pop = $(p.pop);
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const on = pop.style.display === 'none' || !pop.style.display;
+      closeAllPops(p.pop);
+      $('learn-pop').style.display = 'none'; $('btn-learn').setAttribute('aria-expanded', 'false');
+      pop.style.display = on ? p.disp : 'none';
+      btn.setAttribute('aria-expanded', on); btn.classList.toggle('toggled', on);
+      if (on && p.pop === 'm-more-pop') syncMorePop();
+    });
+    pop.addEventListener('click', e => {
+      e.stopPropagation();
+      if (e.target.closest('button')) { pop.style.display = 'none'; btn.setAttribute('aria-expanded', 'false'); btn.classList.remove('toggled'); }
+    });
+  });
+  document.addEventListener('pointerdown', e => {
+    if (e.target.closest('.mb-pop') || e.target.closest('.pop-col')) return;
+    if (UI_POPS.some(p => e.target.closest('#' + p.btn))) return;
+    closeAllPops();
+  });
+  // ⋯面板内的代理按钮 → 触发对应主按钮（含隐藏项），复用全部既有逻辑
+  [['m2-step', 'm-btn-step'], ['m2-reset', 'm-btn-reset'], ['m2-undo', 'm-btn-undo'], ['m2-redo', 'm-btn-redo'],
+   ['m2-multi', 'm-btn-multi'], ['m2-plot', 'm-btn-plot'], ['m2-sweep', 'm-btn-sweep'],
+   ['m2-save', 'btn-save'], ['m2-export', 'btn-export'], ['m2-import', 'btn-import'],
+   ['m2-shot', 'btn-screenshot'], ['m2-clear', 'btn-clear'], ['m2-help', 'btn-help'], ['m2-sys', 'btn-sys']]
+    .forEach(([a, b]) => $(a).addEventListener('click', () => $(b).click()));
+}
+
+/* ---------------- D2：系统设置面板 ---------------- */
+function setSysVisible(on) {
+  $('sys-modal').classList.toggle('show', on);
+  $('btn-sys').classList.toggle('toggled', on);
+  $('btn-sys').setAttribute('aria-pressed', on);
+}
+function setupSys() {
+  $('btn-sys').addEventListener('click', () => setSysVisible(!$('sys-modal').classList.contains('show')));
+  $('btn-sys-close').addEventListener('click', () => setSysVisible(false));
+  $('sys-modal').addEventListener('click', e => { if (e.target === $('sys-modal')) setSysVisible(false); });
+}
+
+/* ---------------- D1：AI 面板 MCP 状态行 ---------------- */
+function syncAiMcp() {
+  const b = document.getElementById('mcp-badge');
+  const on = !!(b && b.classList.contains('on'));
+  const dot = $('ai-mcp-dot'), txt = $('ai-mcp-text');
+  if (!dot || !txt) return;
+  dot.style.background = on ? 'hsl(150 70% 55%)' : 'hsl(215 15% 45%)';
+  txt.textContent = on ? 'MCP 已连接 · 外部 Agent 可直接操作画布' : 'MCP 未连接 · 启动 mcp/server.mjs 后 AI 可直接操作画布';
+}
+
+/* ---------------- D6：游戏式互动引导 ---------------- */
+const TOUR_KEY = 'physics-lab-tour-done';
+let tour = null;
+function closeSettingsPanel() {
+  if (window.innerWidth <= 1366) $('settings-panel').classList.remove('show');
+  else $('settings-panel').style.display = 'none';
+  $('btn-settings').classList.remove('toggled');
+  $('btn-settings').setAttribute('aria-pressed', 'false');
+}
+function tourSteps() {
+  const M = window.innerWidth <= 1366;
+  return [
+    { title: '欢迎来到物理实验室 ⚛', center: true,
+      body: '这里有两条主线：<br>① <b>自由探索</b>——在画布上创建物体、调参数，看受力与运动；<br>② <b>AI 导师 / MCP</b>——让 AI 给提示、讲题，或接入外部 Agent 直接操作画布。<br>接下来跟着高亮圈点几步，马上上手。' },
+    { title: '第 1 步 · 选一个创建工具', click: true,
+      body: '点 <b>「方块」</b>选中它（快捷键 B）。创建面板里还有圆球/斜面/平台/曲面，以及弹簧/杆/绳索。',
+      sel: M ? ['#mobile-bar [data-tool="box"]'] : ['#panel-create .tool-btn[data-tool="box"]'] },
+    { title: '第 2 步 · 在画布上放一个', region: 'center',
+      body: '在画布高亮区域<b>单击</b>放一个默认大小的方块；<b>拖拽</b>可以定尺寸。试一下，然后点「下一步」。',
+      sel: ['#canvas'] },
+    { title: '第 3 步 · 让世界动起来', click: true,
+      body: '点 <b>「播放」</b>（空格键），看方块在重力下运动；再点一次暂停。',
+      sel: M ? ['#m-btn-play'] : ['#btn-play'] },
+    { title: '第 4 步 · 选中物体看属性',
+      body: '暂停后<b>点击物体</b>选中：属性面板可改质量/摩擦/位置/初速度，数据面板实时读 v/a/能量。多选可对比。',
+      sel: M ? ['#m-btn-prop', '#mobile-bar [data-tool="select"]'] : ['#prop-panel', '#panel-create .tool-btn[data-tool="select"]'] },
+    { title: '第 5 步 · 打开物理设置', click: true,
+      body: '点 <b>齿轮「物理」</b>：重力、力的显示过滤、空气阻力、光滑无摩擦都在这里。',
+      sel: M ? ['#m-btn-settings'] : ['#btn-settings'] },
+    { title: '第 6 步 · 调重力与力', leave: closeSettingsPanel,
+      body: '拖 <b>重力</b>（0–30 m/s²，设 0 做失重实验）；彩色 chip 开关各力的箭头显示；还能开空气阻力、一键光滑无摩擦。',
+      sel: ['#gravity-slider'] },
+    { title: '第 7 步 · 受力箭头与图线',
+      body: '右上 <b>「受力」</b>开关真实牛顿力箭头；<b>「图线」</b>(J) 画 v–t 等实时曲线，函数图线在「⋯ 更多」里。',
+      sel: ['#btn-forces'] },
+    { title: '第 8 步 · 认识 AI 导师', click: true,
+      body: '点 <b>「AI 导师」</b>：提示/思路/解答、讲解场景、出同类题、纠错受力图。',
+      sel: ['#btn-ai'] },
+    { title: '第 9 步 · AI 与 MCP', leave: () => { if ($('ai-panel').classList.contains('show')) $('btn-ai-close').click(); },
+      body: '不填 Key 也能用本地脚本讲解；「接口设置」填 OpenAI 兼容接口更灵活。状态行显示 <b>MCP</b> 连接——连上后外部 AI Agent 能直接加载场景、施加力、边讲边指。',
+      sel: ['#ai-panel .panel'] },
+    { title: '第 10 步 · 场景库与题目',
+      body: '左上 <b>「场景库」</b>一键加载教学实验；<b>「题目」</b>参数化出题；<b>「学习」</b>里有自测/路径/报告。',
+      sel: ['#btn-presets'] },
+    { title: '完成 🎉', center: true, last: true,
+      body: '低频工具收在右上 <b>「⋯」</b>和底栏 <b>「更多」</b>；<b>「文件」</b>负责保存/导出/截图；<b>「系统设置」</b>调刷新率与受力比例。随时按 <b>?</b> 查说明书，或在说明书里重播本引导。' },
+  ];
+}
+function tourCleanup() {
+  if (tour && tour.clickTarget && tour.clickFn) tour.clickTarget.removeEventListener('click', tour.clickFn, true);
+  document.removeEventListener('keydown', tourKey, true);
+  window.removeEventListener('resize', tourPlace);
+  $('tour-overlay').style.display = 'none';
+  tour = null;
+}
+function finishTour() {
+  const st = tour && tour.steps[tour.i];
+  tourCleanup();
+  try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) {}
+  if (st && st.leave) try { st.leave(); } catch (e) {}
+}
+function startTour() {
+  if (tour) tourCleanup();
+  closeAllPops();
+  tour = { steps: tourSteps(), i: 0, rect: null };
+  $('tour-overlay').style.display = 'block';
+  document.addEventListener('keydown', tourKey, true);
+  window.addEventListener('resize', tourPlace);
+  tourRender();
+}
+function tourNext() {
+  if (!tour) return;
+  const st = tour.steps[tour.i];
+  if (st && st.leave) try { st.leave(); } catch (e) {}
+  if (tour.i >= tour.steps.length - 1) { finishTour(); toast('引导完成！按 ? 可随时重播', 'success'); return; }
+  tour.i++; tourRender();
+}
+function tourPrev() { if (tour && tour.i > 0) { tour.i--; tourRender(); } }
+function tourKey(e) {
+  if (!tour) return;
+  if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); finishTour(); }
+  else if (e.key === 'ArrowRight' && !tour.steps[tour.i].click) { e.stopPropagation(); tourNext(); }
+}
+function tourRender() {
+  const t = tour, st = t.steps[t.i];
+  if (t.clickTarget && t.clickFn) { t.clickTarget.removeEventListener('click', t.clickFn, true); t.clickTarget = null; t.clickFn = null; }
+  let rect = null, target = null;
+  if (!st.center) {
+    for (const s of st.sel || []) {
+      const el = document.querySelector(s);
+      if (el) { const r = el.getBoundingClientRect(); if (r.width > 4 && r.height > 4) { target = el; rect = r; break; } }
+    }
+    if (!rect) { // 目标不可见（响应式隐藏）：跳过该步
+      if (t.i < t.steps.length - 1) { t.i++; return tourRender(); }
+      return finishTour();
+    }
+    if (st.region === 'center') {
+      const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+      rect = { left: cx - 110, top: cy - 80, width: 220, height: 160, right: cx + 110, bottom: cy + 80 };
+      target = null;
+    }
+  }
+  t.rect = rect;
+  $('tour-title').textContent = st.title;
+  $('tour-body').innerHTML = st.body;
+  $('tour-count').textContent = (t.i + 1) + ' / ' + t.steps.length;
+  $('tour-prev').disabled = t.i === 0;
+  $('tour-next').textContent = t.i === t.steps.length - 1 ? '完成 🎉' : (st.click ? '跳过此步' : '下一步 →');
+  $('tour-hint').style.display = st.click ? '' : 'none';
+  tourPlace();
+  if (st.click && target) {
+    t.clickTarget = target;
+    t.clickFn = () => { setTimeout(() => { if (tour) tourNext(); }, 380); };
+    target.addEventListener('click', t.clickFn, true);
+  }
+}
+function tourPlace() {
+  if (!tour) return;
+  const st = tour.steps[tour.i], rect = tour.rect;
+  const W = window.innerWidth, H = window.innerHeight;
+  const shades = [$('tour-shade-t'), $('tour-shade-l'), $('tour-shade-r'), $('tour-shade-b')];
+  const ring = $('tour-ring'), card = $('tour-card');
+  if (!rect || st.center) {
+    shades[0].style.cssText = 'left:0;top:0;width:100%;height:100%;';
+    shades[1].style.display = shades[2].style.display = shades[3].style.display = 'none';
+    ring.style.display = 'none';
+    card.style.left = '50%'; card.style.top = '50%'; card.style.transform = 'translate(-50%,-50%)';
+    return;
+  }
+  const pad = 8;
+  const r = {
+    left: Math.max(0, rect.left - pad), top: Math.max(0, rect.top - pad),
+    right: Math.min(W, rect.right + pad), bottom: Math.min(H, rect.bottom + pad),
+  };
+  r.width = r.right - r.left; r.height = r.bottom - r.top;
+  shades[0].style.cssText = 'left:0;top:0;width:' + W + 'px;height:' + r.top + 'px;';
+  shades[3].style.cssText = 'left:0;top:' + r.bottom + 'px;width:' + W + 'px;height:' + (H - r.bottom) + 'px;';
+  shades[1].style.cssText = 'left:0;top:' + r.top + 'px;width:' + r.left + 'px;height:' + r.height + 'px;';
+  shades[2].style.cssText = 'left:' + r.right + 'px;top:' + r.top + 'px;width:' + (W - r.right) + 'px;height:' + r.height + 'px;';
+  shades.forEach(s => s.style.display = '');
+  ring.style.display = '';
+  ring.style.left = r.left + 'px'; ring.style.top = r.top + 'px';
+  ring.style.width = r.width + 'px'; ring.style.height = r.height + 'px';
+  card.style.transform = 'none';
+  const cw = card.offsetWidth, ch = card.offsetHeight;
+  let top = r.bottom + 14;
+  if (top + ch > H - 12) top = r.top - ch - 14;
+  if (top < 12) top = Math.max(12, Math.min(H - ch - 12, r.top));
+  const left = Math.max(12, Math.min(W - cw - 12, r.left + r.width / 2 - cw / 2));
+  card.style.left = left + 'px'; card.style.top = top + 'px';
+}
+function setupTour() {
+  $('tour-next').addEventListener('click', tourNext);
+  $('tour-prev').addEventListener('click', tourPrev);
+  $('tour-skip').addEventListener('click', finishTour);
+  $('btn-tour-replay').addEventListener('click', () => { $('help-modal').classList.remove('show'); startTour(); });
+}
 
 function setupUI() {
   document.querySelectorAll('.tool-btn[data-tool], .mobile-tool-btn[data-tool]').forEach(btn => {
@@ -2551,13 +2924,14 @@ function setupUI() {
   LC.RELATIONS.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; $('sweep-rel').appendChild(o); });
   $('sweep-rel').addEventListener('change', e => { sweepResetSimulation(); S.sweep.rel = e.target.value; S.sweep.params = {}; S.sweep.ghost = null; S.sweep.history = []; S.sweep.hl = null; sweepRenderChips(); sweepBuildParams(); sweepUpdateSimUI(); sweepDraw(); });
   $('btn-sweep').addEventListener('click', openSweep);
-  $('m-btn-sweep').addEventListener('click', openSweep);
+  const mSweepBtn = $('m-btn-sweep'); if (mSweepBtn) mSweepBtn.addEventListener('click', openSweep); // 底栏改版后该按钮可能不存在：空引用会中断整个 setupUI → 全场卡死
 
   // M3: AI 自学导师
   const openAi = () => {
     const cfg = aiConfig();
     $('ai-base').value = cfg.base; $('ai-model').value = cfg.model; $('ai-key').value = cfg.key;
     renderTaskSheet();
+    syncAiMcp();
     $('ai-panel').classList.add('show');
     $('btn-ai').classList.add('toggled'); $('btn-ai').setAttribute('aria-pressed', true);
   };
@@ -2603,9 +2977,10 @@ function setupUI() {
   $('btn-settings').addEventListener('click', () => setSettingsVisible(!settingsVisible()));
   $('btn-close-settings').addEventListener('click', () => setSettingsVisible(false));
 
-  // 首次引导
+  // 首次引导：弹窗 → 互动引导（游戏式聚光灯步骤）
   const dismissOnboard = () => { $('onboard-modal').classList.remove('show'); try { localStorage.setItem('physics-lab-onboarded', '1'); } catch (e) {} };
-  $('btn-onboard-start').addEventListener('click', dismissOnboard);
+  $('btn-onboard-start').addEventListener('click', () => { dismissOnboard(); startTour(); });
+  $('btn-onboard-skip').addEventListener('click', dismissOnboard);
   $('btn-onboard-close').addEventListener('click', dismissOnboard);
   $('btn-onboard-help').addEventListener('click', () => { dismissOnboard(); openHelp(); });
   let onboarded = false;
@@ -2619,6 +2994,10 @@ function setupUI() {
   $('import-file').addEventListener('change', importScene);
   $('btn-screenshot').addEventListener('click', screenshot);
   $('btn-clear').addEventListener('click', clearScene);
+
+  // D1–D6：弹出菜单 / 系统设置 / 互动引导 / MCP 状态行
+  setupPops(); setupSys(); setupTour();
+  syncAiMcp(); setInterval(syncAiMcp, 3000);
 
   setupPropertyPanel();
 
@@ -3590,6 +3969,7 @@ function setupKeyboard() {
       $('ai-panel').classList.remove('show');
       ['quiz-modal', 'path-modal', 'report-modal', 'sweep-modal'].forEach(id => $(id).classList.remove('show'));
       setLearn(false);
+      setSysVisible(false); closeAllPops();
       if (S.projection) setProjection(false);
       if ($('onboard-modal').classList.contains('show')) { $('onboard-modal').classList.remove('show'); try { localStorage.setItem('physics-lab-onboarded', '1'); } catch (err) {} }
       S.create = null; cancelDrag(); deselectBody(); setTool('select');
@@ -3626,7 +4006,7 @@ function setupKeyboard() {
       case 't': $('sw-trails').click(); break;
       case 'f': focusBody(S.selected); break;
       case 'l': setFollow(!S.follow); break;
-      case 'g': togglePlot(); break;
+      case 'j': togglePlot(); break;
       case '0': resetView(); break;
       case '.': case 'pause': togglePlay(); break;
       case '+': case '=': zoomAt(1.2); break;
@@ -4034,6 +4414,8 @@ function drawPulleys(ctx) {
 }
 
 /* ---------------- 受力箭头（真实牛顿值） ---------------- */
+/* 真实帧间隔（秒）：比例的缓动/回落都按时间算，刷新率上限调高也不会变快 */
+function frameDt() { return S._frameDt || 1 / 60; }
 function drawForces(ctx) {
   const bodies = window.Matter.Composite.allBodies(S.engine.world);
   const g = S.engine.gravity.y * LC.G0;
@@ -4046,17 +4428,14 @@ function drawForces(ctx) {
     if (body.isStatic) return;
     if (body.bounds.max.x < vw.x0 || body.bounds.min.x > vw.x1 || body.bounds.max.y < vw.y0 || body.bounds.min.y > vw.y1) return;
     if (body.plugin && body.plugin.showForces === false) return;
-    const dragK = S.airDrag.k * body.mass;
-    const forces = LC.analyzeForces(S.engine, body, {
-      g, accel: body.plugin && body.plugin._accel,
-      dragOn: S.airDrag.on, dragK, dragModel: S.airDrag.model,
-    }).filter(f => S.forceFilters[f.type] !== false);
+    // 与属性栏同源：dispForces 已做矢量平滑/死区/近静法线稳定，画布不再用裸值（否则两处读数不一致且箭头抖）
+    const forces = dispForces(body).filter(f => S.forceFilters[f.type] !== false);
     forces.forEach(f => { if (f.mag > maxMag) maxMag = f.mag; });
     items.push({ body, forces });
   });
-  const pxPerN = S.forceScale.mode === 'auto'
-    ? LC.clamp(maxMag > 0.01 ? 140 / maxMag : 2.2, 0.5, 40)
-    : S.forceScale.pxPerN;
+  // B 比例平滑：峰值包络 + 对数缓动 + 死区；手动档即时生效
+  if (!S._fScale) S._fScale = LC.createForceScale({ budget: 140 });
+  const pxPerN = S._fScale.update(maxMag, frameDt(), S.forceScale.mode === 'manual' ? S.forceScale.pxPerN : null);
   S._pxPerN = pxPerN;
   const maxLen = 220;
   // 第二遍：按统一比例绘制（小力也可见，比例尺见图例）
@@ -4151,6 +4530,17 @@ function drawPreview(ctx) {
     ctx.closePath(); ctx.stroke();
     const ang = Math.atan2(h, w) * 180 / Math.PI;
     info = 'θ = ' + ang.toFixed(1) + '°';
+  } else if (c.type === 'curve') {
+    const g = curveGeomFromDrag(start, end);
+    const half = g.spanDeg / 2 * Math.PI / 180;
+    ctx.beginPath();
+    if (g.kind === 'hill') ctx.arc(g.cx, g.cy + g.r, g.r, -Math.PI / 2 - half, -Math.PI / 2 + half);
+    else ctx.arc(g.cx, g.cy - g.r, g.r, Math.PI / 2 - half, Math.PI / 2 + half);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'hsl(205,90%,65%)';
+    ctx.beginPath(); ctx.arc(g.cx, g.cy, 3 / S.camera.zoom, 0, Math.PI * 2); ctx.fill();
+    info = (g.kind === 'hill' ? '凸弧' : '圆弧槽') + ' r = ' + (g.r / LC.PX_PER_M).toFixed(2) + ' m';
   } else {
     ctx.beginPath(); ctx.moveTo(start.x, start.y); ctx.lineTo(end.x, end.y); ctx.stroke();
     ctx.fillStyle = 'hsl(205,90%,65%)';
@@ -4319,7 +4709,8 @@ function drawFBD() {
   // 受力箭头：从形心出发，实时更新
   const fs = dispForces(b).filter(f => f.mag > 0.05);
   const maxMag = Math.max(...fs.map(f => f.mag), 1);
-  const pxN = 44 / maxMag;
+  if (!S._fScaleFbd) S._fScaleFbd = LC.createForceScale({ budget: 44, min: 0.2, max: 400 });
+  const pxN = S._fScaleFbd.update(maxMag, frameDt(), null); // 面板始终自适应，但同样不抽搐
   ctx.font = '10px system-ui'; ctx.textAlign = 'left';
   fs.forEach(f => {
     const ux = f.fx / (f.mag || 1), uy = f.fy / (f.mag || 1);
@@ -4718,6 +5109,7 @@ function loop(now) {
   const T = S._loopTiming;
   let dt = now - T.lastTime; T.lastTime = now;
   if (dt > 50) dt = 50;
+  S._frameDt = LC.clamp(dt / 1000, 0, 0.25); // B 每帧只算一次，画布与面板共用
   if (S.running) {
     T.accumulator += dt * S.timeScale;
     let steps = 0;
@@ -5102,7 +5494,7 @@ window.PhysicsLab = {
     return true;
   },
   focusReset: () => { setFollow(false); frameScene(); return true; },
-  _debug: () => ({ transform: S.transform, sel: S.selection.length, gizmo: !!S.gizmo, handles: gizmoHandles(), drag: !!S.drag, hover: S.hover ? S.hover.label : null, tool: S.tool, ptr: S.pointers.size, mmZoom: S.mmZoom, running: S.running, ts: S.timeScale }), // 插件/自动化诊断
+  _debug: () => ({ transform: S.transform, sel: S.selection.length, gizmo: !!S.gizmo, handles: gizmoHandles(), drag: !!S.drag, hover: S.hover ? S.hover.label : null, tool: S.tool, ptr: S.pointers.size, mmZoom: S.mmZoom, running: S.running, ts: S.timeScale, pxPerN: S._pxPerN, fbdPxPerN: S._fScaleFbd ? S._fScaleFbd.value : null }), // 插件/自动化诊断
   setViewMode: m => setViewMode(m), viewMode: () => S.viewMode,
   _cam: () => ({ x: S.camera.x, y: S.camera.y, zoom: S.camera.zoom, mode: S.viewMode }), // M38 自动化诊断
   _gizmo: () => S.gizmo ? { cx: S.gizmo.cx, cy: S.gizmo.cy, mode: S.gizmo.mode, sx: S.gizmo.sx, sy: S.gizmo.sy } : null, // 手柄诊断

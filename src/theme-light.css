@@ -1,0 +1,437 @@
+/*!
+ * theme-light.css — 由 scripts/build-light-theme.mjs 生成，请勿手改。
+ * 重新生成：node scripts/build-light-theme.mjs
+ *
+ * 亮色（米白）主题：与 src/theme.js 的画布映射同一套亮度取反规则。
+ * 只覆盖颜色类声明，不含任何布局/尺寸，避免与 UI 改版冲突。
+ * 由 <html data-theme="light"> 激活（theme.js 默认置为 light）。
+ */
+html[data-theme="light"] {
+  --bg: hsl(40 30% 97%);
+  --surface: hsl(40 25% 99%);
+  --surface2: hsl(40 20% 95%);
+  --border: hsl(40 12% 82%);
+  --text: hsl(215 25% 14%);
+  --muted: hsl(215 12% 42%);
+  --primary: hsl(205 85% 40%);
+  --primary-soft: hsl(205 85% 40% / 0.12);
+  --accent: hsl(190 70% 32%);
+  --success: hsl(150 55% 32%);
+  --danger: hsl(0 65% 45%);
+  --warning: hsl(35 85% 38%);
+}
+
+html[data-theme="light"] {
+  --bg: hsl(40.0 23.4% 96.8%);
+  --surface: hsl(40.0 23.4% 95.2%);
+  --surface2: hsl(40.0 23.4% 93.6%);
+  --border: hsl(40.0 22.5% 90.4%);
+  --text: hsl(210.0 20.0% 5.0%);
+  --muted: hsl(215.0 15.0% 40.0%);
+  --primary: hsl(205.0 90.0% 42.0%);
+  --primary-soft: hsl(205.0 90.0% 42.0% / 0.15);
+  --accent: hsl(190.0 80.0% 45.0%);
+  --success: hsl(150.0 60.0% 50.0%);
+  --danger: hsl(0.0 70.0% 42.0%);
+  --warning: hsl(40.0 80.0% 45.0%);
+}
+html[data-theme="light"] .panel {
+  background: hsl(40.0 23.4% 95.2% / 0.92);
+  box-shadow: 0 4px 20px hsl(215 25% 35% / 0.225);
+}
+html[data-theme="light"] .panel-title {
+  color: hsl(205.0 80.0% 30.0%);
+  border-bottom: 1px solid hsl(40.0 22.5% 91.2%);
+}
+html[data-theme="light"] .ctrl-btn {
+  color: hsl(210.0 20.0% 10.0%);
+}
+html[data-theme="light"] .ctrl-btn:hover {
+  background: hsl(40.0 23.4% 91.2%);
+  border-color: hsl(205.0 70.0% 50.0%);
+}
+html[data-theme="light"] .ctrl-btn.primary {
+  color: hsl(0.0 0.0% 0.0%);
+}
+html[data-theme="light"] .ctrl-btn.primary:hover {
+  background: hsl(205.0 90.0% 35.0%);
+}
+html[data-theme="light"] .ctrl-btn.danger {
+  border-color: hsl(0.0 60.0% 55.0%);
+  color: hsl(0.0 80.0% 25.0%);
+}
+html[data-theme="light"] .ctrl-btn.danger:hover {
+  background: hsl(0.0 60.0% 70.0% / 0.3);
+}
+html[data-theme="light"] .ctrl-btn.toggled {
+  color: hsl(205.0 90.0% 20.0%);
+}
+html[data-theme="light"] .tool-btn {
+  color: hsl(215.0 15.0% 25.0%);
+}
+html[data-theme="light"] .tool-btn:hover {
+  background: hsl(40.0 23.4% 92.0%);
+  border-color: hsl(205.0 70.0% 50.0%);
+}
+html[data-theme="light"] .tool-btn.active {
+  color: hsl(205.0 90.0% 25.0%);
+  box-shadow: 0 0 0 2px hsl(215 25% 35% / 0.090);
+}
+html[data-theme="light"] .tool-btn .shortcut {
+  color: hsl(215.0 15.0% 50.0%);
+}
+html[data-theme="light"] .tool-category {
+  color: hsl(215.0 15.0% 55.0%);
+}
+html[data-theme="light"] input[type="range"] {
+  background: hsl(40.0 22.5% 91.2%);
+}
+html[data-theme="light"] input[type="range"]::-webkit-slider-thumb {
+  background: hsl(205.0 90.0% 40.0%);
+  box-shadow: 0 0 0 3px hsl(215 25% 35% / 0.090);
+}
+html[data-theme="light"] input[type="range"]::-moz-range-thumb {
+  background: hsl(205.0 90.0% 40.0%);
+}
+html[data-theme="light"] input[type="number"], select {
+  background: hsl(40.0 23.4% 96.0%);
+  border: 1px solid hsl(215.0 25.0% 72.0%);
+  color: hsl(210.0 20.0% 8.0%);
+}
+html[data-theme="light"] .value-mono {
+  color: hsl(205.0 80.0% 25.0%);
+}
+html[data-theme="light"] .switch {
+  background: hsl(40.0 22.5% 91.2%);
+  border: 1px solid hsl(215.0 25.0% 72.0%);
+}
+html[data-theme="light"] .switch::after {
+  background: hsl(215.0 15.0% 45.0%);
+}
+html[data-theme="light"] .switch[aria-checked="true"] {
+  background: hsl(205.0 90.0% 42.0% / 0.25);
+}
+html[data-theme="light"] .switch[aria-checked="true"]::after {
+  background: hsl(205.0 90.0% 35.0%);
+  box-shadow: 0 0 6px hsl(215 25% 35% / 0.225);
+}
+html[data-theme="light"] #pause-badge {
+  color: hsl(40.0 90.0% 30.0%);
+}
+html[data-theme="light"] #data-panel .drow .v {
+  color: hsl(205.0 80.0% 25.0%);
+}
+html[data-theme="light"] .srow label {
+  color: hsl(210.0 20.0% 28.0%);
+}
+html[data-theme="light"] .mini-btn {
+  background: hsl(40.0 23.4% 92.8%);
+  color: hsl(210.0 25.0% 15.0%);
+}
+html[data-theme="light"] .mini-btn.toggled {
+  background: hsl(205.0 70.0% 70.0%);
+}
+html[data-theme="light"] .icon-btn {
+  color: hsl(210.0 20.0% 30.0%);
+}
+html[data-theme="light"] .muted {
+  color: hsl(210.0 15.0% 38.0%);
+}
+html[data-theme="light"] #report-preview h1, #report-preview h2 {
+  color: hsl(205.0 80.0% 25.0%);
+}
+html[data-theme="light"] #report-preview th, #report-preview td {
+  border: 1px solid hsl(215.0 25.0% 70.0%);
+}
+html[data-theme="light"] #report-preview th {
+  background: hsl(40.0 23.4% 92.8%);
+}
+html[data-theme="light"] .panel-header {
+  border-bottom: 1px solid hsl(40.0 22.5% 91.2%);
+}
+html[data-theme="light"] .collapse-btn {
+  color: hsl(215.0 15.0% 50.0%);
+}
+html[data-theme="light"] .collapse-btn.toggled {
+  color: hsl(190.0 90.0% 40.0%);
+}
+html[data-theme="light"] #drag-group select {
+  background: hsl(40.0 22.5% 94.4%);
+  color: hsl(210.0 20.0% 15.0%);
+  border: 1px solid hsl(40.0 18.0% 90.0%);
+}
+html[data-theme="light"] .force-filter-btn {
+  background: hsl(40.0 22.5% 91.2% / 0.5);
+  border: 1px solid hsl(215.0 25.0% 72.0%);
+  color: hsl(215.0 15.0% 45.0%);
+}
+html[data-theme="light"] .force-filter-btn.on {
+  color: hsl(205.0 90.0% 20.0%);
+}
+html[data-theme="light"] #minimap {
+  border: 1px solid hsl(215.0 25.0% 72.0%);
+  background: hsl(40.0 23.4% 97.6% / 0.9);
+}
+html[data-theme="light"] .ctx-item {
+  color: hsl(215.0 15.0% 20.0%);
+}
+html[data-theme="light"] .ctx-item:hover {
+  color: hsl(205.0 90.0% 20.0%);
+}
+html[data-theme="light"] .ctx-item.danger {
+  color: hsl(0.0 70.0% 35.0%);
+}
+html[data-theme="light"] .ctx-item.danger:hover {
+  background: hsl(0.0 70.0% 50.0% / 0.15);
+}
+html[data-theme="light"] .ctx-sep {
+  background: hsl(40.0 22.5% 91.2%);
+}
+html[data-theme="light"] .toast {
+  background: hsl(40.0 23.4% 94.4% / 0.95);
+  box-shadow: 0 4px 16px hsl(215 25% 35% / 0.225);
+}
+html[data-theme="light"] .toast.success {
+  border-color: hsl(150.0 60.0% 60.0%);
+}
+html[data-theme="light"] .toast.warn {
+  border-color: hsl(40.0 80.0% 55.0%);
+}
+html[data-theme="light"] #help-modal {
+  background: hsl(40.0 23.4% 98.4% / 0.7);
+}
+html[data-theme="light"] #help-modal h3 {
+  color: hsl(205.0 80.0% 30.0%);
+}
+html[data-theme="light"] #help-modal ul {
+  color: hsl(210.0 15.0% 15.0%);
+}
+html[data-theme="light"] #help-modal p {
+  color: hsl(210.0 15.0% 15.0%);
+}
+html[data-theme="light"] .kbd-grid {
+  color: hsl(210.0 15.0% 15.0%);
+}
+html[data-theme="light"] .kbd-grid b {
+  color: hsl(205.0 80.0% 25.0%);
+}
+html[data-theme="light"] .modal-overlay {
+  background: hsl(40.0 23.4% 98.4% / 0.7);
+}
+html[data-theme="light"] .preset-card {
+  background: hsl(40.0 22.5% 94.4%);
+  border: 1px solid hsl(40.0 18.0% 90.0%);
+  color: hsl(210.0 15.0% 12.0%);
+}
+html[data-theme="light"] .preset-card:hover {
+  border-color: hsl(205.0 80.0% 40.0%);
+}
+html[data-theme="light"] .preset-card .pc-name {
+  color: hsl(205.0 80.0% 25.0%);
+}
+html[data-theme="light"] .preset-card .pc-desc {
+  color: hsl(215.0 15.0% 30.0%);
+}
+html[data-theme="light"] .ov-hint {
+  background: hsl(40.0 23.4% 94.4% / .95);
+  border: 1px solid hsl(45.0 90.0% 35.0% / .5);
+  color: hsl(210.0 15.0% 10.0%);
+  box-shadow: 0 6px 24px hsl(215 25% 35% / 0.180);
+}
+html[data-theme="light"] .onboard-tip {
+  border-bottom: 1px solid hsl(40.0 22.5% 92.0%);
+  color: hsl(210.0 15.0% 12.0%);
+}
+html[data-theme="light"] .onboard-tip .ob-ico {
+  background: hsl(205.0 80.0% 40.0% / .15);
+  color: hsl(205.0 80.0% 30.0%);
+}
+html[data-theme="light"] .onboard-tip b {
+  color: hsl(45.0 90.0% 35.0%);
+}
+html[data-theme="light"] .tour-shade {
+  background: hsl(40.0 23.4% 98.4% / .72);
+}
+html[data-theme="light"] #tour-card #tour-body b {
+  color: hsl(45.0 90.0% 35.0%);
+}
+html[data-theme="light"] .manual-row select {
+  background: hsl(40.0 22.5% 94.4%);
+  color: hsl(210.0 20.0% 15.0%);
+  border: 1px solid hsl(40.0 18.0% 90.0%);
+}
+html[data-theme="light"] .manual-row .mag {
+  color: hsl(210.0 15.0% 20.0%);
+}
+html[data-theme="light"] #template-steps ol {
+  color: hsl(210.0 15.0% 15.0%);
+}
+html[data-theme="light"] .ai-msg.user {
+  background: hsl(205.0 80.0% 40.0% / .15);
+  color: hsl(205.0 65.0% 18.0%);
+}
+html[data-theme="light"] .ai-msg.assistant {
+  background: hsl(40.0 22.5% 93.6%);
+  color: hsl(210.0 15.0% 12.0%);
+}
+html[data-theme="light"] .ai-msg.sys {
+  background: hsl(45.0 90.0% 40.0% / .1);
+  color: hsl(45.0 90.0% 30.0%);
+}
+html[data-theme="light"] #ai-task b {
+  color: hsl(205.0 80.0% 25.0%);
+}
+html[data-theme="light"] #ai-panel input[type="text"], #ai-panel input[type="password"] {
+  background: hsl(40.0 22.5% 94.4%);
+  color: hsl(210.0 20.0% 15.0%);
+  border: 1px solid hsl(40.0 18.0% 90.0%);
+}
+html[data-theme="light"] .ai-ans-head {
+  color: hsl(215.0 15.0% 38.0%);
+}
+html[data-theme="light"] .ai-ans-idx {
+  background: hsl(205.0 80.0% 40.0% / .18);
+  color: hsl(205.0 80.0% 22.0%);
+}
+html[data-theme="light"] .ai-ans-head button {
+  border: 1px solid hsl(215.0 20.0% 72.0%);
+  background: hsl(40.0 22.5% 94.0%);
+  color: hsl(210.0 15.0% 18.0%);
+}
+html[data-theme="light"] .ai-ans-title {
+  color: hsl(205.0 80.0% 22.0%);
+}
+html[data-theme="light"] .ai-ans-body {
+  color: hsl(210.0 15.0% 10.0%);
+}
+html[data-theme="light"] .ai-ans-acts {
+  color: hsl(215.0 15.0% 40.0%);
+}
+html[data-theme="light"] .ai-ans-acts span {
+  border: 1px solid hsl(215.0 20.0% 74.0%);
+}
+html[data-theme="light"] .ai-ans-dots i {
+  background: hsl(215.0 20.0% 70.0%);
+}
+html[data-theme="light"] .ai-ans-dots i.on {
+  background: hsl(205.0 80.0% 38.0%);
+}
+html[data-theme="light"] .ai-ans.all .ai-step + .ai-step {
+  border-top: 1px dashed hsl(40.0 18.0% 90.4%);
+}
+html[data-theme="light"] .quiz-opt {
+  border: 1px solid hsl(40.0 18.0% 90.0%);
+  background: hsl(40.0 22.5% 94.4%);
+  color: hsl(210.0 15.0% 15.0%);
+}
+html[data-theme="light"] .quiz-opt:hover {
+  border-color: hsl(205.0 80.0% 40.0%);
+}
+html[data-theme="light"] .quiz-opt.correct {
+  border-color: hsl(140.0 70.0% 50.0%);
+  background: hsl(40.0 23.4% 92.8%);
+}
+html[data-theme="light"] .quiz-opt.wrong {
+  border-color: hsl(0.0 70.0% 45.0%);
+  background: hsl(40.0 23.4% 92.8%);
+}
+html[data-theme="light"] .path-item {
+  border: 1px solid hsl(40.0 18.0% 91.2%);
+  background: hsl(40.0 22.5% 94.8%);
+}
+html[data-theme="light"] .path-item .done {
+  color: hsl(140.0 70.0% 45.0%);
+}
+html[data-theme="light"] #mobile-bar {
+  background: hsl(40.0 23.4% 95.2% / 0.95);
+  border-top: 1px solid hsl(40.0 22.5% 91.2%);
+}
+html[data-theme="light"] .mobile-tool-btn {
+  color: hsl(215.0 15.0% 40.0%);
+}
+html[data-theme="light"] .mobile-tool-btn.active {
+  color: hsl(205.0 90.0% 25.0%);
+  border-color: hsl(205.0 90.0% 42.0% / 0.3);
+}
+html[data-theme="light"] .mobile-tool-btn.danger {
+  color: hsl(0.0 70.0% 32.0%);
+}
+html[data-theme="light"] #mobile-bar .sep {
+  background: hsl(40.0 22.5% 91.2%);
+}
+html[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: hsl(215.0 25.0% 72.0%);
+}
+
+/* --- 内联样式覆盖（需 !important） --- */
+html[data-theme="light"] #energy-bar {
+  background: hsl(40.0 22.5% 92.8%) !important;
+}
+html[data-theme="light"] #eb-ke {
+  background: hsl(190.0 90.0% 40.0%) !important;
+}
+html[data-theme="light"] #eb-pe {
+  background: hsl(140.0 70.0% 45.0%) !important;
+}
+html[data-theme="light"] #manual-feedback {
+  color: hsl(210.0 15.0% 20.0%) !important;
+}
+html[data-theme="light"] #vel-joy {
+  background: hsl(40.0 23.4% 94.4%) !important;
+  border: 1px solid hsl(215.0 30.0% 70.0%) !important;
+}
+html[data-theme="light"] #vel-joy-knob {
+  background: hsl(205.0 80.0% 40.0%) !important;
+  box-shadow: 0 1px 4px hsl(215 25% 35% / 0.225) !important;
+}
+html[data-theme="light"] #prop-fbd {
+  background: hsl(40.0 23.4% 96.0%) !important;
+}
+html[data-theme="light"] #tour-title {
+  color: hsl(205.0 80.0% 25.0%) !important;
+}
+html[data-theme="light"] #tour-body {
+  color: hsl(210.0 15.0% 12.0%) !important;
+}
+html[data-theme="light"] #tour-hint {
+  color: hsl(45.0 90.0% 35.0%) !important;
+}
+html[data-theme="light"] #template-problem {
+  color: hsl(210.0 15.0% 12.0%) !important;
+  background: hsl(40.0 22.5% 94.4%) !important;
+}
+html[data-theme="light"] #ai-mcp-row {
+  color: hsl(215.0 15.0% 35.0%) !important;
+}
+html[data-theme="light"] #ai-mcp-dot {
+  background: hsl(215.0 15.0% 55.0%) !important;
+}
+html[data-theme="light"] #ai-status {
+  color: hsl(215.0 15.0% 35.0%) !important;
+}
+html[data-theme="light"] #ai-task {
+  color: hsl(210.0 15.0% 15.0%) !important;
+}
+html[data-theme="light"] #report-preview {
+  background: hsl(40.0 22.5% 95.2%) !important;
+}
+html[data-theme="light"] #version-display {
+  color: hsl(205.0 80.0% 30.0%) !important;
+}
+html[data-theme="light"] #version-changelog {
+  color: hsl(150.0 60.0% 50.0%) !important;
+}
+html[data-theme="light"] #version-detail {
+  color: hsl(215.0 15.0% 45.0%) !important;
+  background: hsl(40.0 22.5% 94.4%) !important;
+}
+
+/* --- 人工兜底：浅色下的可读性 --- */
+html[data-theme="light"] #prop-fbd { background: hsl(40 20% 96%) !important; }
+html[data-theme="light"] .value-mono { color: hsl(215 30% 22%); }
+html[data-theme="light"] #canvas-wrap { background: hsl(40 30% 97%); }
+html[data-theme="light"] .toast { box-shadow: 0 6px 20px hsl(215 30% 40% / 0.18); }
+html[data-theme="light"] .panel,
+html[data-theme="light"] .modal-overlay .panel { box-shadow: 0 10px 34px hsl(215 30% 40% / 0.16); }
+html[data-theme="light"] input[type="range"] { accent-color: hsl(205 85% 40%); }
+html[data-theme="light"] ::selection { background: hsl(205 85% 40% / 0.22); }

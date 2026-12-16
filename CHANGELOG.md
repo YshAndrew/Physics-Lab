@@ -1,5 +1,36 @@
 # Changelog
 
+## 3.26.0 (2026-12-16)
+
+界面收敛改造（D1–D5）+ 游戏式新手引导（D6）+ 曲面创建修复 / 受力比例平滑 / 亮色主题（A–C）。主线只留「自由探索 + AI / MCP」，低频项收纳，移动端底栏不横溢。
+
+**A 曲面创建修复**
+- 根因是纯接线错误：`pointerdown` 的创建分支白名单 `['box','circle','ramp','platform']` 不含 `curve`，且 `finishCreate()` 里的曲面分支被嵌在方块/圆/斜面 `if` 内部 → 永远走不到的死代码。核心 `LC.createCurve` 一直正常（预设能用）。
+- 现在：单击 = 默认 r=2m 圆弧槽；拖拽距离定半径（clamp 0.4~8m）；**向下拖 = 凹弧 valley，向上拖 = 凸弧 hill**；`drawPreview` 画真实圆弧预览；创建时若开了「光滑」同步置零摩擦。新增 `curveGeomFromDrag()` 供创建与预览共用。
+
+**B 受力比例平滑（消除弹跳抽搐）**
+- 旧算法 `pxPerN = clamp(140/maxMag, .5, 40)` 每帧按**瞬时**最大力重算，球落地一两帧几百 N 就把整屏箭头压没。
+- 新 `LC.createForceScale()`：最近 **0.75s 时间窗**取样 → **p85 高分位**作基准力（一两帧尖峰只占窗口 2~5%，抬不动 p85；持续大力 ~0.6s 自然接管）→ **对数域**按 0.22s 缓动 → **保持型死区** 0.8%（在死区内保持旧值不动，而非吸附到目标）。手动档完全 bypass、即时生效；`dt` 钳制 0~0.25s；切场景/读档/清空自动 `reset()`。
+- 实测同一弹跳场景：**新算法逐帧跳变 0%，旧算法 62.9%**。画布箭头改用与属性栏同源的 `dispForces()`，数值一致并复用 M21 矢量平滑；FBD 用独立平滑器实例。
+
+**C 亮色主题（默认）+ 整体美术**
+- 默认米白纸感亮色，画布 / 面板 / AI 老师 / MCP 覆盖层 / 移动底栏统一转亮；网格与静态体填充单独加深，避免浅底"发飘"。
+- 架构：`src/theme.js` 运行时 hook `CanvasRenderingContext2D` 的 `fillStyle/strokeStyle/shadowColor` 与 `addColorStop`，**在颜色写入那一刻映射**（亮度取反 + 深色面转暖米纸），因此覆盖所有画布含未来新增绘制代码；同文件 `transformCss()` 给运行时注入的 `<style>` 生成"亮色孪生表"（原样式不动，暗色分支不受影响）。`scripts/build-light-theme.mjs` 复用同一转换器生成 `src/theme-light.css`（含内联 style 的 `!important` 覆盖）。
+- `index.html` 只加 2 行（script + link），与并行进行的界面改版零冲突。`?theme=dark` 或 `LabTheme.toggle()` 可切回暗色，偏好存 `localStorage`。
+
+**顺带修复（全场卡死）**
+- 界面改版移除 `#m-btn-sweep` 后 `setupUI` 仍 `$('m-btn-sweep').addEventListener(...)` → 空引用抛错 → **init 中断 → 渲染循环根本不启动**（表现为"页面卡死、受力比例永远停在初值"）。已加存在性判断，并全仓静态扫描确认仅此一处。
+
+- **D1 主线突出**：右上「AI 导师」唯一 primary 化并带 MCP 状态行（`syncAiMcp` 读 `#mcp-badge.on`，3s 轮询）；低频图标（画布模式/视角回正/正交分解/投影/函数图线/帮助）收进「更多 ▾」弹层（`#more-pop`）。
+- **D2 系统设置**：新增小面板 `#sys-modal`（齿轮旁 `#btn-sys`），收纳刷新率上限/FPS/物体数/受力比例/5 个显示开关等平时不碰项。
+- **D3 文件入口独立**：保存/导出/导入/截图/清空从全局设置移出，左上「文件 ▾」（`#file-pop`）单独成组。
+- **D4 物理设置瘦身**：只留重力 + 时间流速 + 力过滤 chip + 空气阻力 + 光滑 + 受力模式，宽 900→560。
+- **D5 移动端收敛**：手机底栏 8+1 项等分不横滚（`#mobile-bar`），iPad(768–1366) 展开常用项；390/829/1440 三档实测 `scrollWidth` 无横溢、顶栏左右不重叠。
+- **D6 新手引导**：`startTour` 12 步聚光灯挖孔 + 真实点击推进（`tour-overlay` z1700，容器 `pointer-events:none`、遮罩/卡片 `auto`，挖孔可点穿）；首次弹窗「🎮 互动引导」入口 + 帮助页「重播引导」；`localStorage physics-lab-tour-done` 记完成，Esc / 关闭所有引导可退出。
+- **层级修复（关键）**：`#canvas-wrap` 为 `position:fixed` 自成堆叠上下文(≈z0)，模态(1600)原本被 body 级 `agent-panel`(z96) 盖住。现将 `agent-panel`/`agent-overlay` 挂入 `canvas-wrap` 统一上下文，并把 `.abs-tr`/`#mobile-bar` 提到 z97（菜单盖过 AI 侧栏）、模态 1600/引导 1700 在其上；补 `#agent-panel{touch-action:auto;cursor:default}` 还原继承自画布的触摸/光标。
+- **修复**：键盘 `case 'g'` 重复死代码改 `case 'j': togglePlot()`；图线 title 误标 (G) 纠正；Esc 增加关系统设置 + 关所有弹层。
+- **验收**：内联 JS 与 `agent-lab.js` `node --check` 通过；`npm test` 全绿；Playwright 三档视口截图 + 溢出/叠遮检测零报错，引导真实点击自动推进、Esc 退出（`verify_ui.py`，截图见会话目录「验收截图」）。
+
 ## 3.25.0 (2026-12-16)
 
 AI 讲题闭环（M45）：从"只会打字"变成"说到哪、指到哪"。

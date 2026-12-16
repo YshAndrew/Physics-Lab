@@ -1621,11 +1621,58 @@
     ];
   }
 
+  /* ---------------- 受力比例平滑（显示层，不改物理数值） ----------------
+   * 问题：自动档 px/N = 目标长度 / 本帧最大力。球落地那一两帧接触力冲到几百 N，
+   * 比例瞬间塌到下限，整屏箭头跟着抽搐；下一帧又弹回去。
+   * 解法：比例不看"本帧最大力"，而看**最近 window 秒里的高分位力**（p85）。
+   *   1) 时间窗高分位：一两帧的冲击尖峰在窗口里只占 2~5%，抬不动 p85；
+   *      持续的大力（支持力、张力）在 ~0.6s 内自然接管比例。窗口按时间算，
+   *      所以 30Hz / 120Hz 表现一致（刷新率上限可调不影响手感）。
+   *   2) 对数域缓动：比例是乘性量，log 域趋近才不会"大比例慢、小比例快"。
+   *   3) 死区（保持语义）：与目标相差 <0.8% 时**沿用旧值不动**，不是吸附到目标——
+   *      吸附会让 ±0.5% 的力波动照样传成比例抖动。稳态误差因此 ≤0.8%，肉眼不可见。
+   * 手动档完全 bypass。被忽略的尖峰其箭头仍照实画，只是长度受 maxLen 截断，
+   * 不会为了"画面好看"把真实力值改小。 */
+  const FORCE_SCALE_CFG = { budget: 140, min: 0.5, max: 40, window: 0.75, pct: 0.85, ease: 0.22, dead: 0.008, floor: 0.01 };
+  function createForceScale(opts) {
+    const cfg = Object.assign({}, FORCE_SCALE_CFG, opts || {});
+    let hist = [], clock = 0, value = clamp(cfg.budget / 2.2, cfg.min, cfg.max), inited = false;
+    function percentile() {
+      if (!hist.length) return cfg.floor;
+      const arr = hist.map(h => h.m).sort((a, b) => a - b);
+      const i = Math.min(arr.length - 1, Math.max(0, Math.floor(cfg.pct * arr.length)));
+      return Math.max(arr[i], cfg.floor);
+    }
+    return {
+      cfg,
+      get value() { return value; },
+      get peak() { return percentile(); },
+      get samples() { return hist.length; },
+      reset() { hist = []; clock = 0; inited = false; },
+      /* maxMag: 本帧最大力(N)；dt: 真实秒；manual: 非 null 表示手动档 px/N */
+      update(maxMag, dt, manual) {
+        const m = Math.max(0, +maxMag || 0);
+        if (manual != null) { value = clamp(+manual, cfg.min, cfg.max); inited = true; return value; }
+        const step = clamp(+dt || 0, 0, 0.25); // 后台标签页/长帧不要把比例一步拽到底
+        clock += step;
+        hist.push({ t: clock, m });
+        while (hist.length && clock - hist[0].t > cfg.window) hist.shift();
+        const target = clamp(cfg.budget / percentile(), cfg.min, cfg.max);
+        if (!inited) { value = target; inited = true; return value; }
+        if (Math.abs(target / value - 1) < cfg.dead) return value; // 死区内保持不动
+        const k = 1 - Math.exp(-step / cfg.ease);
+        value = clamp(Math.exp(Math.log(value) + (Math.log(target) - Math.log(value)) * k), cfg.min, cfg.max);
+        return value;
+      },
+    };
+  }
+
   return {
     G0, PX_PER_M, VEL_TO_MS, IMPULSE_TO_N, FORCE_TO_MATTER, SPRING_K_TO_MATTER,
     clampInfiniteCam, screenWallSpecs, boxedBounds,
     clamp, num, polygonCentroid, rampVertices, createRampBody, anchorWorld,
     CURVE_DEFAULTS, createCurve, curveParts, setCurve, deleteCurve,
+    FORCE_SCALE_CFG, createForceScale,
     projectDrag, projectVelocity, enforceRopes,
     contactForces, analyzeForces, applyCustomForces, kinematics, trackAccel,
     localVertices, cloneBody, makeRope, serializeScene, deserializeScene,

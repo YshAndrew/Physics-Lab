@@ -191,7 +191,7 @@ cd src && python3 -m http.server 8765   # 或 npm run dev
 - **三层回归门禁**：Node 324 断言（27 套件） → 浏览器回归页 28 断言 → 手工任务卡真机手感；`.github/workflows/deploy.yml` 测试门禁后 Pages 部署。
 - **交接原文清单（全部已直接写入仓库文件，不依赖任何外部链接）**：`DEV_GUIDE.md`（开发指导/攻坚清单/Matter 坑/交接冻结清单）、`docs/HACKATHON_PLAN.md`（排期与里程碑）、`docs/ACCEPTANCE.md`（验收矩阵+已知限制）、`docs/PITCH_QA.md`（答辩 Q&A）、`docs/USER_TEST.md`（教师/学生任务卡+SUS）、`docs/DEMO_SCRIPT.md`（课堂演示脚本）、`docs/API.md`（开发者 API 契约）、`docs/OPTIMIZATION.md`（优化清单与状态）、`CHANGELOG.md`（全版本记录）、`mcp/README.md` 与 `mcp/mcp.config.example.json`（MCP 填配置即用）。飞书云盘如有镜像仅为可选副本，交接一律以仓库原文为准。
 - **外部阻塞项（交接后待输入）**：教师对静力学手动受力图的进一步意见；DeepSeek Key（浏览器直连 CORS 实测，当前无 Key 走本地兜底+MCP 旁路）；D 的 🔴 攻坚排期。
-- **当前基线**：v3.25.0，14 预设 / 29 MCP tools / **324 Node 断言（27 套件）+ 28 浏览器断言全绿**；origin/main 已含 D 的 M39–M41、M44 绳 live 修复、U 的 M42 无限地面 / M43 小地图 / M45 AI 讲题闭环，以及网页内 AI 物理老师聊天面板 + 传送带动态互动课 + MCP 复合教学工具（`teach_step / ask_user / get_state / open_page`，详见 `mcp/README.md`）。
+- **当前基线**：v3.26.0，14 预设 / 28 MCP tools / **Node 28 套件（汇总 321 断言）+ 34 浏览器断言全绿**；默认**亮色（米白）主题**，`?theme=dark` 可切暗色；曲面工具可单击/拖拽创建（向下拖凹弧、向上拖凸弧）；受力比例改时间窗高分位+对数缓动，弹跳场景不再抽搐；origin/main 已含 D 的 M39–M41、M44 绳 live 修复、U 的 M42 无限地面 / M43 小地图 / M45 AI 讲题闭环，以及网页内 AI 物理老师聊天面板 + 传送带动态互动课 + MCP 复合教学工具（`teach_step / ask_user / get_state / open_page`，详见 `mcp/README.md`）。
 
 ## License
 

@@ -134,7 +134,7 @@ function setFollowFalse() { var p = PL(); if (p && p._cam) { try { if (typeof p.
 function initOverlay() {
   overlay = document.createElement("canvas"); overlay.id = "agent-overlay";
   overlay.style.cssText = "position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:41;pointer-events:none";
-  document.body.appendChild(overlay);
+  (document.getElementById("canvas-wrap") || document.body).appendChild(overlay); /* 与主画布同堆叠上下文，避免盖住模态 */
   overlayCtx = overlay.getContext("2d");
   requestAnimationFrame(overlayLoop);
 }
@@ -307,7 +307,7 @@ var HTML = [
 function $(id) { return document.getElementById(id); }
 function initUI() {
   var style = document.createElement("style"); style.id = "agent-style"; style.textContent = CSS; document.head.appendChild(style);
-  var box = document.createElement("div"); box.innerHTML = HTML; document.body.appendChild(box.firstChild);
+  var box = document.createElement("div"); box.innerHTML = HTML; (document.getElementById("canvas-wrap") || document.body).appendChild(box.firstChild); /* 挂入 canvas-wrap：模态(1600)/工具栏(97) 才能盖过本面板(96) */
   panelEl = $("agent-panel"); threadEl = $("agent-thread"); inputEl = $("agent-input");
   quickEl = $("agent-quick"); statusEl = $("agent-status"); sendBtn = $("agent-send"); settingsEl = $("agent-settings");
   initOverlay();

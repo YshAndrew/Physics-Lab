@@ -282,6 +282,13 @@ Matter **无原生滑轮**。近似方案：定滑轮用静态圆 + 绳约束绕
 ### 17.1 移动端无遮挡实证（v3.2.1）
 审计法：同源 iframe 设目标宽高→主世界注入脚本用 elementFromPoint/矩形相交判定→含 safe-area 34px 模拟。覆盖 320x568…428x926 与横屏 844x390/667x375。规则：<=480px 视图组第二行+隐藏 zoom-val+徽标 top116；<=520px 高隐藏 data-panel；选中/开设置时 syncMobileHud 隐藏小地图与数据面板。复跑：改布局后必须重跑该审计（tests 之外的人工/脚本门禁）。
 
+### 17.1 v3.26 界面收敛（D1–D6）与堆叠上下文规则
+- **收纳映射**：文件组 `#btn-file→#file-pop`(保存/导出/导入/截图/清空)；更多组 `#btn-more→#more-pop`(画布模式/回正/分解/投影/图线/帮助)；系统设置 `#btn-sys→#sys-modal`(刷新Hz/FPS/物体数/受力比例/显示开关)；物理设置仅重力/时间流速/力过滤/阻力/光滑/受力模式。移动底栏 `#m-btn-create→#m-create-pop`、`#m-btn-more→#m-more-pop`(代理 .click() 主按钮)。所有搬迁控件**保留原 ID** 以复用既有事件绑定。
+- **堆叠上下文（踩坑必读）**：`#canvas-wrap{position:fixed}` 自成上下文(≈z0)。凡需盖过画布内 UI 的全局层，要么挂进 `canvas-wrap` 共享上下文，要么 z-index 高于它。当前约定（同在 canvas-wrap 内）：画布/标注 41 < AI 侧栏 `agent-panel` 96 < 顶栏`.abs-tr`/底栏`#mobile-bar` 97 < 模态 `.modal-overlay` 1600 < 帮助 1500(注意低于模态) < 引导 `tour-overlay` 1700 < toast 2000。**新增悬浮层切勿直接挂 body 再用 90~100 的 z-index**——会盖住 canvas-wrap 内所有模态。`agent-lab.js` 的面板/标注已改挂 `canvas-wrap`。
+- **引导挖孔点击**：`#tour-overlay` 容器必须 `pointer-events:none`，仅 `.tour-shade`/`#tour-card` 设 `auto`，否则全屏容器挡住挖孔内真实按钮。click 步监听目标按钮真实 click 推进；`leave` 钩子负责收起上一步打开的面板。
+- **验收门禁**：`verify_ui.py`（Playwright）三档 1440×900/829×870/390×844 截图 + `scrollWidth` 横溢 + 顶栏左右矩形相交 + 控制台报错检测；改布局后必跑。
+
+
 ## 18. M7 关系图线（v3.3.0，教师反馈"两个量的关系直接出函数图线"）
 已交付：lab-core `QUANTITIES`(17 量目录,竖直向上为正) + `RELATIONS`(16 条关系函数) + `relationCurve(id,params,n)` + `sampleQuantity`；应用层实时 X-Y 面板(G/底栏图线,1500 点环缓冲,跟随选中物体,暂停记录/清空) + 函数图弹窗(滑块改常量时上一条曲线浅色虚线 ghost 对比)；MCP 新增 `list_relations`/`relation_curve`；facade 新增 `getPlot/openPlot/openSweep/QUANTITIES/RELATIONS/relationCurve`；tests/m7 26 断言。
 布局：桌面底部居中 440px；移动底栏上方(bottom=78+safe)，开图线时小地图/数据/属性让位(syncMobileHud)，比例尺偏移计入图线高(computeBottomInset)；横屏矮屏 canvas 90px+隐藏对象行。canvas 高度一律 CSS 控制(内联 height 会压过媒体查询——已踩坑)。
@@ -778,3 +785,80 @@ D 的解法（`enforceSlackRope`）：
 - `bu.evaluate` 不存在（只有同步的 `bu.js`）；`bu.resize` 无效，窄屏用 390×844 iframe 壳页（media query 按 iframe 视口生效）。
 - 静止页面改了 `src/*.js` 一定要 bump `index.html` 里的 `?v=`，否则浏览器吃缓存（本轮 `mcp-bridge.js?v=8` 就是这么来的）。
 - selftest 里点「🎬 演示讲题」前必须先 `#btn-ai` click 打开面板，否则 `.ai-ans` 根本不会生成（面板未 show 时消息容器仍存在，容易误判）。
+
+## 48. A/B/C 曲面创建修复 · 受力比例平滑 · 亮色主题（v3.26.0，U 已交付）
+
+> 本轮与 D 的界面收敛（§17.1 D1–D6）**并行开发同一个工作树**。为此本轮刻意把改动面压到最小：`index.html` 只加 2 行引入主题，其余全部放进新文件；对 `index.html` 的既有代码一律用精确替换而非整文件覆写。**后续多人并行时请沿用这个纪律。**
+
+### 48.1 A 曲面"点了没反应"——两处接线错误，不是引擎问题
+`LC.createCurve` / `buildCurveSegs` 一直是好的（预设里的圆弧槽能用就是证据）。坏在应用层：
+1. `pointerdown` 的创建分支白名单 `['box','circle','ramp','platform']` **漏了 `'curve'`** → 按下画布根本不进创建流程。
+2. `finishCreate()` 里 `c.type === 'curve'` 的分支被**嵌在 box/circle/ramp/platform 的 `if` 内部** → 永远走不到的死代码。
+
+修法：白名单加 `curve`；曲面分支提为独立 `else if`；新增 `curveGeomFromDrag(start,end)` 给创建与预览共用。交互口径：**单击 = 默认 r=2m 凹弧；拖拽距离 = 半径（clamp 0.4~8m）；向下拖 = 凹 valley，向上拖 = 凸 hill**。`drawPreview` 画真实圆弧（valley 圆心在上方 `arc(cx,cy-r,r,π/2±half)`，hill 圆心在下方 `arc(cx,cy+r,r,-π/2±half)`）。创建时若 `S.frictionless` 为真同步置零摩擦。
+**排查这类"工具点了没反应"的通用手法**：先看 `pointerdown` 白名单，再看 `finishCreate` 分支是否可达——比读物理核心快得多。
+
+### 48.2 B 受力比例：为什么"峰值包络"是死路，最后用了什么
+旧式 `pxPerN = clamp(140/maxMag, .5, 40)` 每帧按**瞬时**最大力重算。球落地冲击一两帧几百 N，比例瞬间被压到下限，整屏箭头一起缩没 → 用户说的"受力一直抽搐、零点几反复跳"。
+
+试过并**否决**的两版（勿重踩）：
+- 瞬时 attack + 慢 release：单帧仍掉 16%，抽搐没解决。
+- attack 也加时间常数 τ=0.15s：不抽了，但每次弹跳后比例要"呼吸"好几秒才回到稳态（0.5s 后仍 2.41 vs 稳态 5.71），观感更差。
+
+**最终方案 = 时间窗高分位 + 对数域缓动 + 保持型死区**（`LC.createForceScale()`，`src/lab-core.js`）：
+| 环节 | 取值 | 为什么 |
+|---|---|---|
+| 时间窗 | `window: 0.75s` | 按**时间**而非帧数取样，30Hz / 120Hz 表现一致 |
+| 基准力 | `pct: 0.85`（p85） | 一两帧尖峰在窗口里只占 2~5%，**抬不动 p85**；持续大力 ~0.6s 自然接管 |
+| 缓动 | `ease: 0.22s`，**对数域** | 比例是乘性量，线性插值在大小值之间观感不均 |
+| 死区 | `dead: 0.008`，**保持旧值** | 一开始写成"吸附到目标"，±0.5% 波动照样传导，测试第 9 条才逼出这个语义 |
+| 兜底 | `dt` clamp 0~0.25s、`floor: 0.01`、NaN 安全 | 长帧/切后台不炸 |
+
+默认 cfg `{budget:140,min:0.5,max:40,window:0.75,pct:0.85,ease:0.22,dead:0.008,floor:0.01}`；FBD 用独立实例 `{budget:44,min:0.2,max:400}`。**手动档完全 bypass，即时生效**（用户手动调不该有延迟）。`reset()` 已挂 `loadPreset / restoreSnapshot / clearScene`——**新增任何"换场景"入口都要记得调**。
+实测同一弹跳场景逐帧跳变：**新 0% / 旧 62.9%**。
+
+配套两点：
+- 画布箭头改用 `dispForces(body)`（原先用裸 `LC.analyzeForces`），与属性栏**同源**，数值一致并复用 M21 的矢量平滑/死区/近静法线稳定。
+- **`frameDt()` 必须每帧只算一次**：最初每次调用都更新 `_lastFrameT`，一帧内 `drawForces` 与 `drawFBD` 各调一次 → 第二次 dt≈0 → 缓动几乎不动。现在 `loop()` 里算 `S._frameDt`，`frameDt()` 只读。
+- `_debug()` 新增 `pxPerN / fbdPxPerN`，自动化采样用。
+
+### 48.3 C 亮色主题：双层运行时映射（本轮最重要的架构决策）
+全仓约 300 处硬编码颜色（CSS 152 + JS 108）。逐处改既易漏、又会和并行改版大面积冲突。改用**在颜色被写入的那一刻做映射**：
+
+1. **画布层**（`src/theme.js`，UMD，Node 可 require）：hook `CanvasRenderingContext2D.prototype` 的 `fillStyle/strokeStyle/shadowColor` setter 与 `CanvasGradient.prototype.addColorStop`。好处是**覆盖所有画布**——主画布、`ai-coach`/`mcp-bridge`/`agent-lab` 各自新建的覆盖层，以及**未来新增的绘制代码**，都不需要改一行绘制逻辑。
+   映射规则：亮度取反 `L→100−L`；`l<=25 && s<=60` 的深色面转**暖米纸** `hsl(40, min(s,26)*0.9, 100−l*0.4)`；阴影**不取反**（保持暗但更淡）；`nl>88` 收饱和 ×0.55、`nl<20` 饱和 ≤65。统一 `toHsl()` 支持 hsl/hsla、#hex(3/4/6/8)、rgb/rgba。
+   人工表 `PAPER` 覆盖三处不能机械取反的：画布底 `hsl(215,40%,8%)→hsl(40,30%,97%)`、**网格加深**（minor α .12→.18、major .2→.28）、**静态体填充** `hsla(215,25%,20%,.9)→hsla(215,18%,86%,.95)`——否则浅底上网格"发飘"、平台像白纸。
+2. **CSS 层**（同文件 `transformCss()`）：剥注释 → brace 扫描解析（保留 `@media/@supports` 嵌套）→ **只重写颜色类声明**（`COLOR_PROP` 白名单或 `--var`，**绝不复制布局声明**）→ 选择器加 `html[data-theme="light"]` 前缀（keyframes 的 `from/to/%` 不加）。
+   - 对**运行时注入的 `<style>`**（`agent-lab.js` 的 `#agent-style`、`mcp-bridge.js` 注入样式）生成"亮色孪生表"插在原节点之后，WeakMap 缓存 + MutationObserver 监听 head 的 `childList/characterData`。**原样式保持不动**，所以暗色分支不受影响。
+   - 对 `index.html` 的首个 `<style>` 与**内联 style 属性**，由 `scripts/build-light-theme.mjs` 离线生成 `src/theme-light.css`（96 规则）。内联样式必须 `!important` 才压得住（摇杆 `#vel-joy` 就是这么漏黑的）。
+   **改完 CSS 记得重跑 `node scripts/build-light-theme.mjs`；`theme-light.css` 是生成物，不要手改。**
+
+接入只有 2 行：`<script src="theme.js?v=1">`（放 matter 之后、report-html 之前，**必须早于首帧**）+ `<link rel="stylesheet" href="theme-light.css?v=1">`（放 `</style>` 之后）。
+主题默认 light，`localStorage['physics-lab-theme']`，`?theme=dark|light` URL 参数优先于本地保存（分享/演示可强制）。`LabTheme.toggle()` 可切回暗色；`set()` 后 `dispatchEvent(new Event('resize'))` 借宿主 resize 清 `S.bgGrad` 缓存渐变——**这样不必改渲染代码**。
+
+生成器踩过三个坑（都会造成大面积漏覆盖）：① 规则前有 `/* 注释 */` 时 head 以 `/*` 开头被整条跳过 → 必须先剥注释；② 生成器里残留旧 `scope()` 与 `transformCss` 内部 `scopeSel` 叠加 → `html[data-theme="light"][data-theme="light"]` 双前缀；③ 只处理 hsl 导致 agent-lab 的 hex/rgba 面板全黑 → 统一 `toHsl` 解析。
+
+### 48.4 顺带修掉的"全场卡死"（值得所有人记住）
+界面改版移除了 `#m-btn-sweep` 按钮，但 `setupUI` 仍 `$('m-btn-sweep').addEventListener(...)` → **空引用抛错 → init 中断 → 渲染循环根本不启动**。表现是"页面像卡死、`pxPerN` 永远停在初值 2.2"，很容易被误判成物理引擎问题。
+已加存在性判断并注释说明。**通用纪律：删按钮前先全仓搜它的 ID**；本轮写了静态扫描（提取 `$('x').addEventListener` 的 id 与 HTML 中 `id="x"` 比对）确认全仓仅此一处，建议保留为门禁。
+这也解释了用户"GitHub Pages 上是好的"——Pages 跑的是**已提交**版本，不含工作树里的半成品。
+
+### 48.5 断言与基线
+- `tests/force-scale.test.mjs`（**18**，已接入 `npm test`）：稳态收敛 / 单帧尖峰不塌陷 / 逐帧跳变 <12% / **新旧算法对照** / 持续大力收敛 / 手动 bypass / 30Hz vs 120Hz 一致 / 长帧钳制 / 死区不抖 / reset / NaN 安全。
+- `src/selftest.html` **+6**：A1 三条（向下拖=圆弧槽、向上拖=凸弧且面板可编辑、序列化往返不丢段）+ B 一条（弹跳 150 帧采样 `maxJumpPct`）+ C 两条（默认 light 且页面/画布亮度 >0.85、注入样式有孪生表）。
+- `tests/agent-lab.test.mjs` 的版本断言**改为跨文件一致性**（`APP_VERSION === package.json === MCP serverInfo`，且 CHANGELOG 有当前版本条目），不再硬编码字面量——以前每次 bump 都要改测试。
+- 基线：**Node 28 套件（汇总 321 断言）全绿 / 浏览器 selftest 34/34 PASS**。
+
+### 48.6 留给 D 的攻坚（本轮新增，接在 §47.6 之后）
+1. 🔴 **亮色主题的窄屏与对比度审计**。本轮只实测了桌面 1280×960。需要 390×844 / 768×1366 / 横屏 844×390 三档跑一遍：重点看**移动端底栏、小地图、比例尺、toast、引导聚光灯卡片**在浅底上的对比度（WCAG AA 4.5:1），以及 `tour-overlay` 的挖孔遮罩在亮色下是否还够"暗得下去"。方法沿用 §17.1 的 iframe 审计 + `verify_ui.py`。
+2. 🔴 **暗色分支的回归保护**。现在 `LabTheme.toggle()` 能切回暗色，但**没有任何断言保证暗色仍然完好**。建议在 selftest 加一条：`LabTheme.set('dark')` 后页面/画布亮度 <0.2、孪生表不生效、再切回 light 数值还原。否则以后改主题很容易只保住一边。
+3. 🟡 **受力比例的"教学正确性"边界**。p85 平滑让箭头不再抽搐，但**冲击瞬间的箭头长度不再等于该帧真实力**（这是刻意的观感取舍）。若要在报告/答辩里给"力的定量读数"，必须走属性栏数值或 `analyzeForces` 原始值，**不能用屏幕箭头长度反推**。建议在帮助页写一句口径说明，并考虑给 HUD 加"冲击峰值"标记。
+4. 🟡 **主题色的语义化收口**。当前是"运行时映射 + 生成器"，好处是零侵入，代价是**颜色语义仍散落在各处**。长期正解是把画布绘制也改成读 CSS 变量/主题令牌（`Theme.token('grid.minor')` 之类），映射层退化为兼容层。可分模块渐进迁移，先迁 `drawGrid/drawBody/drawForces` 三个高频函数。
+5. 🟢 **曲面创建的手感**：目前半径靠拖拽距离线性映射，缺"吸附到整数半径 / 显示半径读数"的即时反馈；可在预览旁标 `r=1.2m` 与凹凸图标。
+
+### 48.7 不要重踩（本轮新增）
+- 峰值包络 attack/release 两版都不行（见 §48.2）；死区语义必须是 **hold**，不是 snap。
+- `frameDt()` 每次调用更新时戳 → 一帧多次调用互相吃 dt。
+- `bu.js` 在**隔离世界**：`Element.prototype.setPointerCapture` 的 shim 在隔离世界无效（真实现抛 `NotFoundError` 会中断整个 `pointerdown` 监听）。探针必须注入**页面世界**的 inline `<script>`，结果写隐藏 `<pre>` 再回读。
+- `bu.console_messages()` 的 error 缓冲会混入**上一个页面**的旧错误；判断当前页失败要看 URL 里的 `?cb=` 标记。
+- 改了 `src/*.js` 必须 bump `index.html` 的 `?v=`（本轮 `lab-core.js?v=3.26.0`）。

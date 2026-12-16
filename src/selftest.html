@@ -299,6 +299,58 @@
     record('M43 小地图按钮/滚轮缩放与复位', mz0 === 1 && mz1 > 1 && mz2 > mz1 && mz3 === 1, { z0: mz0, zIn: +mz1.toFixed(2), zWheel: +mz2.toFixed(2), zReset: mz3 });
     record('M42 拖拽释放唤醒休眠体', wasSleeping && grabbed && !slp2.isSleeping, { wasSleeping: wasSleeping, grabbed: grabbed, hovAt: hovAt, toolAt: toolAt, ptrBefore: ptr0, ptrAfter: PL._debug().ptr, sps: [Math.round(sps.x), Math.round(sps.y)], nowSleeping: slp2.isSleeping, vy: +slp2.velocity.y.toFixed(2), paused: PL._debug().paused });
 
+    // 6e) A1 曲面工具真的能建出曲面（历史 bug：curve 未进创建分支，finishCreate 里是死代码）
+    PL.loadPreset('freefall'); PL.pause();
+    doc.querySelector('.tool-btn[data-tool="curve"]').click(); await frames(win, 2);
+    var cr = doc.getElementById('canvas').getBoundingClientRect();
+    var shimC = win.Element.prototype.setPointerCapture;
+    win.Element.prototype.setPointerCapture = function(){};
+    function curveDrag(x0, y0, dx, dy){
+      pe(win, 'pointerdown', x0, y0);
+      pe(win, 'pointermove', x0 + dx, y0 + dy);
+      pe(win, 'pointerup', x0 + dx, y0 + dy);
+    }
+    var cx0 = cr.left + cr.width * 0.35, cy0 = cr.top + cr.height * 0.25;
+    curveDrag(cx0, cy0, 30, 110); await frames(win, 3);
+    var segsV = PL.bodies().filter(function(b){ return b.plugin && b.plugin.curveId; });
+    var metaV = segsV.length ? segsV[0].plugin.curve : null;
+    record('A1 曲面工具向下拖=圆弧槽', segsV.length >= 8 && metaV && metaV.kind === 'valley' && PL._debug().sel === 1,
+      { segs: segsV.length, kind: metaV ? metaV.kind : null, r: metaV ? +(metaV.r / LC.PX_PER_M).toFixed(2) : null, sel: PL._debug().sel });
+    curveDrag(cx0 + 260, cy0 + 220, 20, -100); await frames(win, 3);
+    var segsAll = PL.bodies().filter(function(b){ return b.plugin && b.plugin.curveId; });
+    var kinds = {}; segsAll.forEach(function(b){ kinds[b.plugin.curve.kind] = (kinds[b.plugin.curve.kind] || 0) + 1; });
+    record('A1 向上拖=凸弧且面板可编辑', kinds.hill >= 8 && kinds.valley >= 8 && !!doc.getElementById('curve-r') && doc.getElementById('curve-kind').value === 'hill',
+      { kinds: kinds, rField: (doc.getElementById('curve-r') || {}).value, kindField: (doc.getElementById('curve-kind') || {}).value });
+    // 序列化往返：曲面必须能存回来
+    var snap = PL.serialize(); var before = segsAll.length;
+    PL.deserialize(snap); await frames(win, 3);
+    var after = PL.bodies().filter(function(b){ return b.plugin && b.plugin.curveId; }).length;
+    record('A1 曲面序列化往返不丢段', after === before && after > 0, { before: before, after: after });
+    win.Element.prototype.setPointerCapture = shimC;
+    doc.querySelector('.tool-btn[data-tool="select"]').click();
+
+    // 6f) B 受力比例平滑：弹跳冲击下比例不得逐帧抽搐
+    PL.loadPreset('freefall');
+    PL.bodies().forEach(function(b){ M.Body.set(b, 'restitution', 0.9); });
+    var scaleSamples = [];
+    for (var si = 0; si < 150; si++) { await frames(win, 1); scaleSamples.push(PL._debug().pxPerN); }
+    var sVals = scaleSamples.filter(function(v){ return typeof v === 'number' && isFinite(v); });
+    var sJump = 0, sPrev = sVals[0];
+    for (var sj = 1; sj < sVals.length; sj++) { sJump = Math.max(sJump, Math.abs(sVals[sj] / sPrev - 1)); sPrev = sVals[sj]; }
+    record('B 弹跳场景受力比例不抽搐', sVals.length > 100 && sJump < 0.12,
+      { samples: sVals.length, maxJumpPct: +(sJump * 100).toFixed(1), range: [+Math.min.apply(null, sVals).toFixed(2), +Math.max.apply(null, sVals).toFixed(2)] });
+
+    // 6g) C 亮色主题：默认 light，页面与画布底色都必须是浅色
+    var themeAttr = doc.documentElement.dataset.theme;
+    var bodyBg = win.getComputedStyle(doc.body).backgroundColor;
+    function lum(rgb){ var m = /rgba?\(([^)]+)\)/.exec(rgb); if(!m) return 0; var p = m[1].split(',').map(Number); return (0.2126*p[0] + 0.7152*p[1] + 0.0722*p[2]) / 255; }
+    var px = doc.getElementById('canvas').getContext('2d').getImageData(4, 4, 1, 1).data;
+    var canvasLum = (0.2126*px[0] + 0.7152*px[1] + 0.0722*px[2]) / 255;
+    record('C 默认亮色主题（页面+画布）', themeAttr === 'light' && lum(bodyBg) > 0.85 && canvasLum > 0.85,
+      { theme: themeAttr, bodyBg: bodyBg, bodyLum: +lum(bodyBg).toFixed(3), canvasLum: +canvasLum.toFixed(3) });
+    var twins = doc.querySelectorAll('style[data-theme-twin]').length;
+    record('C 注入样式也有亮色孪生表', twins >= 1, { twins: twins });
+
     f.remove();
 
     // 7) S16-4 iPad：小地图左置可见且不与面板叠

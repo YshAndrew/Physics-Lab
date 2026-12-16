@@ -39,9 +39,12 @@ test('页面桥实现 teach_step / ask_user / get_state、可见性握手与 409
 });
 test('版本与文档同步更新', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '3.25.0');
-  assert.ok(html.includes("const APP_VERSION = '3.25.0'"));
+  // 断言三处版本一致（而非硬编码字面量，避免每次 bump 都要改测试）
+  const appV = /const APP_VERSION = '([^']+)'/.exec(html)[1];
+  const srvV = /serverInfo: \{ name: 'physics-lab', version: '([^']+)'/.exec(server)[1];
+  assert.equal(appV, pkg.version, 'APP_VERSION 应与 package.json 一致');
+  assert.equal(srvV, pkg.version, 'MCP serverInfo 应与 package.json 一致');
+  assert.ok(html.includes(`'${pkg.version}': {`), 'CHANGELOG 应有当前版本条目');
   assert.ok(read('mcp/README.md').includes('工具清单（28 个）'));
-  assert.ok(server.includes("version: '3.25.0'"));
 });
 console.log(`\n${passed} 项全部通过`);
