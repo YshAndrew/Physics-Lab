@@ -20,6 +20,10 @@
 
 页面由其他静态服务器托管时：在页面 URL 后加 `?bridge=http://127.0.0.1:8765&token=<token>`（CORS 已支持，`page {}` 返回 `connectUrl`）。
 
+- 多标签页：**可见页面**接管桥，后台标签不抢；旧标签长轮询立即收到 409 转被动（`bridge_info` 返回活动页 `visible/focused/lastSeenAgoMs`）。
+- 桥模式加载场景后**默认暂停**（`paused:true`），只有 `advance/run/step/teach.runMs` 会按可见节奏推进；等待提问时学生在聊天面板/讲解面板点「继续」或提交「举手提问」，工具返回 `{action:"continue"|"question"|"timeout"}`，Agent 应先回答 `question` 再继续。
+- `teach` / `teach_step` 每次会清空上一步的标注与高亮（不传即清空）；`load_scene {keepOverlays:true}` 可保留聊天与覆盖层。
+
 | 参数 / 环境变量 | 默认 | 说明 |
 |---|---|---|
 | `--port` / `PHYSICS_LAB_BRIDGE_PORT` | 8765 | 桥端口（占用自动 +1；`0`=随机） |
