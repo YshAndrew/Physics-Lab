@@ -1254,8 +1254,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.26.0';
+const APP_VERSION = '3.27.0';
 const APP_CHANGELOG = {
+  '3.27.0': {
+    label: 'MCP 简化调用层（11 个高层工具）',
+    detail: '• 新增简化层工具：page / state / catalog / load / advance / inspect / apply / curve / teach / ask / build_scene（旧 29 个工具全部保留兼容）\n• 统一约定：位置/速度/加速度/力全部 SI 且 x 向右、y 向上为正；物体引用支持 label / id / 唯一子串，自动解析并列出候选\n• load/advance/apply/build_scene 直接返回动作后的精简状态；load 默认不回传整段 scene；模板附带 problem/steps\n• build_scene：声明式建场景（box/ball/ramp/pulley/绳/滑轮/地面/初速度/恒力/已知量标注），单位米、y 向上，建完即加载并暂停\n• 回归：Node 29 套件 + selftest 34/34',
+  },
   '3.26.0': {
     label: '曲面创建修复 + 受力比例平滑 + 亮色主题',
     detail: '• 修：曲面工具点了没反应——创建分支漏了 curve，且曲面分支被嵌在方块/圆/斜面里成了死代码；现在单击=默认圆弧槽，拖拽定半径（向下拖=凹弧、向上拖=凸弧），画布上有真实圆弧预览\n• 修：受力比例每帧按瞬时最大力重算，球落地一两帧几百 N 就把整屏箭头压没→改时间窗高分位(p85/0.75s)+对数域缓动(0.22s)+保持型死区，弹跳场景逐帧跳变 0%（旧算法 62.9%）；手动档仍即时生效\n• 画布箭头改用与属性栏同源的 dispForces，数值一致并复用矢量平滑\n• 新：亮色主题（米白纸感）为默认，画布/面板/AI 老师/MCP 覆盖层统一转亮；?theme=dark 或 LabTheme.toggle() 可切回暗色\n• 修：m-btn-sweep 被移除后 setupUI 空引用抛错导致 init 中断、渲染循环不启动（表现为全场卡死）\n• 回归：Node 28 套件（321 断言）+ selftest 34/34',

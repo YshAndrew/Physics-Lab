@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.27.0 (2026-12-16)
+
+MCP 简化调用层：给 AI 讲题用的 11 个高层工具（旧 29 个工具全部保留兼容）。
+
+- **新增简化层**（`mcp/server.mjs`）：`page`（看/开页面）、`state`（精简状态）、`catalog`（题库：预设/模板/关系）、`load`（自动识别 preset/template/scene，返回加载后精简状态，模板附 problem/steps，默认不回传整段 scene）、`advance`（ms/steps/play 三选一，返回推进后状态）、`inspect`（受力+运动学+合力，SI、y 向上、body 模糊匹配）、`apply`（恒力/初速度/理想化，返回状态）、`curve`（关系曲线精简点列）、`teach`（= teach_step 简化入口，所有 bodyId 模糊匹配 + runMs/runSpeed/askQuestion/askOptions 快捷字段）、`ask`（提问阻塞）、`build_scene`（声明式场景构建：box/ball/ramp/pulley/rope/地面/初速度/恒力/已知量标注，单位米、x 右 y 上，建完即加载并暂停）。
+- **统一约定**：简化层所有量均为 SI 且 x 向右、y 向上为正；物体引用支持 label / id / 唯一子串，歧义或找不到会列出候选；写操作直接回传动作后精简状态（减少二次查询）；headless 时明确返回 `mode:"headless"` + `note`。
+- **测试/文档**：新增 `tests/simple-api.test.mjs`（12 项 headless 断言）并纳入 `npm test`；`mcp/README.md` 顶部新增加 ★ 简化调用层章节与最短教学流程；README/版本号（3.27.0）同步。
+
+
 ## 3.26.0 (2026-12-16)
 
 界面收敛改造（D1–D5）+ 游戏式新手引导（D6）+ 曲面创建修复 / 受力比例平滑 / 亮色主题（A–C）。主线只留「自由探索 + AI / MCP」，低频项收纳，移动端底栏不横溢。

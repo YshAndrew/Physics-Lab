@@ -46,7 +46,7 @@
 - **开发者平台（M4）**：`registerPreset/registerTemplate/registerForceType` 注册即进场景库/模板；事件总线 `on/off/emit`；公共 facade `window.PhysicsLab` 驱动整个实验室；契约见 [docs/API.md](docs/API.md)，示例见 [examples/](examples/)。
 - **AI 自学导师（M3）**：DeepSeek / OpenAI 兼容直连，baseURL/模型/Key 可配、Key 仅存浏览器本地；流式对话 + 分级提示（提示/思路/解答）；无 Key/断网/跨域自动本地规则兜底；自学任务单（观察什么/为什么/试一试）。
 - **AI 物理老师（网页内对话 + 动态互动课）**：顶栏「AI 老师」打开右侧聊天面板；**不填 Key 也能用**的「传送带互动课」用真实 Matter 动力学分阶段演示（等效摩擦 75N / 30N、实时 HUD、轨迹、第(3)问力矢量方向扫描），每到关键点停下来提问，学生点选项或自由输入，答错先提示。填 DeepSeek / OpenAI 兼容 Key 后，自由问题交给 API Agent：它可调用画布工具、播放阶段、提问等待，真正一步步指导（`src/agent-lab.js`）。
-- **内置 MCP server（v3.25 实时桥）**：零依赖 stdio，复用 lab-core，**28 个 tools**（标准 MCP stdio，任何客户端可用）；浏览器打开 `http://127.0.0.1:8765/` 后，agent 的每次调用都在**页面画布上实时发生**；`teach_step` 一次完成“消息 + 标注 + 高亮 + 聚焦 + 动画 + 提问等待”，`open_page` 自动唤起可见页面，`bridge_info` 暴露活动页可见性/标题，后台标签页不再抢桥；没开页面自动退回 headless（见 [mcp/README.md](mcp/README.md)）。
+- **内置 MCP server（v3.25 实时桥）**：零依赖 stdio，复用 lab-core，**40 个 tools**（标准 MCP stdio，任何客户端可用；其中 **11 个简化层工具** page/state/catalog/load/advance/inspect/apply/curve/teach/ask/build_scene 专为 AI 讲题快速调用设计）；浏览器打开 `http://127.0.0.1:8765/` 后，agent 的每次调用都在**页面画布上实时发生**；`teach_step` 一次完成“消息 + 标注 + 高亮 + 聚焦 + 动画 + 提问等待”，`open_page` 自动唤起可见页面，`bridge_info` 暴露活动页可见性/标题，后台标签页不再抢桥；没开页面自动退回 headless（见 [mcp/README.md](mcp/README.md)）。
 - **参数化题目模板**：斜面(m/θ/μ)、平抛(v₀/h)、单摆(L/m/θ₀) 填参数即生成场景，画布标注已知量，附题目文本与分步讲解（数值随参数重算）。
 - **教学作图（静力学手动受力图）**：拖拽画标准受力图、改名/删除，一键检查对照真实受力并给 ΣF 平衡判定；与仿真受力双模式不混淆。
 - **正交分解**：选中物体把力沿水平/竖直虚线分解标分量；**课堂投影模式**隐藏编辑 UI 放大数据。
@@ -97,7 +97,7 @@
 │   ├── selftest.html       ← 浏览器回归页（25 断言，打开即跑）
 │   └── vendor/matter.min.js← 本地化物理引擎（离线可用，CDN 兜底）
 ├── mcp/
-│   ├── server.mjs          ← 零依赖 MCP stdio server（复用 lab-core，28 tools + 本地 HTTP 桥）
+│   ├── server.mjs          ← 零依赖 MCP stdio server（复用 lab-core，40 tools + 本地 HTTP 桥）
 │   ├── mcp.config.example.json ← agent 填配置即用示例
 │   └── README.md           ← MCP 工具表/自检
 ├── handoff/                ← 协作者交付原文（D 的任务清单/改动说明/测试摘要/logs + 合并记录）
@@ -151,7 +151,7 @@
 { "mcpServers": { "physics-lab": { "command": "node", "args": ["/abs/path/mcp/server.mjs"] } } }
 ```
 
-28 tools：`list_presets / load_preset / list_templates / load_template / get_scene / export_scene / query_forces / get_kinematics / apply_force / set_velocity / step / run / set_air_drag / set_frictionless / list_relations / relation_curve / get_rope / set_rope` + 教学复合 `teach_step / ask_user / get_state / open_page` + 讲解类 `explain / highlight / annotate / focus / set_paused` + `bridge_info`。
+40 tools：**简化调用层（首选，v3.27）**`page / state / catalog / load / advance / inspect / apply / curve / teach / ask / build_scene`（统一 SI + y 向上、body 支持模糊匹配、写操作直接返回精简状态、声明式 build_scene 自建场景）；原有细粒度工具 `list_presets / load_preset / list_templates / load_template / get_scene / export_scene / query_forces / get_kinematics / apply_force / set_velocity / step / run / set_air_drag / set_frictionless / list_relations / relation_curve / get_rope / set_rope` + `teach_step / ask_user / get_state / open_page / bridge_info / load_scene` + 讲解类 `explain / highlight / annotate / focus / set_paused` 全部保留兼容。
 
 **实时联动**：server 启动后在本地托管页面 `http://127.0.0.1:8765/`（默认 127.0.0.1 + token，`--port/--host/--no-bridge` 可调，CORS 允许其他静态托管页面用 `?bridge=…&token=…` 接入）；浏览器打开它，页面顶部显示「MCP 已连接」，agent 的工具调用就转发到页面真实引擎执行并在画布上可见；页面未连接/断开自动回退 headless。不知道地址可调 `bridge_info`。页面侧桥脚本是 `src/mcp-bridge.js`。自检：`node tests/mcp.test.mjs`、`node tests/mcp-bridge.test.mjs`。详见 [mcp/README.md](mcp/README.md)。
 
@@ -191,7 +191,7 @@ cd src && python3 -m http.server 8765   # 或 npm run dev
 - **三层回归门禁**：Node 324 断言（27 套件） → 浏览器回归页 28 断言 → 手工任务卡真机手感；`.github/workflows/deploy.yml` 测试门禁后 Pages 部署。
 - **交接原文清单（全部已直接写入仓库文件，不依赖任何外部链接）**：`DEV_GUIDE.md`（开发指导/攻坚清单/Matter 坑/交接冻结清单）、`docs/HACKATHON_PLAN.md`（排期与里程碑）、`docs/ACCEPTANCE.md`（验收矩阵+已知限制）、`docs/PITCH_QA.md`（答辩 Q&A）、`docs/USER_TEST.md`（教师/学生任务卡+SUS）、`docs/DEMO_SCRIPT.md`（课堂演示脚本）、`docs/API.md`（开发者 API 契约）、`docs/OPTIMIZATION.md`（优化清单与状态）、`CHANGELOG.md`（全版本记录）、`mcp/README.md` 与 `mcp/mcp.config.example.json`（MCP 填配置即用）。飞书云盘如有镜像仅为可选副本，交接一律以仓库原文为准。
 - **外部阻塞项（交接后待输入）**：教师对静力学手动受力图的进一步意见；DeepSeek Key（浏览器直连 CORS 实测，当前无 Key 走本地兜底+MCP 旁路）；D 的 🔴 攻坚排期。
-- **当前基线**：v3.26.0，14 预设 / 28 MCP tools / **Node 28 套件（汇总 321 断言）+ 34 浏览器断言全绿**；默认**亮色（米白）主题**，`?theme=dark` 可切暗色；曲面工具可单击/拖拽创建（向下拖凹弧、向上拖凸弧）；受力比例改时间窗高分位+对数缓动，弹跳场景不再抽搐；origin/main 已含 D 的 M39–M41、M44 绳 live 修复、U 的 M42 无限地面 / M43 小地图 / M45 AI 讲题闭环，以及网页内 AI 物理老师聊天面板 + 传送带动态互动课 + MCP 复合教学工具（`teach_step / ask_user / get_state / open_page`，详见 `mcp/README.md`）。
+- **当前基线**：v3.27.0，14 预设 / 40 MCP tools（含 11 个简化层工具） / **Node 28 套件（汇总 321 断言）+ 34 浏览器断言全绿**；默认**亮色（米白）主题**，`?theme=dark` 可切暗色；曲面工具可单击/拖拽创建（向下拖凹弧、向上拖凸弧）；受力比例改时间窗高分位+对数缓动，弹跳场景不再抽搐；origin/main 已含 D 的 M39–M41、M44 绳 live 修复、U 的 M42 无限地面 / M43 小地图 / M45 AI 讲题闭环，以及网页内 AI 物理老师聊天面板 + 传送带动态互动课 + MCP 复合教学工具（`teach_step / ask_user / get_state / open_page`，详见 `mcp/README.md`）。
 
 ## License
 

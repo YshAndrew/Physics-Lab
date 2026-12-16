@@ -3,6 +3,43 @@
 把物理实验室暴露为 MCP tools。**标准 MCP stdio server（JSON-RPC 2.0），不绑定任何特定客户端**：Claude Desktop / Claude Code / Cursor / Cline / VS Code Copilot / Continue / Minis / 自研 agent 等任何支持 MCP 的客户端，填配置即用。
 零运行时依赖：原生 JSON-RPC 2.0 over stdio，复用 `src/lab-core.js` + headless `matter-js`，与网页**同一套物理/单位/受力**。
 
+## ★ 简化调用层（首选，v3.27；旧工具全部保留兼容）
+
+AI 讲题时只需要记 **11 个工具**：参数少、返回小、单位统一、物体引用不挑写法。
+
+**统一约定（仅简化层）**：坐标/速度/加速度/力全部用 SI 且 **x 向右、y 向上为正**（m、m/s、m/s²、N）；`body` 可写完整 label、id 或唯一子串（如 `"木板"`、`"B"`、`"2kg"`），内部自动解析，报错会列出当前可用物体。每个写操作都直接返回动作后的精简状态，不用再多调一次查询。
+
+| tool | 作用 | 常用参数 |
+|---|---|---|
+| `page` | 看/开页面 | `{}` 查看；`{open:true}` 自动打开并等接管 |
+| `catalog` | 列题库：预设 / 模板（含参数表）/ 关系函数 | `{what?:"presets"\|"templates"\|"relations"}` |
+| `load` | 一键加载并返回加载后的精简状态 | `{id}` 自动识别 preset/template；`{scene}` 自定义场景；模板附带 `problem/steps`；默认不回传整段 scene，`{returnScene:true}` 才回 |
+| `state` | 精简状态（物体/暂停/聊天/覆盖层） | `{}`；`{full:true}` 返回完整 scene |
+| `advance` | 推进仿真并返回运动状态 | `{ms, speed?}` 播放 / `{steps}` 步数 / `{play:true\|false}` 三选一 |
+| `inspect` | 受力 + 运动学 + 合力（SI，y 向上） | `{body?, what?:"both"\|"forces"\|"kinematics"}` |
+| `apply` | 恒力 / 初速度 / 理想化开关 | `{body?, force:{x,y}, velocity:{vx,vy}, ideal:{frictionless?,airDrag?}}` |
+| `curve` | 关系函数曲线点列 | `{id, params?, n?}`（默认 60 点） |
+| `teach` | 教学复合节拍（= teach_step 简化入口） | 同 `teach_step`，但所有 `bodyId` 支持模糊匹配；快捷字段 `runMs / runSpeed / askQuestion / askOptions` |
+| `ask` | 聊天面板提问并阻塞等回答 | `{question, options?, timeoutMs?}`（`q / opts` 别名） |
+| `build_scene` | 声明式自建场景（板块/传送带/连接体/斜面/滑轮/绳） | `{bodies:[…], ground?, pulleys?, ropes?, dryRun?}`，单位米、y 向上，建完即加载并暂停 |
+
+**最短教学流程**
+```
+page {}                                    # 看页面；没开则 page {open:true}
+load {id:"tpl-ramp", params:{m:2,theta:30,mu:0.3}}      # 自动识别模板，返回题面+步骤+物体列表
+teach {title:"受力分析", step:1, total:3, text:"…",
+       highlights:[{bodyId:"滑块"}], annotations:[{bodyId:"滑块", text:"受重力 mg"}],
+       focus:{bodyId:"滑块", zoom:1.2},
+       askQuestion:"摩擦方向？", askOptions:["沿斜面向上","沿斜面向下"]}
+advance {ms:500, speed:0.6}                # 也可写在 teach 的 runMs/runSpeed
+inspect {body:"滑块"}                       # 受力+运动学+合力 一次给齐
+build_scene {bodies:[{type:"box",label:"板A",w:4,h:0.3,mass:2},
+                     {type:"box",label:"块B",w:0.4,h:0.4,mass:1,x:-1.5,y:0.5,vx:4,friction:0.2}]}
+```
+`build_scene` 说明：地面默认光滑（`ground:{friction:0.2}` 可改、`ground:false` 关闭）；ramp `side:"left"`（默认高端在左、向右下倾斜）/`"right"`；物体可带 `vx,vy`（m/s）、`force:{x,y}`（N）、`mass`（kg）、`friction`、`angleDeg`、`static`；`pulleys:[{a:"label",b:"label"}]`、`ropes:[{a:"label",b:"label",aOffset?,bOffset?,end?}]`、`knownLabels:[{text,x,y}]`。
+
+> 已有的 29 个细粒度工具保持原样（字段与返回结构不变），可继续使用；`explain / highlight / annotate / focus / teach_step / ask_user / get_state / open_page / bridge_info` 等仍按下方文档工作。简化层在页面未连接时会明确返回 `mode:"headless"` + `note`。
+
 ## 两种模式（v3.25 实时桥 + 网页内 AI 老师）
 
 | 模式 | 触发条件 | 行为 |
@@ -63,7 +100,7 @@ stdio 配置（各客户端字段名略有差异，核心都是 `command` + `arg
 | — | `PHYSICS_LAB_BRIDGE_INFO_FILE` | `<tmpdir>/physics-lab-bridge.json` | 桥信息文件路径 |
 | `--help` | — | — | 打印用法 |
 
-## 工具清单（28 个）
+## 完整工具清单（40 个 = 简化层 11 + 原有细粒度工具 29，均可用）
 
 ### 首选：教学复合工具（把 6~8 次调用压缩成 1 次）
 | tool | 作用 |

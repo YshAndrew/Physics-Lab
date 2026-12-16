@@ -45,6 +45,6 @@ test('版本与文档同步更新', () => {
   assert.equal(appV, pkg.version, 'APP_VERSION 应与 package.json 一致');
   assert.equal(srvV, pkg.version, 'MCP serverInfo 应与 package.json 一致');
   assert.ok(html.includes(`'${pkg.version}': {`), 'CHANGELOG 应有当前版本条目');
-  assert.ok(read('mcp/README.md').includes('工具清单（28 个）'));
+  assert.ok(read('mcp/README.md').includes('完整工具清单（40 个'));
 });
 console.log(`\n${passed} 项全部通过`);

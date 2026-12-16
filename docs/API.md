@@ -164,3 +164,24 @@ const result = LabCore.simulateScan(Matter, 'n2-aF', { m: 2 }, {
 
 ### MCP 新增工具（仅页面连接时有效，否则返回 `{delivered:false, mode:"headless", note}`）
 `explain {text,title?,step?,total?,sticky?}`、`highlight {bodyId,on?,color?,label?}`、`annotate {bodyId?,x?,y?,text,offsetX?,offsetY?,clear?}`、`focus {bodyId?|x,y,zoom?,follow?,duration?}`、`set_paused {paused}`；另有任何模式都有效的 `bridge_info {}`。
+
+
+## 10. MCP 简化调用层（v3.27）
+
+给 AI 讲题用的高层工具（`mcp/server.mjs` 内编排既有工具，页面/headless 自动适配；原 29 个工具保留兼容）。
+
+| tool | 说明 |
+|---|---|
+| `page {open?,force?,dryRun?}` | 页面状态/自动打开（合并 bridge_info + open_page，返回精简字段） |
+| `state {all?,full?}` | 精简状态（过滤绳链节；坐标米、y 向上为正） |
+| `catalog {what?}` | 预设 / 模板（含参数表）/ 关系函数列表 |
+| `load {id?|scene?, kind?, params?, returnScene?}` | 自动识别 preset/template/scene；返回加载后精简状态；模板附 `problem/steps` |
+| `advance {ms?|steps?|play?, speed?}` | 推进/播放/暂停三选一，返回推进后状态 |
+| `inspect {body?, what?}` | body 支持 label/id/唯一子串；返回 kinematics(y 向上)+forces+sumF |
+| `apply {body?, force?, velocity?, ideal?}` | 恒力(N)/初速度(m/s)/理想化开关；y 向上为正；返回状态 |
+| `curve {id, params?, n?}` | 关系曲线（默认 60 点，3 位小数） |
+| `teach {...teach_step}` | teach_step 简化入口：bodyId 模糊匹配 + `runMs/runSpeed/askQuestion/askOptions` 快捷字段 |
+| `ask {question, options?, ...}` | ask_user 简化入口（q/opts 别名） |
+| `build_scene {bodies, ground?, pulleys?, ropes?, knownLabels?, dryRun?}` | 声明式构建 schema v2 场景（box/ball/ramp/pulley/rope；米、x 右 y 上；默认建完即加载并暂停） |
+
+约定：简化层所有量均为 SI，x 向右、y 向上为正；物体引用容忍 label/id/唯一子串；写操作直接返回动作后的精简状态；页面未连接时显式带 `mode:"headless"` 与 `note`。
