@@ -85,7 +85,7 @@ await test('initialize 握手', async () => {
 await test('tools/list 含讲解类新工具 + bridge_info', async () => {
   const r = await req('tools/list');
   const names = r.result.tools.map(t => t.name);
-  ['explain', 'highlight', 'annotate', 'focus', 'set_paused', 'bridge_info', 'load_scene'].forEach(n => assert.ok(names.includes(n), n));
+  ['explain', 'highlight', 'annotate', 'focus', 'set_paused', 'bridge_info', 'load_scene', 'teach_step', 'ask_user', 'get_state', 'open_page'].forEach(n => assert.ok(names.includes(n), n));
 });
 await test('bridge_info 返回托管地址与状态', async () => {
   const r = parse(await call('bridge_info', {}));
@@ -93,6 +93,22 @@ await test('bridge_info 返回托管地址与状态', async () => {
   assert.ok(r.url.startsWith('http://127.0.0.1:' + bridgePort + '/'));
   assert.equal(r.connected, false);
   assert.equal(r.mode, 'headless');
+});
+await test('open_page dryRun 不真正开浏览器，只返回 connectUrl', async () => {
+  const r = parse(await call('open_page', { dryRun: true }));
+  assert.equal(r.opened, false);
+  assert.equal(r.dryRun, true);
+  assert.ok(r.connectUrl.includes('token='));
+});
+await test('headless 下 get_state 精简状态；teach_step/ask_user 返回 delivered:false', async () => {
+  const st = parse(await call('get_state', {}));
+  assert.equal(st.mode, 'headless');
+  assert.ok(Array.isArray(st.bodies));
+  assert.equal(st.chat.available, false);
+  const t = parse(await call('teach_step', { text: '测试' }));
+  assert.equal(t.delivered, false);
+  const a = parse(await call('ask_user', { question: '测试问题' }));
+  assert.equal(a.delivered, false);
 });
 await test('静态托管注入桥配置；无 token 拒绝', async () => {
   const html = await (await fetch(`http://127.0.0.1:${bridgePort}/`)).text();
@@ -133,6 +149,12 @@ await test('页面握手 + load_preset 转发到页面并原样回传', async ()
   const r3 = parse(await call('explain', { text: '等用户点击继续', wait: true, waitTimeoutMs: 2000 }));
   assert.equal(r3.action, 'continue');
   assert.ok(page.got.some(c => c.tool === 'explain' && c.args.wait === true), 'wait 参数原样转发');
+  const r4 = parse(await call('teach_step', { text: '第1步', ask: { question: '向哪边滑？', options: ['向下', '向上'] }, action: { run: { ms: 200, speed: 2 } } }));
+  assert.equal(r4._echo, 'teach_step');
+  assert.ok(page.got.some(c => c.tool === 'teach_step' && c.args.ask.question === '向哪边滑？' && c.args.action.run.ms === 200), 'teach_step 复合参数原样转发');
+  const r5 = parse(await call('ask_user', { question: '你觉得呢？', options: ['对', '错'] }));
+  assert.equal(r5._echo, 'ask_user');
+  assert.ok(page.got.some(c => c.tool === 'ask_user' && c.args.options.length === 2));
 });
 await test('explain 学生举手提问：question 字段原样透传（M45）', async () => {
   const r = parse(await call('explain', { text: '为什么支持力不是 mg？', wait: true, waitTimeoutMs: 2000 }));
@@ -168,6 +190,28 @@ await test('页面断开后自动回退 headless', async () => {
   assert.ok(sc.bodies.some(b => b.label === 'ramp'), '真实 headless 场景');
   const ex = parse(await call('explain', { text: 'x' }));
   assert.equal(ex.delivered, false);
+});
+await test('可见页面接管：后台标签不抢桥，可见新页接管并令旧等待者立即 409', async () => {
+  const H = (cid, vis, title) => fetch(`http://127.0.0.1:${bridgePort}/bridge/hello?token=${bridgeToken}&cid=${cid}&vis=${vis}&title=${encodeURIComponent(title)}&focus=1`).then(r => r.json());
+  const hA = await H('pgA', '1', 'LabA');
+  assert.equal(hA.active, true);
+  const hB = await H('pgB', '0', 'BackB');
+  assert.equal(hB.active, false, '后台标签页不能抢走活动页面');
+  let info = parse(await call('bridge_info', {}));
+  assert.equal(info.page.cid, 'pgA');
+  assert.equal(info.page.title, 'LabA');
+  assert.equal(info.page.visible, true);
+  assert.equal(info.connected, true);
+  const nextA = fetch(`http://127.0.0.1:${bridgePort}/bridge/next?token=${bridgeToken}&cid=pgA&wait=5000&vis=1`).then(r => r.status).catch(() => 0);
+  await sleep(120);
+  const hC = await H('pgC', '1', 'LabC');
+  assert.equal(hC.active, true, '新的可见页面接管桥');
+  assert.equal(await nextA, 409, '旧页面的长轮询立即收到 409');
+  info = parse(await call('bridge_info', {}));
+  assert.equal(info.page.cid, 'pgC');
+  assert.equal(info.page.title, 'LabC');
+  const nextC = fetch(`http://127.0.0.1:${bridgePort}/bridge/next?token=${bridgeToken}&cid=pgC&wait=200&vis=1`).then(r => r.status);
+  assert.equal(await nextC, 204, '新页面正常轮询');
 });
 
 server.kill();

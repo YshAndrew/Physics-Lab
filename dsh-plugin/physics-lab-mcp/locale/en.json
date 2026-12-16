@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Physics Lab MCP",
+    "description": "Connects DeepSeek Harness to the Physics-Lab MCP server. Agents can list and load physics presets and templates, inspect forces and kinematics, apply forces, step the simulation, and use the browser bridge for live canvas explanations. Runs headless without a browser; open the bridge page from bridge_info for live control."
+  }
+}

@@ -1,0 +1,13 @@
+- insert:
+    - id: physics-lab-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: physics-lab
+        transport: stdio
+        command: 'D:/tools/nodejs/node.exe'
+        args:
+          - 'C:/Users/Andrew/Desktop/Physics-Lab/mcp/server.mjs'
+        cwd: 'C:/Users/Andrew/Desktop/Physics-Lab'
+        env:
+          PHYSICS_LAB_BRIDGE_PORT: '8765'
+        failOnStartupError: true

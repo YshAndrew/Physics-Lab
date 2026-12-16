@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import Matter from 'matter-js';
 import LabCore from '../src/lab-core.js';
@@ -91,16 +92,20 @@ const TOOLS = [
   { name: 'annotate', description: '在物体旁挂标注气泡（自动避让讲解面板/其他标注/面板，不叠字）；clear:true 清空，replace:true 先清空再添加', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, text: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, offsetX: { type: 'number' }, offsetY: { type: 'number' }, color: { type: 'string' }, clear: { type: 'boolean' }, replace: { type: 'boolean' } } } },
   { name: 'focus', description: '页面镜头平滑聚焦到物体或世界坐标(x,y,zoom)，自动给左侧讲解面板让位；不传参数复位视野', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number' }, follow: { type: 'boolean' }, duration: { type: 'number' } } } },
   { name: 'set_paused', description: '控制页面仿真播放/暂停（paused:true 暂停，false 继续播放）', inputSchema: { type: 'object', properties: { paused: { type: 'boolean' } }, required: ['paused'] } },
-  { name: 'load_scene', description: '加载自定义场景（schema v2，与 get_scene 返回格式相同），用于题库自建场景', inputSchema: { type: 'object', properties: { scene: { type: 'object' } }, required: ['scene'] } },
-  { name: 'bridge_info', description: '查询浏览器实时桥状态：页面 URL / 是否已连接 / 外部静态页面接入方式（任何 MCP 客户端都可调用）', inputSchema: { type: 'object', properties: {} } },
+  { name: 'load_scene', description: '加载自定义场景（schema v2，与 get_scene 返回格式相同），用于题库自建场景；keepOverlays:true 可保留已有标注/讲解/聊天，不必重建', inputSchema: { type: 'object', properties: { scene: { type: 'object' }, keepOverlays: { type: 'boolean' } }, required: ['scene'] } },
+  { name: 'teach_step', description: '【首选教学复合工具】一次调用完成一个教学节拍：聊天消息 + 画布标注/高亮/聚焦 + 可选动态动作（设恒力并播放仿真）+ 可选提问并等待学生回答。把原来 6~8 次 annotate/highlight/focus/apply_force/run/explain 调用合并成 1 次。带 ask 时会阻塞，学生在网页聊天面板点选项或输入后返回 {answer}。', inputSchema: { type: 'object', properties: { title: { type: 'string' }, text: { type: 'string' }, message: { type: 'string', description: '发到网页聊天面板的老师消息（支持 **粗体**/`公式`）；缺省用 title+text' }, step: { type: 'number' }, total: { type: 'number' }, chat: { type: 'boolean', description: '是否发聊天消息，默认 true' }, annotations: { type: 'array', items: { type: 'object', properties: { bodyId: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, text: { type: 'string' }, color: { type: 'string' }, offsetX: { type: 'number' }, offsetY: { type: 'number' } }, required: ['text'] } }, highlights: { type: 'array', items: { type: 'object', properties: { bodyId: { type: 'string' }, color: { type: 'string' }, label: { type: 'string' } }, required: ['bodyId'] } }, focus: { type: 'object', properties: { bodyId: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number' }, duration: { type: 'number' } } }, action: { type: 'object', description: '可选动态动作，在提问前/后执行', properties: { force: { type: 'object', properties: { bodyId: { type: 'string' }, fx: { type: 'number' }, fy: { type: 'number' } }, required: ['bodyId'] }, clearForce: { type: 'boolean' }, select: { type: 'string' }, run: { type: 'object', properties: { ms: { type: 'number' }, n: { type: 'number' }, speed: { type: 'number' } } } } }, ask: { type: 'object', properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, allowText: { type: 'boolean' }, hintChip: { type: 'boolean' }, timeoutMs: { type: 'number' } }, required: ['question'] }, askAt: { type: 'string', enum: ['before', 'after'], description: '有 action 和 ask 时：先问再动(before) 或先动再问(after，默认)' }, explain: { type: 'boolean', description: '是否同时显示左侧讲解卡（默认 false；聊天面板已显示消息）' } }, required: ['text'] } },
+  { name: 'ask_user', description: '【向学生提问】在网页聊天面板显示问题/选项并等待学生回答（或超时）。学生可点选项或自由输入。返回 {action, text, index}。适合只需提问、不需要改动画布的时候。', inputSchema: { type: 'object', properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, allowText: { type: 'boolean' }, timeoutMs: { type: 'number' }, message: { type: 'string', description: '提问前先显示的补充消息（可选）' } }, required: ['question'] } },
+  { name: 'get_state', description: '【精简状态】一次返回当前画布主要物体（位置/速度/加速度）、运行/暂停、聊天面板是否打开、当前互动课/等待学生回答状态。比 get_scene 小得多，先调它再决定下一步。', inputSchema: { type: 'object', properties: {} } },
+  { name: 'open_page', description: '确保用户能看到画布：若当前无可见页面连接，就用系统默认浏览器打开 connectUrl 并等待页面接管；返回连接状态和页面标题/可见性。', inputSchema: { type: 'object', properties: { force: { type: 'boolean', description: '已连接时也重新打开浏览器' }, waitMs: { type: 'number', description: '等待页面接管的最长毫秒数，默认 5000' }, dryRun: { type: 'boolean', description: '只返回将要打开的 URL，不真正打开（测试用）' } } } },
+  { name: 'bridge_info', description: '查询浏览器实时桥状态：页面 URL / 当前活动页面（可见性/是否聚焦/标题/最后心跳）/ 等待学生状态 / 外部静态页面接入方式', inputSchema: { type: 'object', properties: {} } },
 ];
 
 const FORWARD_TOOLS = new Set([
   'load_preset', 'load_template', 'get_scene', 'export_scene', 'query_forces', 'get_kinematics',
   'apply_force', 'set_velocity', 'step', 'run', 'set_air_drag', 'set_frictionless', 'relation_curve',
-  'get_rope', 'set_rope', 'explain', 'highlight', 'annotate', 'focus', 'set_paused', 'load_scene',
+  'get_rope', 'set_rope', 'explain', 'highlight', 'annotate', 'focus', 'set_paused', 'load_scene', 'teach_step', 'ask_user', 'get_state',
 ]);
-const NEW_TOOLS = new Set(['explain', 'highlight', 'annotate', 'focus', 'set_paused']);
+const NEW_TOOLS = new Set(['explain', 'highlight', 'annotate', 'focus', 'set_paused', 'teach_step', 'ask_user']);
 
 /* ---------------- 本地 HTTP 桥（零依赖：node:http + 长轮询） ---------------- */
 const argv = process.argv.slice(2);
@@ -140,9 +145,44 @@ function persistedToken() {
 const BRIDGE_TOKEN = process.env.PHYSICS_LAB_BRIDGE_TOKEN || persistedToken() || crypto.randomBytes(12).toString('hex');
 const CLIENT_TTL = Number(process.env.PHYSICS_LAB_BRIDGE_TTL_MS || 8000);
 function publicHost() { return (BRIDGE_HOST === '0.0.0.0' || BRIDGE_HOST === '::') ? '127.0.0.1' : BRIDGE_HOST; }
-const bridge = { port: null, server: null, queue: [], pending: new Map(), waiters: [], lastSeen: 0, seq: 0, connectedCount: 0, activeCid: '' };
+const bridge = { port: null, server: null, queue: [], pending: new Map(), waiters: [], lastSeen: 0, seq: 0, clients: new Map(), activeCid: '', active: null };
 
-function bridgeConnected() { return bridge.waiters.some(w => !w.done) || (bridge.lastSeen > 0 && (Date.now() - bridge.lastSeen) < CLIENT_TTL); }
+function clientFresh(c) { return !!c && (Date.now() - c.lastSeen) < CLIENT_TTL; }
+function activeClient() { return bridge.activeCid ? (bridge.clients.get(bridge.activeCid) || null) : (bridge.clients.get('') || null); }
+function bridgeConnected() {
+  const waiting = bridge.waiters.some(w => !w.done && (!bridge.activeCid || !w.cid || w.cid === bridge.activeCid));
+  if (waiting) return true;
+  const ac = activeClient();
+  if (ac) return clientFresh(ac);
+  return false;
+}
+function touchClient(cid, meta) {
+  cid = cid || '';
+  if (bridge.activeCid && cid !== bridge.activeCid) return null;
+  const now = Date.now();
+  const cur = bridge.clients.get(cid) || { cid, firstSeen: now, visible: true, focused: false, title: '', href: '' };
+  cur.lastSeen = now;
+  if (meta) {
+    if (meta.vis != null) cur.visible = meta.vis !== '0';
+    if (meta.focus != null) cur.focused = meta.focus === '1';
+    if (meta.title != null) cur.title = String(meta.title).slice(0, 120);
+    if (meta.href != null) cur.href = String(meta.href).slice(0, 300);
+  }
+  bridge.clients.set(cid, cur);
+  bridge.active = cur; bridge.lastSeen = now;
+  return cur;
+}
+function dropInactiveWaiters(keepCid) {
+  for (const w of bridge.waiters.slice()) {
+    if (w.done) continue;
+    const wc = w.cid || '';
+    if (wc !== (keepCid || '')) {
+      w.done = true; clearTimeout(w.timer);
+      const i = bridge.waiters.indexOf(w); if (i >= 0) bridge.waiters.splice(i, 1);
+      try { w.res.writeHead(409, { 'content-type': 'application/json', 'cache-control': 'no-store' }); w.res.end(JSON.stringify({ error: 'superseded' })); } catch (e) {}
+    }
+  }
+}
 
 function deliverToWaiter(cmd) {
   for (let i = 0; i < bridge.waiters.length; i++) {
@@ -197,23 +237,41 @@ function handleHttp(req, res) {
     if (!authOk(req, urlObj)) { res.writeHead(403, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'forbidden' })); return; }
     if (pn === '/bridge/hello') {
       const cid = urlObj.searchParams.get('cid') || '';
-      if (cid) bridge.activeCid = cid; // 最新打开的页面接管桥（防止多标签页轮流拿命令导致状态不一致）
-      bridge.lastSeen = Date.now();
+      const meta = { vis: urlObj.searchParams.get('vis'), focus: urlObj.searchParams.get('focus'), title: urlObj.searchParams.get('title'), href: urlObj.searchParams.get('href') };
+      const visible = meta.vis !== '0';
+      let take = false;
+      if (!cid) take = true; // 旧测试/无 cid 页面：兼容
+      else if (!bridge.activeCid || cid === bridge.activeCid) take = true;
+      else if (visible) take = true; // 可见的新页面接管；后台标签页不抢
+      else { const cur = activeClient(); if (!cur || !clientFresh(cur) || cur.visible === false) take = true; }
+      if (take) {
+        const prev = bridge.activeCid;
+        bridge.activeCid = cid;
+        touchClient(cid, meta);
+        if (prev !== cid) dropInactiveWaiters(cid); // 旧页面立即收到 409 并转为被动，避免误判连接
+      } else {
+        const cur = bridge.clients.get(cid) || { cid, firstSeen: Date.now(), visible: false, focused: false, title: '', href: '' };
+        cur.lastSeen = Date.now(); cur.visible = false; if (meta.title != null) cur.title = String(meta.title).slice(0, 120); if (meta.href != null) cur.href = String(meta.href).slice(0, 300);
+        bridge.clients.set(cid, cur);
+      }
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ ok: true, server: 'physics-lab', version: '3.25.0-bridge', pending: bridge.queue.length }));
+      res.end(JSON.stringify({ ok: true, active: take, server: 'physics-lab', version: '3.25.0-bridge', pending: bridge.queue.length }));
       return;
     }
     if (pn === '/bridge/next' && req.method === 'GET') {
       const cid = urlObj.searchParams.get('cid') || '';
-      if (bridge.activeCid && cid && cid !== bridge.activeCid) {
+      if (bridge.activeCid && cid !== bridge.activeCid) {
         res.writeHead(409, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         res.end(JSON.stringify({ error: 'superseded', active: true }));
         return;
       }
-      bridge.lastSeen = Date.now();
+      if (!touchClient(cid, { vis: urlObj.searchParams.get('vis'), focus: urlObj.searchParams.get('focus'), title: urlObj.searchParams.get('title'), href: urlObj.searchParams.get('href') })) {
+        res.writeHead(409, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        res.end(JSON.stringify({ error: 'superseded', active: true }));
+        return;
+      }
       if (bridge.queue.length) {
         const cmd = bridge.queue.shift();
-        bridge.lastSeen = Date.now();
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         res.end(JSON.stringify(cmd));
         return;
@@ -233,7 +291,8 @@ function handleHttp(req, res) {
       return;
     }
     if (pn === '/bridge/result' && req.method === 'POST') {
-      bridge.lastSeen = Date.now();
+      const rcid = urlObj.searchParams.get('cid');
+      if (!rcid || !bridge.activeCid || rcid === bridge.activeCid) bridge.lastSeen = Date.now();
       let body = '';
       req.on('data', d => { body += d; if (body.length > 5e6) req.destroy(); });
       req.on('end', () => {
@@ -303,6 +362,8 @@ function bridgeInfo() {
   const port = bridge.port || basePort;
   const origin = 'http://' + publicHost() + ':' + port;
   const connected = bridgeConnected();
+  const ac = activeClient();
+  const page = ac ? { cid: ac.cid, visible: ac.visible !== false, focused: !!ac.focused, title: ac.title || '', href: ac.href || '', lastSeenAgoMs: Math.max(0, Date.now() - ac.lastSeen), fresh: clientFresh(ac) } : null;
   return {
     ok: true,
     url: origin + '/',
@@ -310,9 +371,38 @@ function bridgeInfo() {
     externalPageHint: '页面不由此 server 托管时（如 npm run dev / 任意静态服务器）：在页面 URL 后加 ?bridge=' + encodeURIComponent(origin) + '&token=' + BRIDGE_TOKEN,
     port, host: BRIDGE_HOST, connected,
     mode: connected ? 'browser' : 'headless',
+    page, clients: bridge.clients.size, queue: bridge.queue.length, pending: bridge.pending.size,
     infoFile: bridge.server ? INFO_FILE : null,
-    note: connected ? '浏览器页面已连接：工具调用会转发到页面画布实时执行。' : '尚未检测到页面连接：当前走 headless 兜底。请用浏览器打开 url（或上方 externalPageHint），页面顶部出现「MCP 已连接」即可。',
+    note: connected ? (page ? '浏览器页面已连接（' + (page.title || 'Physics Lab') + '，' + (page.visible ? '可见' : '后台') + '）：工具调用会转发到页面画布实时执行。' : '浏览器页面已连接：工具调用会转发到页面画布实时执行。') : '尚未检测到页面连接：当前走 headless 兜底。请用浏览器打开 url（或调用 open_page 自动打开），页面顶部出现「MCP 已连接」即可。',
   };
+}
+function waitBridge(ms) {
+  return new Promise(resolve => {
+    const t0 = Date.now();
+    (function chk() {
+      if (bridgeConnected()) return resolve(true);
+      if (Date.now() - t0 >= ms) return resolve(bridgeConnected());
+      setTimeout(chk, 120);
+    })();
+  });
+}
+function launchBrowser(url) {
+  let cmd, args, opts = { detached: true, stdio: 'ignore', windowsHide: true };
+  if (process.platform === 'win32') { cmd = 'cmd'; args = ['/c', 'start', '', url]; }
+  else if (process.platform === 'darwin') { cmd = 'open'; args = [url]; }
+  else { cmd = 'xdg-open'; args = [url]; }
+  const child = spawn(cmd, args, opts);
+  child.on('error', e => process.stderr.write('[physics-lab-mcp] open_page failed: ' + e.message + '\n'));
+  child.unref();
+}
+async function openPageTool(a) {
+  const info = bridgeInfo();
+  if (info.connected && !a.force) return Object.assign({ alreadyOpen: true, opened: false }, info);
+  if (a.dryRun) return Object.assign({ opened: false, dryRun: true }, info);
+  try { launchBrowser(info.connectUrl); } catch (e) { return Object.assign({ opened: false, error: e.message }, bridgeInfo()); }
+  const waitMs = Math.min(15000, Math.max(500, Number(a.waitMs) || 5000));
+  const got = await waitBridge(waitMs);
+  return Object.assign({ opened: true, activeAfterOpen: got }, bridgeInfo());
 }
 
 /* ---------------- 工具实现 ---------------- */
@@ -321,8 +411,14 @@ async function callTool(name, a) {
   /* 有页面连接：把调用转发到页面真实引擎执行（讲解类工具仅页面模式有效） */
   if (FORWARD_TOOLS.has(name) && bridgeConnected()) {
     try {
-      // explain(wait:true) 会等用户点击「继续」，给足超时
-      const waitMs = (name === 'explain' && a.wait) ? Math.min(600000, Math.max(1000, Number(a.waitTimeoutMs) || 120000)) : 0;
+      // 会等待用户交互或播放动画的工具给足超时：explain(wait)、ask_user、teach_step(ask/run)
+      let waitMs = 0;
+      if (name === 'explain' && a.wait) waitMs = Math.min(600000, Math.max(1000, Number(a.waitTimeoutMs) || 120000));
+      else if (name === 'ask_user') waitMs = Math.min(600000, Math.max(1000, Number(a.timeoutMs) || 180000)) + (a.message ? 1000 : 0);
+      else if (name === 'teach_step') {
+        if (a.ask) waitMs += Math.min(600000, Math.max(1000, Number(a.ask.timeoutMs) || 180000));
+        if (a.action && a.action.run) { const r = a.action.run; waitMs += Math.min(180000, Math.max(0, Number(r.ms) || (Number(r.n) ? Number(r.n) * 1000 / 60 : 0)) + 2500); }
+      }
       const r = await enqueueCommand(name, a, waitMs ? waitMs + 10000 : 12000);
       if (r && typeof r === 'object' && r.version === 2 && Array.isArray(r.bodies)) syncHeadless(r);
       else if (r && r.scene && r.scene.version === 2) syncHeadless(r.scene);
@@ -332,11 +428,19 @@ async function callTool(name, a) {
     }
   }
   if (name === 'bridge_info') return text(bridgeInfo());
+  if (name === 'open_page') return text(await openPageTool(a));
   if (NEW_TOOLS.has(name)) {
     const port = bridge.port || basePort;
     return text({ delivered: false, mode: 'headless', tool: name, note: NO_BRIDGE ? '桥已禁用（--no-bridge）：讲解类操作仅在有浏览器页面时显示。' : '未检测到浏览器页面连接（讲解类操作不会显示）。请在浏览器打开 http://' + publicHost() + ':' + port + '/ 后重试，或先调用 bridge_info 查看接入方式。' });
   }
   switch (name) {
+    case 'get_state': {
+      const bs = bodies().filter(b => b.label !== 'ground' && b.label !== 'view_wall' && !b.isSensor).map(b => {
+        const k = LabCore.kinematics(b);
+        return { id: b.id, label: b.label, x: +(b.position.x / LabCore.PX_PER_M).toFixed(2), y: +(-b.position.y / LabCore.PX_PER_M).toFixed(2), vx: +k.vx.toFixed(2), vy: +(-k.vy).toFixed(2), speed: +k.speed.toFixed(2), a: +k.aMag.toFixed(2), static: !!b.isStatic };
+      });
+      return text({ ok: true, mode: 'headless', chat: { available: false, reason: '浏览器页面未连接；teach_step / ask_user / 页面聊天面板仅在页面连接时可用（可调用 open_page）' }, bodies: bs, overlays: { annotations: 0, highlights: 0 }, airDrag, frictionless });
+    }
     case 'list_presets': return text(LabCore.PRESETS.map(p => ({ id: p.id, name: p.name, desc: p.desc })));
     case 'load_preset': {
       const p = LabCore.PRESETS.find(x => x.id === a.id);

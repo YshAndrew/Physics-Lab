@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "物理实验室 MCP",
+    "description": "把 DeepSeek Harness 连接到 Physics-Lab 的 MCP 服务器。Agent 可以列出并加载物理预设和题目模板、查询受力与运动学、施加力、推进仿真，并通过浏览器桥在画布上实时讲解。没有页面时以 headless 方式运行；调用 bridge_info 可获取桥页面地址以联动画布。"
+  }
+}

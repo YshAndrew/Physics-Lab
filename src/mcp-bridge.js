@@ -84,7 +84,8 @@
       load_preset: '加载预设', load_template: '加载题目', load_scene: '加载场景', step: '单步推进', run: '播放仿真',
       apply_force: '施加恒力', set_velocity: '设置初速度', set_air_drag: '空气阻力', set_frictionless: '光滑无摩擦',
       set_rope: '调整绳参数', explain: '讲解', highlight: '高亮', annotate: '标注', focus: '镜头聚焦',
-      set_paused: '播放/暂停', query_forces: '查询受力', get_kinematics: '查询运动学', get_scene: '读取场景'
+      set_paused: '播放/暂停', query_forces: '查询受力', get_kinematics: '查询运动学', get_scene: '读取场景',
+      teach_step: '教学一步', ask_user: '向学生提问', get_state: '读取状态'
     };
     var label = NAMES[name] || name;
     var extra = '';
@@ -324,6 +325,7 @@
       if (r.width > 1 && r.height > 1) out.push({ x: r.left, y: r.top, w: r.width, h: r.height });
     }
     add(explainEl); add(badge); add(document.getElementById('prop-panel')); add(document.getElementById('data-panel'));
+    add(document.getElementById('agent-panel'));
     return out;
   }
 
@@ -369,6 +371,11 @@
      * 候选位依次尝试：上、下、右、左 + 逐级错位，选重叠面积最小且合法的一个。
      */
     var safe = { x: 8, y: 76, w: w - 16, h: h - 76 - 78 };
+    var apEl = document.getElementById('agent-panel');
+    if (apEl && document.body.classList.contains('agent-open')) {
+      var apRect = apEl.getBoundingClientRect();
+      if (apRect.left > w * 0.45) safe.w = Math.max(220, apRect.left - 16);
+    }
     var placed = forbid.map(function (r) { return { x: r.x - 6, y: r.y - 6, w: r.w + 12, h: r.h + 12 }; });
     var layout = [];
     ctx.save();
@@ -515,7 +522,7 @@
       case 'get_scene': case 'export_scene': return p.getScene();
       case 'load_scene': {
         if (!a.scene || typeof a.scene !== 'object' || !Array.isArray(a.scene.bodies)) throw new Error('load_scene 需要 scene 对象（schema v2，含 bodies 数组）');
-        clearOverlays(); resetExplain();
+        if (!a.keepOverlays) { clearOverlays(); resetExplain(); }
         p.deserialize(a.scene);
         p.setPaused(true);
         return p.getScene();
@@ -571,6 +578,59 @@
         stopOverlayIfEmpty();
         return { delivered: true, bodyId: a.bodyId, on: a.on !== false, active: highlights.size };
       }
+      case 'teach_step': {
+        var al = window.AgentLab;
+        if (!al) throw new Error('页面缺少 AgentLab 聊天组件，请刷新页面');
+        var p2 = PL();
+        annotations.length = 0; highlights.clear();
+        if (Array.isArray(a.annotations)) { al.clearAnnotations(); a.annotations.forEach(function (x) { al.annotate({ bodyId: x.bodyId != null ? x.bodyId : undefined, x: x.x, y: x.y, text: x.text, color: x.color, offsetX: x.offsetX, offsetY: x.offsetY }); }); }
+        if (Array.isArray(a.highlights)) { al.clearHighlights(); a.highlights.forEach(function (h) { al.highlight(h); }); }
+        else if (a.clearHighlights) al.clearHighlights();
+        if (a.focus) al.focus(a.focus);
+        var msg = a.message != null ? a.message : ((a.title ? '**' + a.title + '**' : '') + (a.text ? (a.title ? '\n' : '') + a.text : ''));
+        if (a.chat !== false && msg) { al.open(); al.say('teacher', msg, { open: true }); }
+        if (a.explain && (a.text || a.title)) showExplain({ title: a.title || 'AI 讲解', text: a.text || msg, step: a.step, total: a.total, sticky: true });
+        async function doAsk2() {
+          if (!a.ask || !a.ask.question) return null;
+          var r = await al.ask({ question: a.ask.question, options: a.ask.options, allowText: a.ask.allowText !== false, hintChip: !!a.ask.hintChip, timeoutMs: a.ask.timeoutMs || 180000 });
+          return { action: r.action, text: r.text || '', index: r.index == null ? null : r.index };
+        }
+        async function doAction2() {
+          var act = a.action; if (!act) return null;
+          var info = {};
+          if (act.force) { p2.applyForce(act.force.bodyId, Number(act.force.fx) || 0, Number(act.force.fy) || 0); info.force = act.force; }
+          if (act.select) p2.select(act.select);
+          if (act.run) {
+            var n = act.run.n != null ? Math.max(1, Math.round(+act.run.n)) : Math.max(1, Math.round((+act.run.ms || 1000) / (1000 / 60)));
+            var sp = Math.max(0.1, Math.min(4, +act.run.speed || 1));
+            await animateSteps(n, sp);
+            info.ran = { n: n, ms: Math.round(n * 1000 / 60), speed: sp };
+            if (act.clearForce && act.force) p2.applyForce(act.force.bodyId, 0, 0);
+          }
+          return info;
+        }
+        var ans2 = null, actionInfo = null;
+        if (a.askAt === 'before' && a.ask) { ans2 = await doAsk2(); actionInfo = await doAction2(); }
+        else { actionInfo = await doAction2(); if (a.ask) ans2 = await doAsk2(); }
+        var als = al.getState();
+        return { delivered: true, mode: 'browser', step: a.step != null ? a.step : null, total: a.total != null ? a.total : null, chat: a.chat !== false && !!msg, answer: ans2, action: actionInfo, overlay: als.overlay };
+      }
+      case 'ask_user': {
+        var al2 = window.AgentLab;
+        if (!al2) throw new Error('页面缺少 AgentLab 聊天组件，请刷新页面');
+        if (a.message) { al2.open(); al2.say('teacher', a.message, { open: true }); }
+        var ans3 = await al2.ask({ question: a.question, options: a.options, allowText: a.allowText !== false, timeoutMs: a.timeoutMs || 180000 });
+        return { delivered: true, mode: 'browser', action: ans3.action, text: ans3.text || '', index: ans3.index == null ? null : ans3.index };
+      }
+      case 'get_state': {
+        var p3 = PL(), L3 = LC(), al3 = window.AgentLab;
+        var dbg = p3._debug ? p3._debug() : {};
+        var bs = p3.bodies().filter(function (b) { return b.label !== 'ground' && b.label !== 'view_wall' && !b.isSensor; }).map(function (b) {
+          var k = L3.kinematics(b);
+          return { id: b.id, label: b.label, x: +(b.position.x / L3.PX_PER_M).toFixed(2), y: +(-b.position.y / L3.PX_PER_M).toFixed(2), vx: +k.vx.toFixed(2), vy: +(-k.vy).toFixed(2), speed: +k.speed.toFixed(2), a: +k.aMag.toFixed(2), static: !!b.isStatic };
+        });
+        return { ok: true, mode: 'browser', paused: !dbg.running, bodies: bs, page: { visible: document.visibilityState === 'visible', focused: document.hasFocus(), title: document.title }, chat: al3 ? al3.getState() : { available: false }, overlays: { annotations: annotations.length, highlights: highlights.size, explainVisible: explainEl.style.display === 'block', waiting: !!pendingWait } };
+      }
       case 'annotate': {
         if (a.clear) { annotations.length = 0; stopOverlayIfEmpty(); return { delivered: true, cleared: true, count: 0 }; }
         if (a.bodyId != null) findBodyStrict(a.bodyId);
@@ -581,6 +641,8 @@
       }
       case 'focus': {
         var off = explainOffset();
+        // 聊天面板（agent-lab）打开时，x 让位取聊天面板+左侧讲解栏的合成偏移；y 仍沿用讲解面板的窄屏让位
+        if (window.AgentLab && window.AgentLab.isOpen && window.AgentLab.isOpen()) off = { x: window.AgentLab.cameraOffsetX(), y: off.y };
         if (a.bodyId != null) {
           if (!p.focus(resolveId(a.bodyId), { zoom: a.zoom, follow: !!a.follow, duration: a.duration, offsetX: off.x, offsetY: off.y })) throw new Error('未找到物体: ' + a.bodyId);
           return { delivered: true, bodyId: a.bodyId, zoom: a.zoom != null ? a.zoom : null, follow: !!a.follow };
@@ -597,10 +659,25 @@
   /* ---------------- 连接与长轮询 ---------------- */
   function waitReady() {
     return new Promise(function (resolve) {
+      var started = Date.now();
       (function chk() {
-        if (window.PhysicsLab && window.LabCore && window.PhysicsLab.engine && window.PhysicsLab.engine()) return resolve();
+        var baseOk = window.PhysicsLab && window.LabCore && window.PhysicsLab.engine && window.PhysicsLab.engine();
+        var hasAgentScript = !!document.querySelector('script[src*="agent-lab.js"]');
+        var agentOk = !hasAgentScript || (window.AgentLab && window.AgentLab._internal && window.AgentLab._internal.state.initialised);
+        if (baseOk && agentOk) return resolve();
+        if (Date.now() - started > 5000) return resolve();
         setTimeout(chk, 60);
       })();
+    });
+  }
+  function pageMeta() {
+    return '&vis=' + (document.visibilityState === 'visible' ? '1' : '0') + '&focus=' + (document.hasFocus() ? '1' : '0') + '&title=' + encodeURIComponent(document.title) + '&href=' + encodeURIComponent(location.href);
+  }
+  function waitUntilVisible() {
+    return new Promise(function (resolve) {
+      if (document.visibilityState === 'visible') return resolve();
+      function onVis() { if (document.visibilityState === 'visible') { document.removeEventListener('visibilitychange', onVis); resolve(); } }
+      document.addEventListener('visibilitychange', onVis);
     });
   }
   async function postResult(id, ok, result, error) {
@@ -611,36 +688,44 @@
     if (!res.ok) throw new Error('result post ' + res.status);
   }
   async function pollLoop() {
-    try {
-      var hr = await fetch(base + '/hello?token=' + encodeURIComponent(token) + '&cid=' + encodeURIComponent(cid), { cache: 'no-store' });
-      if (hr.ok) setConnected(true);
-      else if (hr.status === 403) { await sleep(2500); return pollLoop(); }
-    } catch (e) { setConnected(false); await sleep(1000); return pollLoop(); }
-
+    await waitReady();
     while (true) {
+      /* 后台标签页不抢桥：等页面可见后再 hello；可见页面总是接管 */
+      while (document.visibilityState !== 'visible') await waitUntilVisible();
       try {
-        var ctrl = new AbortController();
-        var to = setTimeout(function () { ctrl.abort(); }, 14000);
-        var r = await fetch(base + '/next?token=' + encodeURIComponent(token) + '&wait=8000&cid=' + encodeURIComponent(cid), { signal: ctrl.signal, cache: 'no-store' });
-        clearTimeout(to);
-        if (r.status === 409) { setConnected(false); await sleep(2000); continue; }
+        var hr = await fetch(base + '/hello?token=' + encodeURIComponent(token) + '&cid=' + encodeURIComponent(cid) + pageMeta(), { cache: 'no-store' });
+        if (hr.status === 403) { await sleep(2500); continue; }
+        var hj = null; try { hj = await hr.json(); } catch (e) {}
+        if (!hr.ok) { setConnected(false); await sleep(1000); continue; }
+        if (hj && hj.active === false) { setConnected(false); await waitUntilVisible(); continue; }
         setConnected(true);
-        if (r.status === 204) continue;
-        if (!r.ok) throw new Error('next ' + r.status);
-        var cmd = await r.json();
-        if (!cmd || !cmd.id) continue;
-        logOp(cmd.tool, cmd.args || {});
-        var ok = true, result = null, error = null;
-        try { await waitReady(); result = await handleCmd(cmd); }
-        catch (e) { ok = false; error = String(e && e.message || e); }
-        await postResult(cmd.id, ok, result, error);
-      } catch (e) {
-        setConnected(false);
-        await sleep(900);
+      } catch (e) { setConnected(false); await sleep(1000); continue; }
+      while (true) {
+        try {
+          var ctrl = new AbortController();
+          var to = setTimeout(function () { ctrl.abort(); }, 14000);
+          var r = await fetch(base + '/next?token=' + encodeURIComponent(token) + '&wait=8000&cid=' + encodeURIComponent(cid) + pageMeta(), { signal: ctrl.signal, cache: 'no-store' });
+          clearTimeout(to);
+          if (r.status === 409) { setConnected(false); break; }
+          setConnected(true);
+          if (r.status === 204) continue;
+          if (!r.ok) throw new Error('next ' + r.status);
+          var cmd = await r.json();
+          if (!cmd || !cmd.id) continue;
+          logOp(cmd.tool, cmd.args || {});
+          var ok = true, result = null, error = null;
+          try { await waitReady(); result = await handleCmd(cmd); }
+          catch (e) { ok = false; error = String(e && e.message || e); }
+          await postResult(cmd.id, ok, result, error);
+        } catch (e) {
+          setConnected(false);
+          await sleep(900);
+          break;
+        }
       }
+      await sleep(300);
     }
   }
-  mountUI();
   pollLoop();
   window.__mcpBridge = {
     isConnected: function () { return connected; },

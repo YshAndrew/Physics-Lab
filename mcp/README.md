@@ -3,16 +3,17 @@
 把物理实验室暴露为 MCP tools。**标准 MCP stdio server（JSON-RPC 2.0），不绑定任何特定客户端**：Claude Desktop / Claude Code / Cursor / Cline / VS Code Copilot / Continue / Minis / 自研 agent 等任何支持 MCP 的客户端，填配置即用。
 零运行时依赖：原生 JSON-RPC 2.0 over stdio，复用 `src/lab-core.js` + headless `matter-js`，与网页**同一套物理/单位/受力**。
 
-## 两种模式（v3.24 实时桥）
+## 两种模式（v3.25 实时桥 + 网页内 AI 老师）
 
 | 模式 | 触发条件 | 行为 |
 |---|---|---|
-| **浏览器联动** | 浏览器打开了本 server 托管的页面（默认 `http://127.0.0.1:8765/`），或从其他静态地址带 `?bridge=…&token=…` 接入 | 工具调用转发给**页面里真实运行的引擎**执行：画布实时加载场景/播放/施力，并支持 `explain / highlight / annotate / focus` 讲解类工具，用户能看着 Agent 操作画布 |
-| **headless 兜底** | 没有页面连接（或页面超时/断开），或 `--no-bridge` | 本进程内的 headless Matter 引擎执行，返回结构与以前完全一致；讲解类工具返回 `delivered:false` |
+| **浏览器联动** | 浏览器打开了本 server 托管的页面（默认 `http://127.0.0.1:8765/`），或从其他静态地址带 `?bridge=…&token=…` 接入 | 工具调用转发给**页面里真实运行的引擎**执行：画布实时加载场景/播放/施力；页面右侧自带 **AI 物理老师聊天面板**（`agent-lab.js`），`teach_step / ask_user` 会在聊天面板里显示老师消息/选项并等待学生回答 |
+| **headless 兜底** | 没有页面连接（或页面超时/断开），或 `--no-bridge` | 本进程内的 headless Matter 引擎执行，返回结构与以前完全一致；讲解/聊天类工具返回 `delivered:false` |
 
 - 单一事实来源 = 页面里正在运行的 Matter 世界；页面回传的场景会同步进 headless 影子引擎，页面关掉后兜底状态仍与最后画布一致。
 - 传输：`node:http` 本地桥（默认仅监听 127.0.0.1，随机 token，支持 CORS 预检），页面用长轮询接命令、POST 回执；无需 WebSocket、无需任何 npm 依赖。
-- 多标签页：最新打开的页面接管桥（旧标签页显示未连接，不会轮流拿命令导致状态错乱）。
+- 多标签页与可见性：**可见页面**接管桥；后台标签页不会抢走活动页，旧标签页的长轮询会立即收到 `409` 并转为被动，等它切回前台再重新接管。`bridge_info` 返回活动页的 `title / visible / focused / lastSeenAgoMs`，不再出现“连到了用户看不见的旧标签页”。
+- 聊天与提问通道：页面右侧「AI 物理老师」面板同时服务网页内学生和外部 MCP Agent。外部 Agent 调 `ask_user` / `teach_step {ask}` 时，问题和选项会出现在这个聊天面板，学生的回答/选项会作为工具返回值。
 - 桥模式默认**暂停自动播放**：场景加载后不会自己跑，只有 `step` / `run` 会按可见节奏推进（确定性、可复现）；要交还给用户手动播放用 `set_paused {paused:false}`。
 
 ## 客户端配置（任意 MCP 客户端）
@@ -62,14 +63,30 @@ stdio 配置（各客户端字段名略有差异，核心都是 `command` + `arg
 | — | `PHYSICS_LAB_BRIDGE_INFO_FILE` | `<tmpdir>/physics-lab-bridge.json` | 桥信息文件路径 |
 | `--help` | — | — | 打印用法 |
 
-## 工具清单（24 个）
+## 工具清单（28 个）
+
+### 首选：教学复合工具（把 6~8 次调用压缩成 1 次）
+| tool | 作用 |
+|---|---|
+| **teach_step** | 一次调用 = 一个教学节拍：`message` 老师消息（进聊天面板）+ `annotations` 气泡 + `highlights` 高亮 + `focus` 镜头 + 可选 `action`（`force` 设恒力 → `run {ms,speed}` 可见播放动画）+ 可选 `ask {question,options}` **阻塞等学生回答**。返回 `{answer}`。传 `askAt:"before"` 可先问后动；`annotations:[]` 清空气泡；`explain:true` 可选保留左侧讲解卡。 |
+| **ask_user** | 只提问不动画布：`{question, options?, allowText?, timeoutMs?, message?}`，阻塞直到学生点选项/输入或超时，返回 `{action,text,index}`。 |
+| **get_state** | 精简状态（远小于 `get_scene`）：主要物体位置/速度/加速度、暂停/运行、聊天是否打开/等待回答、当前互动课阶段、覆盖层计数。 |
+| **open_page** | 自动用系统默认浏览器打开 `connectUrl` 并等待页面接管；已连接时直接返回 `alreadyOpen:true`。`dryRun:true` 只返回 URL（测试用）。 |
+
+**最小教学流程（Agent 只需 3 类调用）：**
+```
+open_page {}                                                  # 用户没看到页面时：一次打开并等接管；已连接则 alreadyOpen
+teach_step { text:"审题：…", annotations:[…], focus:{…}, ask:{question:"工件相对带向哪滑？", options:["向下","向上"]} }
+teach_step { text:"…", action:{force:{bodyId:"滑块",fx:10,fy:0}, run:{ms:800,speed:0.6}}, ask:{question:"…", options:[…]} }
+```
+每次 `teach_step` 已完成：讲解消息 + 标注/高亮/聚焦 + 动力学动画 + 等学生回答。不必再分别调用 `annotate / highlight / focus / apply_force / run / explain(wait) / ask_user`。
 
 ### 场景 / 模板
 | tool | 作用 |
 |---|---|
 | list_presets / load_preset | 列出/加载 14 个教学预设 |
 | list_templates / load_template | 列出/按参数加载题目模板（返回场景+题目+分步讲解） |
-| get_scene / export_scene | 场景序列化（schema v2） |
+| get_scene / export_scene | 场景序列化（schema v2）；`get_state` 更适合 Agent 快速看状态 |
 
 ### 查询 / 驱动
 | tool | 作用 |
@@ -85,7 +102,10 @@ stdio 配置（各客户端字段名略有差异，核心都是 `command` + `arg
 ### 讲解类（仅页面连接时生效）
 | tool | 参数 | 页面效果 |
 |---|---|---|
-| `explain` | `text, title?, step?, total?, sticky?, wait?, waitTimeoutMs?` | 页面左侧出现讲解面板（支持 `**粗体**` 与 `` `公式` ``），带 `step/total` 进度、`‹ ›` 上一步/下一步、折叠、关闭；非 sticky 约 6.5s 后淡出。**`wait:true` 时该调用阻塞，直到用户点击面板上的「继续 ▶」（或按 Enter）才返回 `{action:"continue"}`，超时返回 `{action:"timeout"}`**——用来把节奏交给用户、做真正的互动讲解。等待期间面板底部有「举手提问」输入框：学生提交后返回 `{action:"question", question:"…"}`，Agent 应当先回答这句再继续下一步（见 §讲解序列）|
+| **`teach_step`** | 见上「教学复合工具」；**需要边讲边操作边提问时的首选**，消息走聊天面板 |
+| **`ask_user`** | 见上；学生回答走聊天面板 |
+| **`get_state`** | 见上；快速读取精简状态 |
+| `explain` | `text, title?, step?, total?, sticky?, wait?, waitTimeoutMs?` | 页面左侧出现讲解面板（支持 `**粗体**` 与 `` `公式` ``），带 `step/total` 进度、`‹ ›` 上一步/下一步、折叠、关闭；非 sticky 约 6.5s 后淡出。**`wait:true` 时该调用阻塞，直到用户点击面板上的「继续 ▶」（或按 Enter）才返回 `{action:"continue"}`，超时返回 `{action:"timeout"}`**——保留给需要“左侧讲解卡”的场景；普通教学优先用 `teach_step` 的聊天消息。等待期间面板底部有「举手提问」输入框：学生提交后返回 `{action:"question", question:"…"}`，Agent 应当先回答这句再继续下一步（见 §讲解序列）|
 | `highlight` | `bodyId, on?=true, color?, label?` | 物体加脉动描边光圈 + 标签 |
 | `annotate` | `bodyId? / x,y, text, offsetX?, offsetY?, color?, clear?, replace?` | 物体旁挂标注气泡；**自动避让**讲解面板、属性面板、其他标注气泡与屏幕边缘（不叠字、不盖主体）；`clear:true` 清空，`replace:true` 先清空再加 |
 | `focus` | `bodyId? / x,y, zoom?, follow?, duration?` | 镜头平滑聚焦；不传参数复位视野。讲解面板打开时自动把主体画面右移让位 |
@@ -94,11 +114,12 @@ stdio 配置（各客户端字段名略有差异，核心都是 `command` + `arg
 ### 桥信息（任何模式都可用）
 | tool | 作用 |
 |---|---|
-| `bridge_info` | 返回页面 URL、connectUrl、外部静态页面接入提示、是否已连接（mode: browser/headless）、信息文件路径 |
+| `bridge_info` | 返回页面 URL、connectUrl、外部静态页面接入提示、是否已连接（mode: browser/headless）、**活动页面元数据 `page:{cid,title,visible,focused,lastSeenAgoMs,fresh}`**、等待/队列数、信息文件路径 |
+| `open_page` | 打开/唤起可见页面；`{force?, waitMs?, dryRun?}` |
 
 `bodyId` 可用物体 id 或 label（如 `"滑块 m=2kg"`，数字 id 也可传字符串）。
 
-### 推荐讲解序列（Agent 边操作边讲）
+### 推荐讲解序列（旧版细粒度工具仍可用）
 
 ```
 bridge_info {}                                                 # 拿页面地址；页面未开时提示用户打开
