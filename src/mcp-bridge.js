@@ -48,6 +48,10 @@
     '#mcp-explain .ex-actions{margin-top:7px}',
     '#mcp-explain button.ex-continue{appearance:none;display:block;width:100%;border:none;border-radius:8px;background:#4da3ff;color:#06162e;font:700 13px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;padding:7px 10px;cursor:pointer;-webkit-tap-highlight-color:transparent}',
     '#mcp-explain .ex-wait-hint{font-size:10.5px;color:#8ea3c4;margin-top:4px;text-align:center}',
+    '#mcp-explain .ex-ask{display:flex;gap:4px;margin-top:6px}',
+    '#mcp-explain .ex-ask input{flex:1;min-width:0;background:#0b1427;border:1px solid #27406b;border-radius:7px;color:#dfe9f8;font:12px/1.4 inherit;padding:4px 7px}',
+    '#mcp-explain .ex-ask button{flex:none}',
+    '@media (max-width:700px){#mcp-explain{left:6px;right:6px;width:auto;top:auto;bottom:calc(54px + env(safe-area-inset-bottom,0px));max-height:44vh;border-left:1px solid #3c5f9e;border-top:3px solid #4da3ff}}',
     '#mcp-overlay{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:40;pointer-events:none;display:none}'
   ].join('\n');
   document.head.appendChild(style);
@@ -182,22 +186,39 @@
       var btn = document.createElement('button'); btn.className = 'ex-continue'; btn.type = 'button'; btn.textContent = '继续 ▶';
       btn.addEventListener('click', function () { resolveWait('continue'); });
       actions.appendChild(btn);
+      var ask = document.createElement('div'); ask.className = 'ex-ask';
+      var inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = '举手提问（发给 AI）';
+      inp.setAttribute('aria-label', '举手提问');
+      var askBtn = document.createElement('button'); askBtn.className = 'ex-btn'; askBtn.type = 'button'; askBtn.textContent = '提问';
+      var askNow = function () {
+        var v = String(inp.value || '').trim();
+        if (!v) { inp.focus(); return; }
+        resolveWait('question', v);
+      };
+      askBtn.addEventListener('click', askNow);
+      inp.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); askNow(); }
+      });
+      ask.appendChild(inp); ask.appendChild(askBtn);
+      explainEl.appendChild(ask);
       var hint = document.createElement('div'); hint.className = 'ex-wait-hint';
-      hint.textContent = '看完点「继续」（或按 Enter），Agent 才进入下一步';
+      hint.textContent = '看完点「继续」或按 Enter 进下一步；有疑问直接提问，Agent 会先回答';
       actions.appendChild(hint);
       explainEl.appendChild(actions);
     }
   }
 
-  function resolveWait(action) {
+  function resolveWait(action, question) {
     if (!pendingWait) return;
     var p = pendingWait; pendingWait = null;
     clearTimeout(p.timer);
     renderExplain(false);
-    p.resolve(action);
+    p.resolve(question ? { action: action, question: question } : { action: action });
   }
   document.addEventListener('keydown', function (ev) {
     if (!pendingWait) return;
+    var t = ev.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return; // 学生正在输入提问
     if (ev.key === 'Enter') { ev.preventDefault(); resolveWait('continue'); }
   }, true);
 
@@ -207,7 +228,7 @@
       var ms = Math.max(1000, Math.min(600000, timeoutMs || 120000));
       pendingWait = {
         resolve: resolve,
-        timer: setTimeout(function () { if (pendingWait) { pendingWait = null; renderExplain(false); resolve('timeout'); } }, ms)
+        timer: setTimeout(function () { if (pendingWait) { pendingWait = null; renderExplain(false); resolve({ action: 'timeout' }); } }, ms)
       };
       renderExplain(true);
     });
@@ -451,14 +472,16 @@
       if (ob && ob.classList.contains('show')) ob.classList.remove('show');
     } catch (e) {}
   }
-  function explainOffsetX() {
+  // 让位：宽屏把主体右移（面板在左），窄屏把主体上移（面板在底部抽屉）
+  function explainOffset() {
     try {
       if (explainEl.style.display === 'block' && !collapsed) {
         var r = explainEl.getBoundingClientRect();
-        return Math.min(190, Math.round(r.right / 2 + 4)); // 把主体画面右移，让出左侧讲解栏
+        if (window.innerWidth <= 700) return { x: 0, y: -Math.round(r.height / 2) };
+        return { x: Math.min(190, Math.round(r.right / 2 + 4)), y: 0 };
       }
     } catch (e) {}
-    return 0;
+    return { x: 0, y: 0 };
   }
   async function handleCmd(cmd) {
     var p = PL(), L = LC();
@@ -532,9 +555,14 @@
       }
       case 'explain': {
         showExplain(a);
-        var action = null;
-        if (a.wait) action = await waitForUserContinue(a.waitTimeoutMs || 120000);
-        return { delivered: true, title: a.title || 'AI 讲解', step: a.step != null ? a.step : null, total: a.total != null ? a.total : null, sticky: !!a.sticky, ...(a.wait ? { action: action } : {}) };
+        var wait = null;
+        if (a.wait) wait = await waitForUserContinue(a.waitTimeoutMs || 120000);
+        var extra = {};
+        if (a.wait && wait) {
+          extra.action = wait.action;
+          if (wait.question) extra.question = wait.question; // 学生举手提问：Agent 先回答再继续
+        }
+        return { delivered: true, title: a.title || 'AI 讲解', step: a.step != null ? a.step : null, total: a.total != null ? a.total : null, sticky: !!a.sticky, ...extra };
       }
       case 'highlight': {
         findBodyStrict(a.bodyId);
@@ -552,12 +580,12 @@
         return { delivered: true, count: annotations.length };
       }
       case 'focus': {
-        var offX = explainOffsetX();
+        var off = explainOffset();
         if (a.bodyId != null) {
-          if (!p.focus(resolveId(a.bodyId), { zoom: a.zoom, follow: !!a.follow, duration: a.duration, offsetX: offX })) throw new Error('未找到物体: ' + a.bodyId);
+          if (!p.focus(resolveId(a.bodyId), { zoom: a.zoom, follow: !!a.follow, duration: a.duration, offsetX: off.x, offsetY: off.y })) throw new Error('未找到物体: ' + a.bodyId);
           return { delivered: true, bodyId: a.bodyId, zoom: a.zoom != null ? a.zoom : null, follow: !!a.follow };
         }
-        if (a.x != null && a.y != null) { p.focusWorld(+a.x, +a.y, { zoom: a.zoom, duration: a.duration, offsetX: offX }); return { delivered: true, x: +a.x, y: +a.y }; }
+        if (a.x != null && a.y != null) { p.focusWorld(+a.x, +a.y, { zoom: a.zoom, duration: a.duration, offsetX: off.x, offsetY: off.y }); return { delivered: true, x: +a.x, y: +a.y }; }
         p.focusReset();
         return { delivered: true, reset: true };
       }

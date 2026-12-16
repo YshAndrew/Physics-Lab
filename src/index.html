@@ -15,7 +15,8 @@
 <script src="vendor/matter.min.js"></script>
 <script src="report-html.js"></script>
 <script src="rope-render.js"></script>
-<script src="lab-core.js?v=3.23.3"></script>
+<script src="lab-core.js?v=3.25.0"></script>
+<script src="ai-coach.js?v=1"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
 :root {
@@ -287,6 +288,31 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 .ai-msg.sys { background: hsl(45 90% 60% / .1); color: hsl(45 90% 70%); font-size: 11px; }
 #ai-task b { color: hsl(205 80% 75%); }
 #ai-panel input[type="text"], #ai-panel input[type="password"] { background: hsl(215 25% 14%); color: hsl(210 20% 85%); border: 1px solid hsl(215 20% 25%); border-radius: 6px; padding: 4px 6px; font-size: 12px; }
+#ai-panel .ctrl-btn { white-space: nowrap; }
+#ai-panel .ai-quick-row { display: flex; flex-wrap: wrap; gap: 4px; }
+/* M45 讲题：侧栏钉住（边讲边看画布）/ 窄屏底部抽屉 */
+#ai-panel.dock { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; align-items: stretch; justify-content: flex-start; pointer-events: none; }
+#ai-panel.dock .panel { pointer-events: auto; margin: 84px 0 12px 10px; width: min(340px, 42vw); max-width: 340px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 12px 14px; }
+@media (max-width: 700px) {
+  #ai-panel.dock { align-items: flex-end; justify-content: center; }
+  #ai-panel.dock .panel { width: calc(100vw - 12px); max-width: none; margin: 0 6px 6px; max-height: 48vh; }
+}
+/* 分步讲解卡 */
+.ai-ans { display: flex; flex-direction: column; gap: 6px; }
+.ai-ans-head { display: flex; align-items: center; gap: 5px; font-size: 11px; color: hsl(215 15% 62%); }
+.ai-ans-idx { background: hsl(205 80% 60% / .18); color: hsl(205 80% 78%); border-radius: 999px; padding: 1px 8px; font-weight: 600; }
+.ai-ans-head button { appearance: none; border: 1px solid hsl(215 20% 28%); background: hsl(215 25% 15%); color: hsl(210 15% 82%); border-radius: 6px; padding: 0 7px; font-size: 12px; line-height: 19px; cursor: pointer; }
+.ai-ans-head button:disabled { opacity: .35; cursor: default; }
+.ai-ans-head .spacer { flex: 1; }
+.ai-ans-title { font-size: 13px; font-weight: 700; color: hsl(205 80% 78%); }
+.ai-ans-title:empty { display: none; }
+.ai-ans-body { font-size: 13px; line-height: 1.65; color: hsl(210 15% 90%); white-space: pre-wrap; }
+.ai-ans-acts { display: flex; flex-wrap: wrap; gap: 4px; font-size: 10px; color: hsl(215 15% 60%); }
+.ai-ans-acts span { border: 1px solid hsl(215 20% 26%); border-radius: 999px; padding: 0 6px; }
+.ai-ans-dots { display: flex; gap: 4px; }
+.ai-ans-dots i { width: 5px; height: 5px; border-radius: 50%; background: hsl(215 20% 30%); }
+.ai-ans-dots i.on { background: hsl(205 80% 62%); }
+.ai-ans.all .ai-step + .ai-step { border-top: 1px dashed hsl(215 20% 24%); padding-top: 6px; margin-top: 2px; }
 .quiz-opt { text-align: left; padding: 8px 10px; font-size: 13px; border-radius: 8px; border: 1px solid hsl(215 20% 25%); background: hsl(215 25% 14%); color: hsl(210 15% 85%); cursor: pointer; }
 .quiz-opt:hover { border-color: hsl(205 80% 60%); }
 .quiz-opt.correct { border-color: hsl(140 70% 50%); background: hsl(140 40% 18%); }
@@ -812,15 +838,21 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     <div class="panel" style="max-width:520px;">
       <div class="row" style="justify-content:space-between;">
         <h2 class="panel-title" style="margin:0;padding:0;border:0;font-size:15px;">🤖 AI 自学导师</h2>
-        <button id="btn-ai-close" class="ctrl-btn icon-only" aria-label="关闭AI面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        <div class="row gap-1">
+          <button id="btn-ai-dock" class="ctrl-btn icon-only" title="钉到侧栏（边讲边看画布）" aria-label="钉到侧栏" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg></button>
+          <button id="btn-ai-close" class="ctrl-btn icon-only" aria-label="关闭AI面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
       </div>
-      <div class="col gap-1" style="margin-top:8px;">
-        <div class="prop-row"><span class="label-sm">Base URL</span><input id="ai-base" type="text" value="https://api.deepseek.com" style="flex:1;" aria-label="API Base URL"></div>
-        <div class="prop-row"><span class="label-sm">模型</span><input id="ai-model" type="text" value="deepseek-chat" style="flex:1;" aria-label="模型名"></div>
-        <div class="prop-row"><span class="label-sm">API Key</span><input id="ai-key" type="password" placeholder="仅存浏览器本地" style="flex:1;" aria-label="API Key"></div>
-        <div class="row gap-2"><button id="btn-ai-test" class="ctrl-btn small">连接测试</button><span id="ai-status" style="font-size:11px;color:hsl(215 15% 65%);"></span></div>
-        <p style="font-size:10px;color:hsl(215 15% 55%);line-height:1.5;margin:2px 0;">OpenAI 兼容接口；Key 仅存本地不上传。无 Key/断网/跨域受限时自动用本地规则提示兜底。</p>
-      </div>
+      <details id="ai-cfg" style="margin-top:8px;">
+        <summary style="cursor:pointer;font-size:11.5px;color:hsl(215 15% 68%);">接口设置（可选：填 Key 更灵活；不填用本地脚本讲解）</summary>
+        <div class="col gap-1" style="margin-top:6px;">
+          <div class="prop-row"><span class="label-sm">Base URL</span><input id="ai-base" type="text" value="https://api.deepseek.com" style="flex:1;" aria-label="API Base URL"></div>
+          <div class="prop-row"><span class="label-sm">模型</span><input id="ai-model" type="text" value="deepseek-chat" style="flex:1;" aria-label="模型名"></div>
+          <div class="prop-row"><span class="label-sm">API Key</span><input id="ai-key" type="password" placeholder="仅存浏览器本地" style="flex:1;" aria-label="API Key"></div>
+          <div class="row gap-2"><button id="btn-ai-test" class="ctrl-btn small">连接测试</button><span id="ai-status" style="font-size:11px;color:hsl(215 15% 65%);"></span></div>
+          <p style="font-size:10px;color:hsl(215 15% 55%);line-height:1.5;margin:2px 0;">OpenAI 兼容接口；Key 仅存本地不上传。无 Key/断网/跨域受限时自动用本地脚本讲解兜底。</p>
+        </div>
+      </details>
       <div class="row gap-1" style="margin:8px 0;">
         <button class="ctrl-btn small toggled" data-ai-tab="task">任务单</button>
         <button class="ctrl-btn small" data-ai-tab="chat">对话</button>
@@ -828,11 +860,14 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div id="ai-task" class="col gap-1" style="font-size:13px;line-height:1.6;color:hsl(210 15% 85%);"></div>
       <div id="ai-chat" class="hidden-panel">
         <div id="ai-msgs" style="max-height:38vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:8px;"></div>
-        <div class="row gap-1" style="margin-bottom:6px;">
+        <div class="row gap-1 ai-quick-row" style="margin-bottom:6px;">
           <button class="ctrl-btn small ai-hint" data-level="1">💡 提示</button>
           <button class="ctrl-btn small ai-hint" data-level="2">🧭 思路</button>
           <button class="ctrl-btn small ai-hint" data-level="3">✅ 解答</button>
+        </div>
+        <div class="row gap-1 ai-quick-row" style="margin-bottom:6px;">
           <button class="ctrl-btn small ai-quick" data-q="explain">🎓 讲解场景</button>
+          <button class="ctrl-btn small" id="btn-ai-demo">🎬 演示讲题</button>
           <button class="ctrl-btn small ai-quick" data-q="quiz">📝 出同类题</button>
           <button class="ctrl-btn small ai-quick" data-q="check">✏️ 纠错受力图</button>
         </div>
@@ -1093,8 +1128,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.23.3';
+const APP_VERSION = '3.25.0';
 const APP_CHANGELOG = {
+  '3.25.0': {
+    label: 'AI 讲题闭环：说到哪、指到哪',
+    detail: '• 新增讲题引擎 ai-coach.js：@@step/focus/highlight/note 指令，AI 说话时同步聚焦、高亮、挂气泡（指令不显示给学生）\n• 分步讲题卡：1/N 进度、‹ › 逐步、可展开全部；切到第几步就执行那一步的画布动作\n• 有画布动作时自动钉侧栏（宽屏左栏/窄屏底部抽屉），不再用居中弹窗盖住画面\n• 讲题上下文注入本题权威数值 answerKey，模型按算好的数讲，不再自己重算\n• 无 Key 也能「🎬 演示讲题」：8 个场景内置脚本走同一渲染管线\n• MCP 桥：等待讲解时学生可「举手提问」，返回 action:question 交给 Agent 先答再继续\n• 修：初始视野被 1e6 宽地面拖到 zoom 0.2，全场景缩成小点（现改为只按内容物体框选）',
+  },
   '3.23.3': {
     label: '理想松弛绳 live 修复（D 交付合并）',
     detail: '• 松弛不可伸长绳不再被逐节放样冻结：live 走质量加权距离上限投影(32+迭代)，只消径向拉长速度，保留切向与重力速度\n• 播放时画真实动态链节，静态垂坠曲线仅暂停展示，不再遮盖运动\n• live 拖拽端点：其余链节保留真实速度，仅暂停拖拽允许压缩放样\n• 张紧绳/阿特伍德/斜面滑轮沿用原精确路径\n• 回归：Node 24套件272断言；selftest 25/25',
@@ -1421,11 +1460,16 @@ function resetView() {
   toast('视角已回正');
 }
 // 自动取景：把场景包围盒适配到可视区域（避开左侧创建面板与底部设置面板）
+// 注意：地面/背景墙宽 1e6（无限地面），必须排除在"缩放的包围盒"之外，
+// 否则 zoom 会被算成 0.2，一进页面所有东西都缩成小点（M45 修）。
 function frameScene() {
   const bodies = window.Matter.Composite.allBodies(S.engine.world);
-  if (!bodies.length) { S.camera.zoom = 1; S.camera.x = S.width / 2; S.camera.y = S.height / 2; updateZoomDisplay(); return; }
+  const isBackdrop = b => b.label === 'ground' || b.label === 'wall' || b.label === 'view_wall';
+  const content = bodies.filter(b => !isBackdrop(b));
+  const pick = content.length ? content : bodies;
+  if (!pick.length) { S.camera.zoom = 1; S.camera.x = S.width / 2; S.camera.y = S.height / 2; updateZoomDisplay(); return; }
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  bodies.forEach(b => {
+  pick.forEach(b => {
     minX = Math.min(minX, b.bounds.min.x); maxX = Math.max(maxX, b.bounds.max.x);
     minY = Math.min(minY, b.bounds.min.y); maxY = Math.max(maxY, b.bounds.max.y);
   });
@@ -1436,21 +1480,12 @@ function frameScene() {
   const availW = Math.max(S.width - padL - padR, 100), availH = Math.max(S.height - padT - padB, 100);
   const zoom = LC.clamp(Math.min(availW / bw, availH / bh), 0.2, 2);
   S.camera.zoom = zoom;
-  // 居中用非地面体 bbox（地面横贯全屏会把内容中心拉偏，测试反馈"不在正中间"）
+  // 居中用同样的内容体 bbox（地面横贯全屏会把内容中心拉偏）
   let cMinX = Infinity, cMinY = Infinity, cMaxX = -Infinity, cMaxY = -Infinity;
-  bodies.forEach(b => {
-    if (b.label === 'ground' || b.label === 'wall') return; // 地面/背景墙不参与居中；运动主体+教具(斜面/托盘/滑轮)参与
+  pick.forEach(b => {
     cMinX = Math.min(cMinX, b.bounds.min.x); cMaxX = Math.max(cMaxX, b.bounds.max.x);
     cMinY = Math.min(cMinY, b.bounds.min.y); cMaxY = Math.max(cMaxY, b.bounds.max.y);
   });
-  if (cMinX === Infinity) {
-    bodies.forEach(b => {
-      if (b.label === 'ground') return;
-      cMinX = Math.min(cMinX, b.bounds.min.x); cMaxX = Math.max(cMaxX, b.bounds.max.x);
-      cMinY = Math.min(cMinY, b.bounds.min.y); cMaxY = Math.max(cMaxY, b.bounds.max.y);
-    });
-  }
-  if (cMinX === Infinity) { cMinX = minX; cMaxX = maxX; cMinY = minY; cMaxY = maxY; }
   const cxWorld = (cMinX + cMaxX) / 2, cyWorld = (cMinY + cMaxY) / 2;
   S.camera.x = padL + availW / 2 - cxWorld * zoom;
   S.camera.y = padT + availH / 2 - cyWorld * zoom;
@@ -2524,16 +2559,23 @@ function setupUI() {
     $('ai-panel').classList.add('show');
     $('btn-ai').classList.add('toggled'); $('btn-ai').setAttribute('aria-pressed', true);
   };
-  const closeAi = () => { $('ai-panel').classList.remove('show'); $('btn-ai').classList.remove('toggled'); $('btn-ai').setAttribute('aria-pressed', false); };
+  const closeAi = () => { $('ai-panel').classList.remove('show', 'dock'); $('btn-ai-dock').setAttribute('aria-pressed', false); $('btn-ai').classList.remove('toggled'); $('btn-ai').setAttribute('aria-pressed', false); };
   $('btn-ai').addEventListener('click', () => $('ai-panel').classList.contains('show') ? closeAi() : openAi());
   $('btn-ai-close').addEventListener('click', closeAi);
-  $('ai-panel').addEventListener('click', e => { if (e.target === $('ai-panel')) closeAi(); });
+  // M45: 钉到侧栏，讲题时画布仍可见可操作
+  $('btn-ai-dock').addEventListener('click', () => {
+    const on = aiDock();
+    if (on) { setAiTab('chat'); }
+    toast(on ? '已钉到侧栏：讲题时画布仍可操作' : '已恢复弹窗模式');
+  });
+  $('ai-panel').addEventListener('click', e => { if (e.target === $('ai-panel') && !$('ai-panel').classList.contains('dock')) closeAi(); });
   document.querySelectorAll('[data-ai-tab]').forEach(b => b.addEventListener('click', () => setAiTab(b.dataset.aiTab)));
   $('btn-ai-test').addEventListener('click', aiTest);
   $('btn-ai-send').addEventListener('click', () => { const v = $('ai-input').value.trim(); if (!v) return; $('ai-input').value = ''; setAiTab('chat'); aiSend(v, 0); });
   $('ai-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('btn-ai-send').click(); } });
   document.querySelectorAll('.ai-hint').forEach(b => b.addEventListener('click', () => { setAiTab('chat'); aiSend('', +b.dataset.level); }));
   document.querySelectorAll('.ai-quick').forEach(b => b.addEventListener('click', () => { setAiTab('chat'); aiSend(AI_QUICK_Q[b.dataset.q], 0); }));
+  $('btn-ai-demo').addEventListener('click', () => { setAiTab('chat'); aiDemo(); });
 
   // M5: 自学辅助 + 通用关闭 + 焦点陷阱
   $('btn-quiz').addEventListener('click', openQuiz);
@@ -3091,6 +3133,7 @@ function aiContext() {
     preset: S.lastPreset || null,
     template: S.activeTemplate || null,
     problem: tpl ? tpl.problem(S.activeTemplate.params) : null,
+    answerKey: aiAnswerKey(tpl),
     bodies: sc.bodies.map(b => ({ label: b.label, x: +(b.x / LC.PX_PER_M).toFixed(2), y: +(b.y / LC.PX_PER_M).toFixed(2), static: b.isStatic })),
     selected: sel ? {
       label: sel.label, kinematics: LC.kinematics(sel),
@@ -3100,6 +3143,18 @@ function aiContext() {
     constraints: (sc.constraints || []).map(c => ({ label: c.label, type: c.type, length: c.length, stiffness: c.stiffness })),
     manual: sel && sel.plugin && sel.plugin.manualForces ? sel.plugin.manualForces.map(f => ({ label: f.label, mag: +Math.hypot(f.fx, f.fy).toFixed(2), dirDeg: +((Math.atan2(f.fy, f.fx) * 180 / Math.PI + 360) % 360).toFixed(0) })) : [],
   });
+}
+/* M45: 权威数值（题目模板的分步结果 / 场景观察要点），AI 只许引用不许自算 */
+function aiAnswerKey(tpl) {
+  if (tpl) {
+    try {
+      const p = S.activeTemplate.params;
+      return { source: '题目模板计算', problem: tpl.problem(p), steps: tpl.steps(p) };
+    } catch (e) { return null; }
+  }
+  const id = S.lastPreset || (S.activeTemplate && S.activeTemplate.id);
+  const t = id && TASK_SHEETS[id];
+  return t ? { source: '场景观察要点', observe: t.observe, why: t.why, try: t.try } : null;
 }
 const AI_QUICK_Q = {
   explain: '讲解当前场景：物理过程、各物体受力与运动量的关系，指出观察要点。',
@@ -3116,6 +3171,11 @@ function aiQuickKind(q) {
 function aiQuickFallback(kind, sel, tpl) {
   const g = S.engine.gravity.y * LC.G0;
   const opts = { g, accel: sel && sel.plugin && sel.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * (sel ? sel.mass : 1), dragModel: S.airDrag.model };
+  if (kind === 'explain' && window.AICoach) {
+    const id = (S.activeTemplate && S.activeTemplate.id) || S.lastPreset || 'demo';
+    const sc = window.AICoach.script(id);
+    return sc.text + '\n\n（本地脚本讲解：' + sc.id + '，' + sc.steps.length + ' 步，不需要 API Key；点「›」逐步对照画布。）';
+  }
   if (kind === 'check') {
     if (!sel) return '先选中一个物体，再在暂停态拖拽画受力箭头，然后点「纠错受力图」。';
     const student = (sel.plugin && sel.plugin.manualForces) || [];
@@ -3158,7 +3218,200 @@ function aiQuickFallback(kind, sel, tpl) {
   if (cs.length) lines.push('约束：' + cs.map(c => (c.label || c.type) + (c.length != null ? '(长' + (+c.length / LC.PX_PER_M).toFixed(2) + 'm)' : '')).join('、') + '；绳/杆传张力，弹簧按 F=kx。');
   return lines.join('\n');
 }
+/* ---------------- M45: 讲题驱动（@@ 指令 → 画布动作 + 分步卡） ---------------- */
+let aiOv = null;
+function aiOverlayInst() {
+  if (aiOv || !window.AICoach) return aiOv;
+  try {
+    aiOv = window.AICoach.createOverlay({
+      document,
+      resolveLabel: label => bodyById(label),
+      worldToScreen: (x, y) => window.PhysicsLab.worldToScreen(x, y),
+      // 气泡避让讲题面板：钉在侧栏时只用面板右侧，窄屏只用面板上方
+      safeRect: () => {
+        const p = $('ai-panel');
+        if (!p.classList.contains('show') || !p.classList.contains('dock')) return null;
+        const el = document.querySelector('#ai-panel .panel');
+        const r = el ? el.getBoundingClientRect() : null;
+        if (!r) return null;
+        if (window.innerWidth <= 700) return { x0: 8, y0: 8, x1: window.innerWidth - 8, y1: r.top - 8 };
+        return { x0: r.right + 10, y0: 8, x1: window.innerWidth - 8, y1: window.innerHeight - 8 };
+      },
+    });
+  } catch (e) { aiOv = null; }
+  return aiOv;
+}
+/* 钉住/取消钉住侧栏（讲题时画布仍可见） */
+function aiDock(on) {
+  const p = $('ai-panel');
+  const want = on == null ? !p.classList.contains('dock') : !!on;
+  p.classList.toggle('dock', want);
+  $('btn-ai-dock').setAttribute('aria-pressed', want);
+  if (want) p.classList.add('show');
+  return want;
+}
+/* 同步推进仿真（讲解里"让它跑 600ms"用；上限 3s = 180 步） */
+function aiAdvanceSim(ms) {
+  const n = Math.max(0, Math.min(180, Math.round((+ms || 0) / (1000 / 60))));
+  if (S.running) togglePlay();
+  for (let i = 0; i < n; i++) stepPhysics();
+  return true;
+}
+/* 讲题面板钉在侧栏时，把主体画面让到面板右侧/上方 */
+function aiDockOffset() {
+  if (!$('ai-panel').classList.contains('dock')) return { x: 0, y: 0 };
+  const p = document.querySelector('#ai-panel .panel');
+  const r = p ? p.getBoundingClientRect() : null;
+  if (!r) return { x: 0, y: 0 };
+  return window.innerWidth <= 700 ? { x: 0, y: -Math.round(r.height / 2) } : { x: Math.round(r.width / 2), y: 0 };
+}
+/* 模型写的标签常与真实 label 有偏差（"滑块"/"滑块 2kg"/"滑块(2kg)"），做一次宽松解析，
+   避免一个标点差异就让整步动作静默失败（学生只会看到"这一步什么都没发生"） */
+function aiResolveLabel(label) {
+  const q = String(label || '').trim();
+  if (!q) return null;
+  const direct = bodyById(q);
+  if (direct) return direct;
+  const low = q.toLowerCase();
+  const all = window.Matter.Composite.allBodies(S.engine.world).filter(b => b.label && b.label !== 'ground' && b.label !== 'view_wall');
+  return all.find(b => b.label.toLowerCase() === low)
+    || all.find(b => b.label.toLowerCase().includes(low) || low.includes(b.label.toLowerCase()))
+    || null;
+}
+function aiHost() {
+  const ov = aiOverlayInst();
+  return {
+    focusLabel(label) {
+      const b = aiResolveLabel(label);
+      if (!b) return false;
+      const off = aiDockOffset();
+      return window.PhysicsLab.focus(b, { zoom: LC.clamp(S.camera.zoom, 0.7, 1.6), offsetX: off.x, offsetY: off.y, duration: 420 });
+    },
+    resetView() { return window.PhysicsLab.focusReset(); },
+    highlight(label) { const b = aiResolveLabel(label); return ov && b ? ov.highlight(b.label, '#ffb454') : false; },
+    clearHighlights() { return ov ? ov.clearHighlights() : true; },
+    note(label, text) { const b = aiResolveLabel(label); return ov && b ? ov.note(b.label, text, '#4da3ff') : false; },
+    clearNotes() { return ov ? ov.clearNotes() : true; },
+    clearAll() { return ov ? ov.clear() : true; },
+    pause() { if (S.running) togglePlay(); return !S.running; },
+    play() { if (!S.running) togglePlay(); return S.running; },
+    advance(ms) { return aiAdvanceSim(ms); },
+  };
+}
+const AI_ACT_NAME = { focus: '镜头聚焦', reset: '复位视野', highlight: '高亮', clearHighlight: '取消高亮', note: '标注', clearNote: '清空气泡', clear: '清空标注', pause: '暂停', play: '播放', advance: '推进仿真' };
+/* 流式阶段：把指令行（含还没写完的半行）藏起来，避免"@@fo"漏给学生 */
+function aiLiveText(raw) {
+  return String(raw || '')
+    .replace(/^[ \t]*@@[^\n]*$/gm, '')
+    .replace(/(^|\n)[ \t]*@@[^\n]*$/, '')
+    .replace(/\n{3,}/g, '\n\n');
+}
+function aiChipBtn(text, title) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = text;
+  if (title) b.title = title;
+  return b;
+}
+/* 把一段带指令的回答渲染成"分步卡"：每步切换时执行该步的画布动作 */
+function aiRenderAnswer(holder, raw) {
+  holder.textContent = '';
+  if (!window.AICoach) { holder.textContent = raw; return null; }
+  const parsed = window.AICoach.parse(raw);
+  if (!parsed.hasSteps) { holder.textContent = parsed.plain || raw; return null; }
+  // 有"指着画布说"的动作时自动钉到侧栏，否则讲解会把画面整个盖住
+  const visual = parsed.steps.some(s => (s.actions || []).some(a => a.type === 'focus' || a.type === 'reset' || a.type === 'highlight' || a.type === 'note'));
+  if (visual && !$('ai-panel').classList.contains('dock')) {
+    aiDock(true);
+    toast('已切到侧栏讲题：画布可见，点眼睛图标可切回弹窗');
+  }
+
+  const box = document.createElement('div'); box.className = 'ai-ans';
+  const head = document.createElement('div'); head.className = 'ai-ans-head';
+  const idx = document.createElement('span'); idx.className = 'ai-ans-idx';
+  const prev = aiChipBtn('‹', '上一步');
+  const next = aiChipBtn('›', '下一步');
+  const allBtn = aiChipBtn('全部', '展开全部步骤文字');
+  const spacer = document.createElement('span'); spacer.className = 'spacer';
+  const dots = document.createElement('span'); dots.className = 'ai-ans-dots';
+  head.append(idx, prev, next, spacer, dots, allBtn);
+  const single = document.createElement('div');
+  const list = document.createElement('div'); list.className = 'ai-ans all'; list.hidden = true;
+  const title = document.createElement('div'); title.className = 'ai-ans-title';
+  const body = document.createElement('div'); body.className = 'ai-ans-body';
+  single.append(title, body);
+  const acts = document.createElement('div'); acts.className = 'ai-ans-acts';
+  box.append(head, single, list, acts);
+
+  const N = parsed.steps.length;
+  for (let k = 0; k < N; k++) dots.appendChild(document.createElement('i'));
+  let i = 0, allMode = false;
+
+  function runStep(k) {
+    acts.textContent = '';
+    const res = window.AICoach.apply(parsed.steps[k].actions, aiHost());
+    res.forEach(r => {
+      if (!r.ok) return;
+      const s = document.createElement('span');
+      s.textContent = AI_ACT_NAME[r.type] || r.type;
+      acts.appendChild(s);
+    });
+  }
+  function paint() {
+    idx.textContent = allMode ? '共 ' + N + ' 步' : (i + 1) + ' / ' + N;
+    prev.disabled = allMode || i <= 0;
+    next.disabled = allMode || i >= N - 1;
+    allBtn.textContent = allMode ? '逐步' : '全部';
+    dots.style.display = allMode ? 'none' : 'inline-flex';
+    Array.from(dots.children).forEach((d, k) => d.classList.toggle('on', !allMode && k === i));
+    single.hidden = allMode; list.hidden = !allMode;
+    if (allMode) {
+      list.textContent = '';
+      for (let k = 0; k < N; k++) {
+        const s = parsed.steps[k];
+        const d = document.createElement('div'); d.className = 'ai-step';
+        if (s.title) { const t = document.createElement('div'); t.className = 'ai-ans-title'; t.textContent = (k + 1) + '. ' + s.title; d.appendChild(t); }
+        if (s.text) { const b = document.createElement('div'); b.className = 'ai-ans-body'; b.textContent = s.text; d.appendChild(b); }
+        list.appendChild(d);
+      }
+      acts.textContent = '';
+    } else {
+      title.textContent = parsed.steps[i].title || '';
+      body.textContent = parsed.steps[i].text || '';
+      runStep(i);
+    }
+  }
+  prev.addEventListener('click', () => { if (i > 0) { i--; paint(); } });
+  next.addEventListener('click', () => { if (i < N - 1) { i++; paint(); } });
+  allBtn.addEventListener('click', () => { allMode = !allMode; paint(); });
+  holder.appendChild(box);
+  paint();
+  box._aiState = { steps: N, index: () => i, all: () => allMode };
+  return box;
+}
+/* 无 Key 也能演示：用内置脚本走完全相同的渲染/驱动管线 */
+function aiDemo() {
+  const id = (S.activeTemplate && S.activeTemplate.id) || S.lastPreset || 'demo';
+  const sc = window.AICoach ? window.AICoach.script(id) : null;
+  aiAppend('user', '🎬 演示讲题：讲一遍当前场景');
+  if (!sc) { aiAppend('sys', '讲题引擎 ai-coach.js 未加载，无法演示。'); return; }
+  const holder = document.createElement('div');
+  holder.className = 'ai-msg assistant';
+  $('ai-msgs').appendChild(holder);
+  aiRenderAnswer(holder, sc.text);
+  $('ai-msgs').scrollTop = $('ai-msgs').scrollHeight;
+  aiAppend('sys', '这是本地脚本讲解（无需 Key）：脚本 ' + sc.id + '，共 ' + sc.steps.length + ' 步，点「›」逐步配合画布看。');
+}
+
 const AI_SYS = '你是高中物理苏格拉底式导师。基于给定的仿真场景上下文(JSON)回答：先引导观察与提问，再给思路，最后才给完整解答；用中文、简洁、单位用国际单位；不要编造场景里没有的数据。';
+function aiSystemPrompt() {
+  let s = AI_SYS;
+  if (window.AICoach) {
+    s += '\n\n' + window.AICoach.PROMPT;
+    s += '\n\n【讲解风格】被要求"讲解场景/讲这道题/分析受力"时，用 3~5 个 @@step 分段：每步只讲一件事，用 focus/highlight/note 指着图上的东西说；最后一步才给结论。';
+    s += '\n上下文里的 answerKey 是本题的权威数值（已按参数算好），引用它，不要自己重算。';
+  }
+  return s;
+}
 function aiFallback(level, question) {
   const sel = S.selected;
   const tpl = S.activeTemplate ? tplById(S.activeTemplate.id) : null;
@@ -3200,8 +3453,11 @@ async function aiSend(question, level) {
   aiAppend('user', q);
   const ctx = aiContext();
   if (!cfg.key) {
-    aiAppend('sys', '未配置 API Key，使用本地规则提示兜底。');
-    aiAppend('assistant', aiFallback(level || 2, question));
+    aiAppend('sys', '未配置 API Key，使用本地规则/脚本讲解兜底。');
+    const h = document.createElement('div'); h.className = 'ai-msg assistant';
+    $('ai-msgs').appendChild(h);
+    aiRenderAnswer(h, aiFallback(level || 2, question));
+    $('ai-msgs').scrollTop = $('ai-msgs').scrollHeight;
     return;
   }
   const holder = aiAppend('assistant', '…');
@@ -3212,7 +3468,7 @@ async function aiSend(question, level) {
       body: JSON.stringify({
         model: cfg.model, stream: true,
         messages: [
-          { role: 'system', content: AI_SYS },
+          { role: 'system', content: aiSystemPrompt() },
           { role: 'user', content: '场景上下文：' + ctx + '\n\n学生问题：' + q + (level ? '\n（回答档位：' + (level === 1 ? '只给提示' : level === 2 ? '给思路' : '完整解答') + '）' : '') },
         ],
       }),
@@ -3232,14 +3488,23 @@ async function aiSend(question, level) {
         if (!line.startsWith('data:')) continue;
         const payload = line.slice(5).trim();
         if (payload === '[DONE]') continue;
-        try { const j = JSON.parse(payload); const d = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content; if (d) { acc += d; holder.textContent = acc; $('ai-msgs').scrollTop = $('ai-msgs').scrollHeight; } } catch (e) {}
+        try {
+          const j = JSON.parse(payload);
+          const d = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
+          if (d) { acc += d; holder.textContent = aiLiveText(acc); $('ai-msgs').scrollTop = $('ai-msgs').scrollHeight; }
+        } catch (e) {}
       }
     }
     if (!acc) throw new Error('空响应');
+    aiRenderAnswer(holder, acc); // 收流后换成可逐步驱动画布的分步卡
+    $('ai-msgs').scrollTop = $('ai-msgs').scrollHeight;
   } catch (e) {
     holder.remove();
-    aiAppend('sys', '直连失败（' + e.message + '，可能跨域/断网/key 无效），改用本地规则提示。');
-    aiAppend('assistant', aiFallback(level || 2, question));
+    aiAppend('sys', '直连失败（' + e.message + '，可能跨域/断网/key 无效），改用本地规则/脚本讲解。');
+    const h = document.createElement('div'); h.className = 'ai-msg assistant';
+    $('ai-msgs').appendChild(h);
+    aiRenderAnswer(h, aiFallback(level || 2, question));
+    $('ai-msgs').scrollTop = $('ai-msgs').scrollHeight;
   }
 }
 async function aiTest() {
@@ -4850,6 +5115,6 @@ else boot();
 
 })();
 </script>
-<script src="mcp-bridge.js?v=7"></script>
+<script src="mcp-bridge.js?v=8"></script>
 </body>
 </html>

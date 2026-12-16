@@ -86,7 +86,7 @@ const TOOLS = [
   { name: 'get_rope', description: '查询绳索参数(链节数/总长/段长/弹性/线密度/粗细/碰撞模式)', inputSchema: { type: 'object', properties: { ropeId: { type: 'string' } }, required: ['ropeId'] } },
   { name: 'set_rope', description: '改绳参数: length/segLen/density/radius/mode(virtual|solid) 触发重建, stiffness/damping 原地调', inputSchema: { type: 'object', properties: { ropeId: { type: 'string' }, length: { type: 'number' }, segLen: { type: 'number' }, density: { type: 'number' }, radius: { type: 'number' }, mode: { type: 'string' }, stiffness: { type: 'number' }, damping: { type: 'number' } }, required: ['ropeId'] } },
   /* ---- 讲解类工具（仅浏览器页面连接时生效） ---- */
-  { name: 'explain', description: '在页面左侧显示讲解面板（标题/正文/步骤进度/上一步下一步/折叠）。wait:true 时阻塞直到用户点「继续 ▶」（或按 Enter，超时返回 action:"timeout"），用于控制讲解节奏与互动', inputSchema: { type: 'object', properties: { text: { type: 'string' }, title: { type: 'string' }, step: { type: 'number' }, total: { type: 'number' }, sticky: { type: 'boolean' }, wait: { type: 'boolean', description: 'true=等待用户点击「继续」后才返回' }, waitTimeoutMs: { type: 'number', description: '等待超时(默认120000ms)' } }, required: ['text'] } },
+  { name: 'explain', description: '显示讲解面板（宽屏在左侧窄栏、窄屏在底部抽屉，含标题/正文/步骤进度/上一步下一步/折叠）。wait:true 时阻塞直到用户点「继续 ▶」或按 Enter，返回 action:"continue"；用户也可在面板里「举手提问」，此时返回 action:"question" + question 字段（先回答，再继续讲），超时 action:"timeout"、关闭 "dismissed"', inputSchema: { type: 'object', properties: { text: { type: 'string' }, title: { type: 'string' }, step: { type: 'number' }, total: { type: 'number' }, sticky: { type: 'boolean' }, wait: { type: 'boolean', description: 'true=等待用户点击「继续」后才返回' }, waitTimeoutMs: { type: 'number', description: '等待超时(默认120000ms)' } }, required: ['text'] } },
   { name: 'highlight', description: '高亮页面上的物体（脉动描边+可选标签）', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, on: { type: 'boolean' }, color: { type: 'string' }, label: { type: 'string' } }, required: ['bodyId'] } },
   { name: 'annotate', description: '在物体旁挂标注气泡（自动避让讲解面板/其他标注/面板，不叠字）；clear:true 清空，replace:true 先清空再添加', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, text: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, offsetX: { type: 'number' }, offsetY: { type: 'number' }, color: { type: 'string' }, clear: { type: 'boolean' }, replace: { type: 'boolean' } } } },
   { name: 'focus', description: '页面镜头平滑聚焦到物体或世界坐标(x,y,zoom)，自动给左侧讲解面板让位；不传参数复位视野', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number' }, follow: { type: 'boolean' }, duration: { type: 'number' } } } },
@@ -200,7 +200,7 @@ function handleHttp(req, res) {
       if (cid) bridge.activeCid = cid; // 最新打开的页面接管桥（防止多标签页轮流拿命令导致状态不一致）
       bridge.lastSeen = Date.now();
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ ok: true, server: 'physics-lab', version: '3.23.3-bridge', pending: bridge.queue.length }));
+      res.end(JSON.stringify({ ok: true, server: 'physics-lab', version: '3.25.0-bridge', pending: bridge.queue.length }));
       return;
     }
     if (pn === '/bridge/next' && req.method === 'GET') {
@@ -407,7 +407,7 @@ rl.on('line', line => {
   const { id, method, params } = msg;
   try {
     if (method === 'initialize') {
-      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.23.3' } });
+      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.25.0' } });
     } else if (method === 'notifications/initialized' || method === 'initialized') { /* no response */ }
     else if (method === 'ping') respond(id, {});
     else if (method === 'tools/list') respond(id, { tools: TOOLS });

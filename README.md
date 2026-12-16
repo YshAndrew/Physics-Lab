@@ -186,11 +186,11 @@ cd src && python3 -m http.server 8765   # 或 npm run dev
 
 - **U（主代码）**：本 README + `DEV_GUIDE.md` §0 共享契约 / §39 变换手柄 / §40 回归 harness；改 `lab-core.js` 必须 bump `?v=` 并跑 `npm test`。
 - **D（攻坚，持 GPT Plus）**：`DEV_GUIDE.md` 难度标记 🔴🟡🟢 清单（§24.1 约束-接触同环、§30.1 动滑轮省力 2 倍、§35 曲面定量子步、§37 绳 capstan/质量分布等）；已验证死路同章列出，勿重踩。
-- **T（测试）**：`docs/USER_TEST.md` 任务卡 T1–T11 / S1–S20 + SUS 简表；自动化先跑 `src/selftest.html`（25 断言）与 `npm test`（280 断言），FAIL 按实测列复现。
-- **三层回归门禁**：Node 272 断言 → 浏览器回归页 25 断言 → 手工任务卡真机手感；`.github/workflows/deploy.yml` 测试门禁后 Pages 部署。
+- **T（测试）**：`docs/USER_TEST.md` 任务卡 T1–T11 / S1–S20 + SUS 简表；自动化先跑 `src/selftest.html`（28 断言）与 `npm test`（285 断言），FAIL 按实测列复现。
+- **三层回归门禁**：Node 285 断言（23 套件） → 浏览器回归页 28 断言 → 手工任务卡真机手感；`.github/workflows/deploy.yml` 测试门禁后 Pages 部署。
 - **交接原文清单（全部已直接写入仓库文件，不依赖任何外部链接）**：`DEV_GUIDE.md`（开发指导/攻坚清单/Matter 坑/交接冻结清单）、`docs/HACKATHON_PLAN.md`（排期与里程碑）、`docs/ACCEPTANCE.md`（验收矩阵+已知限制）、`docs/PITCH_QA.md`（答辩 Q&A）、`docs/USER_TEST.md`（教师/学生任务卡+SUS）、`docs/DEMO_SCRIPT.md`（课堂演示脚本）、`docs/API.md`（开发者 API 契约）、`docs/OPTIMIZATION.md`（优化清单与状态）、`CHANGELOG.md`（全版本记录）、`mcp/README.md` 与 `mcp/mcp.config.example.json`（MCP 填配置即用）。飞书云盘如有镜像仅为可选副本，交接一律以仓库原文为准。
 - **外部阻塞项（交接后待输入）**：教师对静力学手动受力图的进一步意见；DeepSeek Key（浏览器直连 CORS 实测，当前无 Key 走本地兜底+MCP 旁路）；D 的 🔴 攻坚排期。
-- **当前基线**：v3.23.3，14 预设 / 18 MCP tools / **272 Node + 25 浏览器断言全绿**；已推送 origin/main（含 D 的 M39–M41 与 M44 绳 live 修复、U 的 M42 无限地面与 M43 小地图）。
+- **当前基线**：v3.25.0，14 预设 / 24 MCP tools / **285 Node + 28 浏览器断言全绿**；已推送 origin/main（含 D 的 M39–M41、M44 绳 live 修复与 v3.24 MCP 实时桥+讲解交互，U 的 M42 无限地面、M43 小地图、M45 AI 讲题闭环）。
 
 ## License
 

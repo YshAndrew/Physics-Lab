@@ -121,7 +121,7 @@ await test('页面握手 + load_preset 转发到页面并原样回传', async ()
   assert.equal(h.status, 200);
   page = startFakePage(cmd => {
     if (cmd.tool === 'load_preset') return Object.assign({}, fakeScene, { _echo: cmd.args.id });
-    if (cmd.tool === 'explain') return { delivered: true, title: cmd.args.title || 'AI 讲解', step: cmd.args.step || null, ...(cmd.args.wait ? { action: 'continue' } : {}) };
+    if (cmd.tool === 'explain') { const q = /？|\?$/.test(String(cmd.args.text || '')) ? { action: 'question', question: cmd.args.text } : { action: 'continue' }; return { delivered: true, title: cmd.args.title || 'AI 讲解', step: cmd.args.step || null, ...(cmd.args.wait ? q : {}) }; }
     return Object.assign({}, fakeScene, { _echo: cmd.tool });
   });
   const r = parse(await call('load_preset', { id: 'ramp-pulley' }));
@@ -133,6 +133,12 @@ await test('页面握手 + load_preset 转发到页面并原样回传', async ()
   const r3 = parse(await call('explain', { text: '等用户点击继续', wait: true, waitTimeoutMs: 2000 }));
   assert.equal(r3.action, 'continue');
   assert.ok(page.got.some(c => c.tool === 'explain' && c.args.wait === true), 'wait 参数原样转发');
+});
+await test('explain 学生举手提问：question 字段原样透传（M45）', async () => {
+  const r = parse(await call('explain', { text: '为什么支持力不是 mg？', wait: true, waitTimeoutMs: 2000 }));
+  assert.equal(r.action, 'question');
+  assert.equal(r.question, '为什么支持力不是 mg？');
+  assert.equal(r.delivered, true, '提问同样是一次送达');
 });
 await test('并发调用按顺序串行转发', async () => {
   page.stop();

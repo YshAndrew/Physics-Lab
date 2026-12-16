@@ -85,7 +85,7 @@ stdio 配置（各客户端字段名略有差异，核心都是 `command` + `arg
 ### 讲解类（仅页面连接时生效）
 | tool | 参数 | 页面效果 |
 |---|---|---|
-| `explain` | `text, title?, step?, total?, sticky?, wait?, waitTimeoutMs?` | 页面左侧出现讲解面板（支持 `**粗体**` 与 `` `公式` ``），带 `step/total` 进度、`‹ ›` 上一步/下一步、折叠、关闭；非 sticky 约 6.5s 后淡出。**`wait:true` 时该调用阻塞，直到用户点击面板上的「继续 ▶」（或按 Enter）才返回 `{action:"continue"}`，超时返回 `{action:"timeout"}`**——用来把节奏交给用户、做真正的互动讲解 |
+| `explain` | `text, title?, step?, total?, sticky?, wait?, waitTimeoutMs?` | 页面左侧出现讲解面板（支持 `**粗体**` 与 `` `公式` ``），带 `step/total` 进度、`‹ ›` 上一步/下一步、折叠、关闭；非 sticky 约 6.5s 后淡出。**`wait:true` 时该调用阻塞，直到用户点击面板上的「继续 ▶」（或按 Enter）才返回 `{action:"continue"}`，超时返回 `{action:"timeout"}`**——用来把节奏交给用户、做真正的互动讲解。等待期间面板底部有「举手提问」输入框：学生提交后返回 `{action:"question", question:"…"}`，Agent 应当先回答这句再继续下一步（见 §讲解序列）|
 | `highlight` | `bodyId, on?=true, color?, label?` | 物体加脉动描边光圈 + 标签 |
 | `annotate` | `bodyId? / x,y, text, offsetX?, offsetY?, color?, clear?, replace?` | 物体旁挂标注气泡；**自动避让**讲解面板、属性面板、其他标注气泡与屏幕边缘（不叠字、不盖主体）；`clear:true` 清空，`replace:true` 先清空再加 |
 | `focus` | `bodyId? / x,y, zoom?, follow?, duration?` | 镜头平滑聚焦；不传参数复位视野。讲解面板打开时自动把主体画面右移让位 |
@@ -105,7 +105,10 @@ bridge_info {}                                                 # 拿页面地址
 load_template {id:"tpl-ramp", params:{m:2,theta:30,mu:0.3}}   # 画布出题（自动暂停）
 focus {bodyId:"滑块 m=2kg", zoom:1.2}                           # 镜头推近
 highlight {bodyId:"滑块 m=2kg", label:"研究对象", color:"#ffb454"}
-explain {title:"斜面滑块", step:1, total:4, sticky:true, wait:true, text:"**审题**：……"}  # 等用户点「继续 ▶」
+explain {title:"斜面滑块", step:1, total:4, sticky:true, wait:true, text:"**审题**：……"}  # 等用户点「继续 ▶」或提交提问
+# 若返回 {action:"question", question:"为什么支持力不是 mg？"}，先解释这个问题，再继续下一步：
+explain {title:"回答提问", text:"……", sticky:true}  # 不阻塞，讲完即可
+
 run {ms:500, speed:0.5}                                        # 画布上慢速可见运动
 query_forces {bodyId:"滑块 m=2kg"}                              # 读数
 annotate {bodyId:"滑块 m=2kg", text:"N = mg·cos30° = 17.0 N"}

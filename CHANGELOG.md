@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.25.0 (2026-12-16)
+
+AI 讲题闭环（M45）：从"只会打字"变成"说到哪、指到哪"。
+
+- **新引擎 `src/ai-coach.js`**（零依赖 UMD，Node 可直接 require）：行内指令协议 `@@step / @@focus / @@reset / @@highlight / @@note / @@clear / @@clearnote / @@pause / @@play / @@advance`；`parse()` 切步、`strip()` 去掉指令、`apply()` 逐条执行（找不到目标静默失败并回报原因，不中断整段讲解）；`script(id)` 内置 8 套无 Key 分步脚本（斜面/自由落体/单摆/滑轮/斜面+滑轮/曲面/题目模板/默认），`createOverlay()` 独立 canvas 画脉动高亮环 + 引线气泡（避让面板、逐字折行、÷dpr 只在视口变化时重设）。
+- **站内 AI 导师（`src/index.html`）**：系统提示词注入指令协议与"answerKey 为准"；`aiContext()` 现在带本题权威数值（题目模板给 problem+steps，预设给观察/为什么/试一试三问）；回答改渲染为**分步卡**（`1 / N`、`‹ ›`、全部/逐步、本步动作 chips），切到第几步就执行该步的画布动作；有视觉动作时**自动钉侧栏**（宽屏左栏 340px、窄屏底部抽屉 48vh），画布始终可见；流式输出期间隐藏指令行与半行（不会漏出 `@@fo`）；无 Key 的兜底与「🎬 演示讲题」都走同一条管线，所以没配 Key 也能演示。
+- **MCP 桥 `src/mcp-bridge.js`**：`explain(wait:true)` 等待期间面板底部给「举手提问」输入行，提交后返回 `{action:"question", question}`（原 `continue/timeout/dismissed` 不变）；窄屏（≤700px）讲解面板改底部抽屉并避开移动工具栏；`focus` 的让位偏移改为按形态给 offsetX/offsetY。
+- **修复**：`frameScene()` 把 1e6 宽的 `ground/wall/view_wall` 也算进缩放包围盒，进项目与"复位视野"都停在 zoom 0.2（整场景缩成一粒小点）。现按标签排除背景件，只在没有内容物体时才回退到地面。
+- **标签容错**：模型写的物体名常带偏差（"滑块"/"滑块 2kg"），高亮/聚焦/标注改为宽松解析（精确 → 忽略大小写 → 包含），避免一个标点差异导致整步动作静默失效。
+- **测试/文档**：新增 `tests/m45.test.mjs`（33 断言：解析/夹取/执行/脚本标签真实性/提示词协议/无 DOM 报错）；`tests/mcp-bridge.test.mjs` 增 `question` 透传（9 断言）；浏览器回归页新增 3 条 M45 断言。全量 **23 套件 285 断言** + selftest **28/28 PASS**。
+- 实测：站内演示讲题在 `ramp` 预设生成 1/4 步卡并逐步高亮滑块；MCP 端到端 `explain(wait)` → 学生提交"支持力为什么不是 mg？" → 客户端收到 `action:"question"` 原样透传。
+
+
 ## 3.24.1 (2026-12-15)
 
 MCP 讲解体验优化：交互式节奏 + 不遮挡画面的覆盖层。

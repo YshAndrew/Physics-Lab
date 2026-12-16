@@ -324,6 +324,22 @@
     PP.openSweep(); await frames(wp, 3);
     var sm = dp.querySelector('#sweep-modal .panel').getBoundingClientRect();
     record('M39 390 宽扫描弹窗与新增控件 fit', sm.left >= 0 && sm.right <= 391 && sm.bottom <= 845 && dp.documentElement.scrollWidth <= 390, { modal: [Math.round(sm.left), Math.round(sm.top), Math.round(sm.right), Math.round(sm.bottom)], scrollW: dp.documentElement.scrollWidth });
+    dp.querySelector('#sweep-modal [data-close]').click(); await frames(wp, 3);
+    // 6d) M45 讲题：演示走真实管线，分步卡可翻页、自动钉侧栏、画布仍可见
+    PP.pause();
+    dp.getElementById('btn-ai').click(); await frames(wp, 3);
+    dp.getElementById('btn-ai-demo').click(); await frames(wp, 24);
+    var ansList = dp.querySelectorAll('#ai-msgs .ai-ans:not(.all)');
+    var ans = ansList[ansList.length - 1];
+    var st0 = ans && ans._aiState ? ans._aiState : null;
+    record('M45 演示讲题生成分步卡', !!st0 && st0.steps >= 3 && st0.index() === 0, { steps: st0 ? st0.steps : 0, index: st0 ? st0.index() : -1, hasCoach: typeof wp.AICoach === 'object' });
+    var nx = ans && ans.querySelector('.ai-ans-head button:nth-of-type(2)');
+    if (nx) nx.click();
+    await frames(wp, 6);
+    var st1 = ans && ans._aiState ? ans._aiState : null;
+    record('M45 下一步推进并驱动画布', !!st1 && st1.index() === 1 && dp.getElementById('ai-panel').classList.contains('dock'), { index: st1 ? st1.index() : -1, docked: dp.getElementById('ai-panel').classList.contains('dock') });
+    var ap = dp.querySelector('#ai-panel .panel').getBoundingClientRect();
+    record('M45 讲题侧栏不盖画布（390 底部抽屉）', ap.width > 300 && ap.left <= 8 && ap.right >= 382 && ap.top > 300 && ap.bottom <= 845, { panel: [Math.round(ap.left), Math.round(ap.top), Math.round(ap.right), Math.round(ap.bottom)] });
     fp.remove();
 
     var passN = results.filter(function(r){ return r.pass; }).length;
