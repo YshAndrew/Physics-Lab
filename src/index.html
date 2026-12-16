@@ -1451,7 +1451,7 @@ function init() {
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { S._wasRunning = S.running; S.running = false; syncPlaybackUI(); }
-    else if (S._wasRunning) { S.running = true; S._loopTiming.lastTime = performance.now(); S._loopTiming.accumulator = 0; S.lastFpsT = performance.now(); syncPlaybackUI(); }
+    else if (S._wasRunning) { S._wasRunning = false; S.running = true; S._loopTiming.lastTime = performance.now(); S._loopTiming.accumulator = 0; S.lastFpsT = performance.now(); syncPlaybackUI(); }
   });
 }
 
@@ -2504,7 +2504,7 @@ function setMultiMode(on) {
   ['btn-multiselect', 'm-btn-multi'].forEach(id => { $(id).classList.toggle('toggled', on); $(id).classList.toggle('active', on); $(id).setAttribute('aria-pressed', on); });
   toast(on ? '多选模式：点选叠加、空白拖拽框选' : '已退出多选模式', 'info');
 }
-function togglePlay() { S.running = !S.running; if (S.running) { S._loopTiming.lastTime = performance.now(); S._loopTiming.accumulator = 0; } syncPlaybackUI(); }
+function togglePlay() { S.running = !S.running; S._wasRunning = S.running; if (S.running) { S._loopTiming.lastTime = performance.now(); S._loopTiming.accumulator = 0; } syncPlaybackUI(); }
 function singleStep() { if (!S.running) { stepPhysics(); } }
 
 /* ---------------- D1/D3/D5：弹出菜单统一管理（文件/更多/创建▾/⋯，互斥开合） ---------------- */
@@ -5509,7 +5509,7 @@ else boot();
 
 })();
 </script>
-<script src="mcp-bridge.js?v=8"></script>
+<script src="mcp-bridge.js?v=9"></script>
 <script src="agent-lab.js?v=3"></script>
 </body>
 </html>

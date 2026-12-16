@@ -18,7 +18,7 @@ test('页面加载 agent-lab.js 并提供 AI 老师入口', () => {
   assert.ok(html.includes('agent-lab.js?v=3'));
   assert.ok(html.includes('id="btn-agent"'));
   assert.ok(html.includes('>AI 老师</span>'));
-  assert.ok(html.includes('mcp-bridge.js?v=8'));
+  assert.ok(/mcp-bridge\.js\?v=\d+/.test(html), '引入 mcp-bridge.js（带缓存版本号）');
 });
 test('agent-lab.js 语法可编译，暴露完整公共 API', () => {
   new Function(agent);

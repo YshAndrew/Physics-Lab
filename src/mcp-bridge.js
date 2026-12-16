@@ -582,6 +582,7 @@
         var al = window.AgentLab;
         if (!al) throw new Error('页面缺少 AgentLab 聊天组件，请刷新页面');
         var p2 = PL();
+        try { p2.setPaused(true); } catch (e) {} // 讲解/提问期间冻结仿真，避免物块飞走
         annotations.length = 0; highlights.clear();
         if (Array.isArray(a.annotations)) { al.clearAnnotations(); a.annotations.forEach(function (x) { al.annotate({ bodyId: x.bodyId != null ? x.bodyId : undefined, x: x.x, y: x.y, text: x.text, color: x.color, offsetX: x.offsetX, offsetY: x.offsetY }); }); }
         if (Array.isArray(a.highlights)) { al.clearHighlights(); a.highlights.forEach(function (h) { al.highlight(h); }); }
@@ -618,6 +619,7 @@
       case 'ask_user': {
         var al2 = window.AgentLab;
         if (!al2) throw new Error('页面缺少 AgentLab 聊天组件，请刷新页面');
+        try { PL().setPaused(true); } catch (e) {}
         if (a.message) { al2.open(); al2.say('teacher', a.message, { open: true }); }
         var ans3 = await al2.ask({ question: a.question, options: a.options, allowText: a.allowText !== false, timeoutMs: a.timeoutMs || 180000 });
         return { delivered: true, mode: 'browser', action: ans3.action, text: ans3.text || '', index: ans3.index == null ? null : ans3.index };
