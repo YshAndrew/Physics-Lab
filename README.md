@@ -67,11 +67,16 @@ cd src && python3 -m http.server 8765 && open http://localhost:8765/selftest.htm
 src/           应用（index.html、lab-core.js、mcp-bridge.js、agent-lab.js、theme.js、selftest.html…）
 mcp/           MCP server（server.mjs）+ README + 配置示例
 tests/         Node 回归测试（npm test）
+data/          物理题库（physics-bank/：错题 JSON、题库页面 index.html、可加载场景）
 docs/          API / 验收 / 用户测试 / 演示脚本 / 优化清单 / 答辩
 examples/      插件示例（Node / 浏览器）
 DEV_GUIDE.md   开发指导、Matter 坑、攻坚记录（贡献者必读）
 CHANGELOG.md   版本记录
 ```
+
+## 物理题库
+
+`data/physics-bank/`：高一物理错题（牛顿运动定律与摩擦 · 板块模型 / 连接体，M#102–M#108），含题干、正解、易错点、错因；`index.html` 可搜索浏览（内联数据可直接打开），`mistakes-physics.json` 供程序读取，部分题目附 `*-scene.json`（schema v2，可经 MCP `load {scene}` 或 `load_scene` 载入画布讲解）。
 
 ## 文档
 

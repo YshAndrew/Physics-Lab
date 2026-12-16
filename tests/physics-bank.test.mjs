@@ -1,0 +1,24 @@
+// 物理题库数据校验：JSON 结构、题目字段完整、场景可反序列化
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Matter from 'matter-js';
+import LabCore from '../src/lab-core.js';
+LabCore.bindMatter(Matter);
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const dir = path.join(root, 'data', 'physics-bank');
+let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; console.log('  ✓', m); };
+console.log('物理题库校验');
+const bank = JSON.parse(fs.readFileSync(path.join(dir, 'mistakes-physics.json'), 'utf8'));
+ok(bank.subject === '物理' && Array.isArray(bank.items) && bank.items.length === bank.count && bank.count >= 7, '题库 JSON 合法，共 ' + bank.count + ' 题');
+ok(bank.items.every(it => it.id && it.title && it.stem && it.answer && it.trap && it.errorType), '每题都有 id/title/stem/answer/trap/errorType');
+ok(bank.items.some(it => it.id === 'M#104' && it.scene === 'M104-scene.json'), 'M#104 关联了可加载场景');
+const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+ok(html.includes('物理题库') && html.includes('window.__BANK__'), '题库页面内联数据（file:// 可打开）');
+const sc = JSON.parse(fs.readFileSync(path.join(dir, 'M104-scene.json'), 'utf8')).scene;
+const e = Matter.Engine.create();
+LabCore.deserializeScene(Matter, e, sc);
+const labels = Matter.Composite.allBodies(e.world).map(b => b.label);
+ok(labels.includes('木板A 2kg') && labels.includes('物块B 1kg'), 'M104 场景反序列化含 木板A / 物块B');
+console.log(`\n${n} 项全部通过`);
