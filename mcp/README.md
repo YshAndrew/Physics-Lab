@@ -40,14 +40,14 @@ AI 讲题只需记 **11 个工具**：单位统一 SI、**x 向右、y 向上为
 | tool | 作用 | 常用参数 |
 |---|---|---|
 | `page` | 看/开页面 | `{}`；`{open:true}` 自动打开并等待接管 |
-| `catalog` | 列题库：预设/模板/关系函数 | `{what?:"presets"\|"templates"\|"relations"}` |
-| `load` | 一键加载（自动识别 preset/template/scene） | `{id}`、`{id,params}`、`{scene}`；模板附 `problem/steps`；默认不回传整段 scene |
-| `state` | 精简状态（物体/暂停/聊天/覆盖层） | `{}`；`{full:true}` 返回完整 scene |
+| `catalog` | 列题库：预设/模板/关系函数/错题题库 | `{what?:"presets"\|"templates"\|"relations"\|"bank"}`；bank 返回 `id/title/topic/hasScene` |
+| `load` | 一键加载（自动识别 preset/template/bank/scene） | `{id}`、`{id,params}`、`{id:"M#104"}`、`{scene}`；模板附 `problem/steps`；bank 附 `bank:{id,title,stem,answer,trap,errorType}` + `problem/answer/trap`；默认不回传整段 scene |
+| `state` | 精简状态（物体/暂停/聊天/覆盖层） | `{}`；`{full:true}` 返回完整 scene；页面模式下 `chat.voice` 原样保留（ttsAvailable/ttsOn/speaking/asrAvailable/listening），并附 `chat.ttsOn` / `chat.listening` |
 | `advance` | 推进/播放/暂停 | `{ms,speed?}`、`{steps}`、`{play:true\|false}` 三选一 |
 | `inspect` | 受力 + 运动学 + 合力 `sumF` | `{body?, what?:"both"\|"forces"\|"kinematics"}` |
-| `apply` | 恒力 / 初速度 / 理想化开关 | `{body?, force:{x,y}N, velocity:{vx,vy}, ideal:{frictionless?,airDrag?}}` |
+| `apply` | 恒力 / 初速度 / 理想化开关（支持批量） | 单个 `{body?, force:{x,y}N, velocity:{vx,vy}, ideal:{frictionless?,airDrag?}}`；批量 `{ops:[{body, force?:{x,y}, velocity?:{vx,vy}}, …]}`，可与单个 body/force/velocity/ideal 混用，`applied.ops` 逐项回执 |
 | `curve` | 关系函数点列 | `{id, params?, n?}`（默认 60 点） |
-| `teach` | 一个教学节拍（= teach_step 简化入口） | 消息+标注+高亮+聚焦+`runMs`动画+`askQuestion/askOptions` 阻塞提问；所有 `bodyId` 模糊匹配 |
+| `teach` | 一个教学节拍（= teach_step 简化入口） | 消息+标注+高亮+聚焦+`runMs`动画+阻塞提问；`ask:{question, options?}` 与其快捷字段 `askQuestion/askOptions` 等价；所有 `bodyId` 模糊匹配 |
 | `ask` | 聊天面板提问并阻塞 | `{question, options?, timeoutMs?}` |
 | `build_scene` | 声明式自建场景（box/ball/ramp/pulley/绳/滑轮/地面） | `{bodies:[…], ground?, pulleys?, ropes?, dryRun?}`，米、y 向上，建完即加载并暂停 |
 
@@ -66,6 +66,10 @@ build_scene {bodies:[{type:"box",label:"板A",w:4,h:0.3,mass:2},
 ```
 
 `build_scene` 补充：`type` 还可为 `ramp`（`width/height/side:"left"|"right"`）、`pulley`（`r`）；物体可带 `vx,vy`（m/s）、`force:{x,y}`（N）、`mass`、`friction`、`angleDeg`、`static`；`ground` 默认光滑（`{friction:0.2}` 可改，`false` 关闭）；`knownLabels:[{text,x,y}]` 标已知量。
+
+**错题题库（bank）直连**：`catalog {what:"bank"}` → `[{id,title,topic,hasScene}]`；`load {id:"M#104"}` 自动读取 `data/physics-bank/M104-scene.json`（按 server.mjs 位置解析，任意 cwd 可用），返回 `bank:{id,title,stem,answer,trap,errorType}`、`problem`（=stem）、`answer`、`trap`、`errorType`、`steps` 及加载后的精简状态（暂停）。无关联 scene 的 bank 题返回 `kind:"bank", loaded:false, scene:null` 和同一份题干/答案/易错点，**不会**改动当前场景。M#104 场景按题库条件校准：`g=10`、A 等效恒力 6N、B −5N；60Hz 仿真 60 步相对位移约 3.93m（半隐式积分误差），解析解 4.0m。
+
+**简化层小贴士**：`apply {ops:[…]}` 可一次给多个物体设恒力/初速度（不用多次调用）；`load` / `load_scene` 会恢复场景自带的 `gravity`（自定义 g 如 `build_scene {gravity:10}` 不再被重置为 9.81）；`inspect` 的 `vx/ax` 与 x 同向（向右为正），`vy/ay` 已翻成 y 向上为正（向下为负）；`teach` 的 `action.force` 的 `fx/fy` 同样 y 向上为正（服务端换算成 Matter y 向下后交给 teach_step）。
 
 ## 完整工具清单（40 个 = 简化层 11 + 原有 29，均可用）
 

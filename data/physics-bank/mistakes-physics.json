@@ -40,7 +40,7 @@
       "errorType": "方法缺失",
       "status": "待重做",
       "source": "用户图片第4题",
-      "hasScene": false,
+      "hasScene": true,
       "scene": "M104-scene.json"
     },
     {

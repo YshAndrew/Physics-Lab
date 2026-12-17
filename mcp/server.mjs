@@ -23,6 +23,8 @@ const STEP = 1000 / 60;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SRC_DIR = path.resolve(__dirname, '..', 'src');
+const BANK_DIR = path.resolve(__dirname, '..', 'data', 'physics-bank');
+const BANK_FILE = path.join(BANK_DIR, 'mistakes-physics.json');
 
 const engine = Engine.create();
 engine.gravity.y = 1; engine.positionIterations = 10; engine.velocityIterations = 8;
@@ -56,12 +58,34 @@ function setFrictionless(on) {
 const scene = () => LabCore.serializeScene(engine, { airDrag, frictionless });
 const text = (o) => ({ content: [{ type: 'text', text: typeof o === 'string' ? o : JSON.stringify(o) }] });
 
+/* 题库读取：一律按 server.mjs 自身位置解析，因此从任意 cwd 启动都找得到 data/physics-bank */
+function readBankItems() {
+  try {
+    const data = JSON.parse(fs.readFileSync(BANK_FILE, 'utf8'));
+    return Array.isArray(data.items) ? data.items : [];
+  } catch (e) {
+    process.stderr.write('[physics-lab-mcp] read physics bank failed: ' + e.message + '\n');
+    return [];
+  }
+}
+function bankSceneFile(it) {
+  if (!it || typeof it.scene !== 'string' || !it.scene.trim()) return null;
+  const fp = path.resolve(BANK_DIR, it.scene);
+  if (fp !== BANK_DIR && !fp.startsWith(BANK_DIR + path.sep)) return null; // 不越出题库目录
+  try { return fs.statSync(fp).isFile() ? fp : null; } catch (e) { return null; }
+}
+function bankBrief(it) {
+  return { id: it.id, title: it.title, topic: it.topic, hasScene: !!bankSceneFile(it) };
+}
+function bankPayload(it) {
+  return { id: it.id, title: it.title, stem: it.stem, answer: it.answer, trap: it.trap, errorType: it.errorType };
+}
+
 /* 把页面回传的场景同步到 headless 影子引擎：页面断开后兜底仍与最后画布状态一致 */
 function syncHeadless(sc) {
   try {
     Composite.clear(engine.world, false);
     LabCore.deserializeScene(Matter, engine, sc);
-    engine.gravity.y = 1;
     if (sc.extra && sc.extra.airDrag) airDrag = { on: !!sc.extra.airDrag.on, k: sc.extra.airDrag.k != null ? sc.extra.airDrag.k : 0.5, model: sc.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear' };
     if (sc.extra && sc.extra.frictionless != null) frictionless = !!sc.extra.frictionless;
   } catch (e) { process.stderr.write('[physics-lab-mcp] syncHeadless failed: ' + e.message + '\n'); }
@@ -101,13 +125,13 @@ const TOOLS = [
   /* ================= 简化调用层（推荐 AI 优先使用这一组；旧工具全部保留兼容） ================= */
   { name: 'page', description: '【简化·推荐】浏览器页面状态/打开：不传参=查看页面是否连接/可见/URL；{open:true} 未连接时自动打开页面并等待接管；{dryRun:true} 只返回 URL。', inputSchema: { type: 'object', properties: { open: { type: 'boolean' }, force: { type: 'boolean' }, dryRun: { type: 'boolean' }, waitMs: { type: 'number' } } } },
   { name: 'state', description: '【简化·推荐】读取当前精简状态：物体列表（位置 米，x 向右、y 向上为正；速度/加速度同为 y 向上）、是否暂停、聊天/等待回答、覆盖层计数；{all:true} 含绳链节；{full:true} 返回完整 scene。', inputSchema: { type: 'object', properties: { all: { type: 'boolean' }, full: { type: 'boolean' } } } },
-  { name: 'catalog', description: '【简化·推荐】列出可用题库：预设 presets、参数化模板 templates（含参数表）、关系函数 relations。load 的 id 从这里取。', inputSchema: { type: 'object', properties: { what: { type: 'string', enum: ['all', 'presets', 'templates', 'relations'] } } } },
-  { name: 'load', description: '【简化·推荐】一步加载场景并返回加载后的精简状态（新 id/label + 是否暂停）。自动识别 id 属于预设还是模板（来自 catalog），或传 scene（schema v2 / build_scene 生成）。模板会附带 problem 与 steps 讲解。加载后默认暂停，用 advance 推进。', inputSchema: { type: 'object', properties: { id: { type: 'string' }, kind: { type: 'string', enum: ['preset', 'template', 'scene'] }, params: { type: 'object' }, scene: { type: 'object' }, returnScene: { type: 'boolean' }, keepOverlays: { type: 'boolean' } } } },
+  { name: 'catalog', description: '【简化·推荐】列出可用题库：预设 presets、参数化模板 templates（含参数表）、关系函数 relations、错题题库 bank（id/title/topic/hasScene）。load 的 id 从这里取（带 scene 的 bank 题如 M#104 可直接 load {id:"M#104"}）。', inputSchema: { type: 'object', properties: { what: { type: 'string', enum: ['all', 'presets', 'templates', 'relations', 'bank'] } } } },
+  { name: 'load', description: '【简化·推荐】一步加载场景并返回加载后的精简状态（新 id/label + 是否暂停）。自动识别 id 属于预设、模板还是错题题库 bank（来自 catalog；如 M#104），或传 scene（schema v2 / build_scene 生成）。模板附 problem 与 steps；bank 附 bank{id,title,stem,answer,trap,errorType} 与 problem/answer/trap，无 scene 的 bank 题返回 scene:null（不加载场景）。加载后默认暂停，用 advance 推进。', inputSchema: { type: 'object', properties: { id: { type: 'string' }, kind: { type: 'string', enum: ['preset', 'template', 'scene', 'bank'] }, params: { type: 'object' }, scene: { type: 'object' }, returnScene: { type: 'boolean' }, keepOverlays: { type: 'boolean' } } } },
   { name: 'advance', description: '【简化·推荐】推进仿真并返回推进后的精简状态：{ms} 按毫秒播放（speed 0.1~4 可慢放，如 0.5）；{steps} 按 60Hz 步数；{play:true|false} 播放/暂停。三选一。', inputSchema: { type: 'object', properties: { ms: { type: 'number' }, steps: { type: 'number' }, speed: { type: 'number' }, play: { type: 'boolean' } } } },
   { name: 'inspect', description: '【简化·推荐】查询受力与运动学（统一 SI：位置 m、速度 m/s、加速度 m/s²、力 N；x 向右、y 向上为正）。body 可为完整 label、id 或唯一子串（如 "B"、"木板"）；不传 body 返回所有物体运动状态。what: both(默认)/forces/kinematics；附 sumF 合力。', inputSchema: { type: 'object', properties: { body: { type: 'string' }, what: { type: 'string', enum: ['both', 'forces', 'kinematics'] } } } },
-  { name: 'apply', description: '【简化·推荐】施加恒力/设初速度/理想化开关（可同时多项）：force:{x,y} N（x 向右、y 向上为正）；velocity:{vx,vy} m/s（y 向上为正）；ideal:{frictionless?:bool, airDrag?:{on,k?,model?}}。返回执行后的精简状态。', inputSchema: { type: 'object', properties: { body: { type: 'string' }, force: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } }, velocity: { type: 'object', properties: { vx: { type: 'number' }, vy: { type: 'number' } } }, ideal: { type: 'object', properties: { frictionless: { type: 'boolean' }, airDrag: { type: 'object' } } } } } },
+  { name: 'apply', description: '【简化·推荐】施加恒力/设初速度/理想化开关（可同时多项）：单个 {body, force:{x,y} N, velocity:{vx,vy} m/s}；多物体批量 ops:[{body, force?{x,y}, velocity?{vx,vy}}]（一次调用可批量，且可与 body/force/velocity/ideal 混用）；ideal:{frictionless?:bool, airDrag?:{on,k?,model?}}。x 向右、y 向上为正。返回 applied（批量时 applied.ops 按顺序列出每个物体）+ 执行后状态。', inputSchema: { type: 'object', properties: { body: { type: 'string' }, force: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } }, velocity: { type: 'object', properties: { vx: { type: 'number' }, vy: { type: 'number' } } }, ops: { type: 'array', items: { type: 'object', properties: { body: { type: 'string' }, force: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } }, velocity: { type: 'object', properties: { vx: { type: 'number' }, vy: { type: 'number' } } } }, required: ['body'] } }, ideal: { type: 'object', properties: { frictionless: { type: 'boolean' }, airDrag: { type: 'object' } } } } } },
   { name: 'curve', description: '【简化·推荐】取关系函数曲线点列（a–F、v–t 等），id 见 catalog.relations；默认 60 点，坐标保留 3 位小数。', inputSchema: { type: 'object', properties: { id: { type: 'string' }, params: { type: 'object' }, n: { type: 'number' } }, required: ['id'] } },
-  { name: 'teach', description: '【简化·推荐·讲题首选】= teach_step 的简化入口（参数相同），但所有物体引用 annotations[].bodyId、highlights[].bodyId、focus.bodyId、action.force.bodyId、action.select 都支持模糊匹配（唯一子串 / 中文 label / id 都可，自动解析成正确 label）。一次调用 = 一个教学节拍：老师消息 + 标注 + 高亮 + 聚焦 + 可选 action(force/run) + 可选 ask 阻塞等学生回答。注意：每次会清空上一步的标注/高亮（不传即清空）。快捷字段：runMs/runSpeed 等价 action.run；askQuestion/askOptions 等价 ask。', inputSchema: { type: 'object', properties: { title: { type: 'string' }, text: { type: 'string' }, message: { type: 'string' }, step: { type: 'number' }, total: { type: 'number' }, chat: { type: 'boolean' }, annotations: { type: 'array', items: { type: 'object' } }, highlights: { type: 'array', items: { type: 'object' } }, focus: { type: 'object' }, action: { type: 'object' }, ask: { type: 'object' }, askAt: { type: 'string', enum: ['before', 'after'] }, runMs: { type: 'number' }, runSpeed: { type: 'number' }, askQuestion: { type: 'string' }, askOptions: { type: 'array', items: { type: 'string' } }, explain: { type: 'boolean' } }, required: ['text'] } },
+  { name: 'teach', description: '【简化·推荐·讲题首选】= teach_step 的简化入口（参数相同），但所有物体引用 annotations[].bodyId、highlights[].bodyId、focus.bodyId、action.force.bodyId、action.select 都支持模糊匹配（唯一子串 / 中文 label / id 都可，自动解析成正确 label）。一次调用 = 一个教学节拍：老师消息 + 标注 + 高亮 + 聚焦 + 可选 action(force/run)（action.force: {bodyId,fx,fy}，单位 N，x 右 y 上，已换算成底层坐标） + 可选 ask 阻塞等学生回答。注意：每次会清空上一步的标注/高亮（不传即清空）。快捷字段：runMs/runSpeed 等价 action.run；askQuestion/askOptions 等价 ask。', inputSchema: { type: 'object', properties: { title: { type: 'string' }, text: { type: 'string' }, message: { type: 'string' }, step: { type: 'number' }, total: { type: 'number' }, chat: { type: 'boolean' }, annotations: { type: 'array', items: { type: 'object' } }, highlights: { type: 'array', items: { type: 'object' } }, focus: { type: 'object' }, action: { type: 'object' }, ask: { type: 'object' }, askAt: { type: 'string', enum: ['before', 'after'] }, runMs: { type: 'number' }, runSpeed: { type: 'number' }, askQuestion: { type: 'string' }, askOptions: { type: 'array', items: { type: 'string' } }, explain: { type: 'boolean' } }, required: ['text'] } },
   { name: 'ask', description: '【简化·推荐】在网页聊天面板向学生提问并阻塞等待：{question, options?, allowText?, timeoutMs?, message?}（q / opts 为别名）。返回 {action, text, index}。', inputSchema: { type: 'object', properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, allowText: { type: 'boolean' }, timeoutMs: { type: 'number' }, message: { type: 'string' } }, required: ['question'] } },
   { name: 'build_scene', description: '【简化·推荐】用声明式 JSON 自建场景（适合题库自建：板块、传送带、连接体、斜面等）。坐标单位统一为米，x 向右、y 向上为正（y=高度，地面在 y=0，可省略由尺寸自动落地）。bodies: [{type:"box"|"ball"|"ramp"|"pulley", label?, x?, y?, w/h（box，米）, r（ball 半径，米）, width/height（ramp，米）, side?:"left"(默认，高端在左向右下倾斜)|"right", mass?（kg，默认1）, friction?, static?, angleDeg?, vx?, vy?（m/s）, force?:{x,y}（N，y 向上）}]; ground 默认光滑（ground:{friction:0.2} 可改，ground:false 关闭）；pulleys:[{pulley?, a:"label", b:"label"}]；ropes:[{a:"label", aOffset?:[dx,dy] 米, b?:"label", bOffset?, end?:[x,y], segLen?, density?, stiffness?, damping?}]; knownLabels:[{text,x,y}]。默认建完即加载并暂停（dryRun:true 只生成不加载）。', inputSchema: { type: 'object', properties: { gravity: { type: 'number' }, ground: { type: 'object' }, bodies: { type: 'array', items: { type: 'object' } }, pulleys: { type: 'array', items: { type: 'object' } }, ropes: { type: 'array', items: { type: 'object' } }, knownLabels: { type: 'array', items: { type: 'object' } }, dryRun: { type: 'boolean' } }, required: ['bodies'] } },
 ];
@@ -268,7 +292,7 @@ function handleHttp(req, res) {
         bridge.clients.set(cid, cur);
       }
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ ok: true, active: take, server: 'physics-lab', version: '3.27.0-bridge', pending: bridge.queue.length }));
+      res.end(JSON.stringify({ ok: true, active: take, server: 'physics-lab', version: '3.28.0-bridge', pending: bridge.queue.length }));
       return;
     }
     if (pn === '/bridge/next' && req.method === 'GET') {
@@ -474,8 +498,7 @@ async function callTool(name, a) {
     case 'load_scene': {
       if (!a.scene || typeof a.scene !== 'object' || !Array.isArray(a.scene.bodies)) throw new Error('load_scene 需要 scene 对象（schema v2，含 bodies 数组）');
       Composite.clear(engine.world, false);
-      LabCore.deserializeScene(Matter, engine, a.scene);
-      engine.gravity.y = 1;
+      LabCore.deserializeScene(Matter, engine, a.scene); // 同时恢复 scene.gravity：自定义 g 的场景不能被重置成 9.81
       if (a.scene.extra && a.scene.extra.airDrag) airDrag = { on: !!a.scene.extra.airDrag.on, k: a.scene.extra.airDrag.k != null ? a.scene.extra.airDrag.k : 0.5, model: a.scene.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear' };
       if (a.scene.extra && a.scene.extra.frictionless != null) frictionless = !!a.scene.extra.frictionless;
       return text(scene());
@@ -537,7 +560,16 @@ function condenseBodies(st, opts) {
 }
 function stateFromRaw(st, opts) {
   const out = { ok: true, mode: st.mode || nowMode(), paused: st.paused != null ? !!st.paused : true, bodies: condenseBodies(st, opts) };
-  if (st.chat && (st.chat.available !== false)) out.chat = { open: !!st.chat.open, awaitingStudent: !!st.chat.awaitingStudent, pendingQuestion: st.chat.pendingQuestion || null };
+  if (st.chat && (st.chat.available !== false)) {
+    const chat = { open: !!st.chat.open, awaitingStudent: !!st.chat.awaitingStudent, pendingQuestion: st.chat.pendingQuestion || null };
+    // 页面 AgentLab.getState().chat 的语音能力（ttsAvailable/ttsOn/speaking/asrAvailable/listening）原样保留
+    if (st.chat.voice && typeof st.chat.voice === 'object') {
+      chat.voice = st.chat.voice;
+      if (st.chat.voice.ttsOn != null) chat.ttsOn = !!st.chat.voice.ttsOn;
+      if (st.chat.voice.listening != null) chat.listening = !!st.chat.voice.listening;
+    }
+    out.chat = chat;
+  }
   if (st.overlays) out.overlays = st.overlays;
   return out;
 }
@@ -586,7 +618,8 @@ async function callSimpleTool(name, a) {
     if (what === 'all' || what === 'presets') out.presets = LabCore.PRESETS.map(p => ({ id: p.id, name: p.name, desc: p.desc }));
     if (what === 'all' || what === 'templates') out.templates = LabCore.TEMPLATES.map(t => ({ id: t.id, name: t.name, desc: t.desc, params: (t.params || []).map(x => ({ key: x.key, label: x.label, unit: x.unit, def: x.def, min: x.min, max: x.max })) }));
     if (what === 'all' || what === 'relations') out.relations = LabCore.RELATIONS.map(r => ({ id: r.id, name: r.name, formula: r.formula }));
-    out.tip = 'load {id:"..."} 可直接用上面的 preset/template id；自建场景用 build_scene';
+    if (what === 'all' || what === 'bank') out.bank = readBankItems().map(bankBrief);
+    out.tip = 'load {id:"..."} 可直接用上面的 preset/template/bank id（如 M#104）；自建场景用 build_scene';
     return text(out);
   }
   if (name === 'load') {
@@ -595,6 +628,7 @@ async function callSimpleTool(name, a) {
     else if (!kind) {
       if (id && LabCore.PRESETS.some(p => p.id === id)) kind = 'preset';
       else if (id && LabCore.TEMPLATES.some(t => t.id === id)) kind = 'template';
+      else if (id && readBankItems().some(it => it.id === id)) kind = 'bank';
     }
     if (kind === 'preset') {
       const def = LabCore.PRESETS.find(p => p.id === id);
@@ -609,6 +643,26 @@ async function callSimpleTool(name, a) {
     } else if (kind === 'scene') {
       if (!a.scene || !Array.isArray(a.scene.bodies)) throw new Error('load {scene} 需要含 bodies 的 schema v2 场景（可用 build_scene 生成）');
       sc = respData(await callTool('load_scene', { scene: a.scene, ...(a.keepOverlays ? { keepOverlays: true } : {}) }));
+    } else if (kind === 'bank') {
+      const items = readBankItems();
+      const it = items.find(x => x.id === id);
+      if (!it) throw new Error('未知题库题 id: ' + id + '；可用：' + (items.map(x => x.id).join(', ') || '（题库为空）'));
+      meta.bank = bankPayload(it);
+      meta.title = it.title; meta.topic = it.topic; meta.problem = it.stem;
+      meta.answer = it.answer; meta.trap = it.trap; meta.errorType = it.errorType;
+      meta.steps = ['答案：' + it.answer, '易错点：' + it.trap, '错因：' + it.errorType];
+      const fp = bankSceneFile(it);
+      if (!fp) {
+        const out = Object.assign({ ok: true, mode: nowMode(), kind: 'bank', id, loaded: false, scene: null }, meta, { note: '题库题 ' + id + ' 暂无关联可加载场景（scene:null），未加载场景；可用 build_scene 自建场景，或 load {scene} 传入。' });
+        return text(out);
+      }
+      let fileData;
+      try { fileData = JSON.parse(fs.readFileSync(fp, 'utf8')); } catch (e) { throw new Error('题库场景文件读取失败（' + path.basename(fp) + '）: ' + e.message); }
+      const sd = fileData && fileData.scene ? fileData.scene : fileData;
+      if (!sd || !Array.isArray(sd.bodies)) throw new Error('题库场景文件缺少有效 scene（' + path.basename(fp) + '）');
+      sc = respData(await callTool('load_scene', { scene: sd, ...(a.keepOverlays ? { keepOverlays: true } : {}) }));
+      meta.sceneFile = path.basename(fp); meta.loaded = true;
+      if (fileData && typeof fileData.note === 'string') meta.sceneNote = fileData.note;
     } else {
       throw new Error('无法识别要加载的对象：给 id（见 catalog）或 scene 对象；自建场景用 build_scene');
     }
@@ -653,7 +707,8 @@ async function callSimpleTool(name, a) {
     const out = { ok: true, mode: st.mode || nowMode(), body: { id: hit.id, label: hit.label } };
     if (what === 'both' || what === 'forces' || what === 'kinematics' || what === 'kin') {
       const k = respData(await callTool('get_kinematics', { bodyId: String(hit.id) }));
-      out.kinematics = { x: hit.raw.x, y: hit.raw.y, vx: r3(-k.vx), vy: r3(-k.vy), speed: r3(k.speed), ax: r3(-k.ax), ay: r3(-k.ay), a: r3(k.aMag), ke: r3(k.ke) };
+      // 统一坐标 x 向右、y 向上为正：Matter 的 x 与统一坐标同向（vx/ax 不能再取负），只有 y 分量需要取负；speed/a 是模长不取负。
+      out.kinematics = { x: hit.raw.x, y: hit.raw.y, vx: r3(k.vx), vy: r3(-k.vy), speed: r3(k.speed), ax: r3(k.ax), ay: r3(-k.ay), a: r3(k.aMag), ke: r3(k.ke) };
     }
     if (what === 'both' || what === 'forces') {
       const fs = respData(await callTool('query_forces', { bodyId: String(hit.id) }));
@@ -672,6 +727,31 @@ async function callSimpleTool(name, a) {
     const st = await fetchState();
     const list = stateList(st);
     const applied = {};
+    if (a.ops != null && !Array.isArray(a.ops)) throw new Error('apply.ops 需为数组：[{body, force?:{x,y}, velocity?:{vx,vy}}]');
+    if (Array.isArray(a.ops) && a.ops.length) {
+      const done = [];
+      for (let i = 0; i < a.ops.length; i++) {
+        const op = a.ops[i] || {};
+        if (op.body == null) throw new Error('apply.ops[' + i + '] 缺少 body（label / id / 唯一子串）；可用：' + list.map(b => b.label).join(' / '));
+        if (op.force == null && op.velocity == null) throw new Error('apply.ops[' + i + '] 需要 force{x,y} 或 velocity{vx,vy} 之一');
+        const h = resolveSelector(op.body, list);
+        const item = { body: h.label, id: h.id };
+        if (op.force != null) {
+          const fx = +(op.force.x || 0), fy = +(op.force.y || 0);
+          respData(await callTool('apply_force', { bodyId: String(h.id), fx, fy: -fy }));
+          item.force = { x: fx, y: fy };
+        }
+        if (op.velocity != null) {
+          const vx = +(op.velocity.vx != null ? op.velocity.vx : (op.velocity.x || 0));
+          const vy = +(op.velocity.vy != null ? op.velocity.vy : (op.velocity.y || 0));
+          respData(await callTool('set_velocity', { bodyId: String(h.id), vx, vy: -vy }));
+          item.velocity = { vx, vy };
+        }
+        done.push(item);
+      }
+      applied.ops = done;
+      applied.count = done.length;
+    }
     const needBody = a.force != null || a.velocity != null;
     let hit = null;
     if (needBody) {
@@ -697,7 +777,7 @@ async function callSimpleTool(name, a) {
         applied.airDrag = (r && r.airDrag) || d;
       }
     }
-    if (!Object.keys(applied).length) throw new Error('apply 需要 force{x,y}、velocity{vx,vy} 或 ideal{frictionless?,airDrag?} 之一');
+    if (!Object.keys(applied).length) throw new Error('apply 需要 force{x,y}、velocity{vx,vy}、ops:[{body,force?,velocity?}] 或 ideal{frictionless?,airDrag?} 之一');
     const st2 = await fetchState();
     const out = Object.assign({ ok: true, applied }, stateFromRaw(st2));
     if (out.mode === 'headless') out.note = HEADLESS_NOTE;
@@ -729,6 +809,11 @@ async function callSimpleTool(name, a) {
       const list = stateList(st);
       sels.forEach(obj => { obj.bodyId = resolveSelector(obj.bodyId, list).label; });
       if (args2.action && args2.action.select != null) args2.action.select = resolveSelector(args2.action.select, list).label;
+    }
+    // 简化层统一 y 向上为正；teach_step 底层 action.force 仍按 Matter 世界坐标（y 向下），这里换算。
+    if (args2.action && args2.action.force) {
+      args2.action = Object.assign({}, args2.action, { force: Object.assign({}, args2.action.force) });
+      if (args2.action.force.fy != null) args2.action.force.fy = -(+args2.action.force.fy || 0);
     }
     const r = respData(await callTool('teach_step', args2));
     return text(r);
@@ -883,7 +968,7 @@ rl.on('line', line => {
   const { id, method, params } = msg;
   try {
     if (method === 'initialize') {
-      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.27.0' } });
+      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.28.0' } });
     } else if (method === 'notifications/initialized' || method === 'initialized') { /* no response */ }
     else if (method === 'ping') respond(id, {});
     else if (method === 'tools/list') respond(id, { tools: TOOLS });

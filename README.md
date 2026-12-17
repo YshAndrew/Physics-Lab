@@ -22,7 +22,7 @@ cd src && python3 -m http.server 8765 && open http://localhost:8765/selftest.htm
 - **绳与滑轮**：默认理想轻质不可伸长绳（题目口径）；张力色带/读数、绳材质（棉/橡皮/钢丝）、断裂阈值、剪断成两段、松弛垂坠渲染；理想定滑轮约束（两侧张力相等）；14 个教学预设含阿特伍德、斜面滑轮连接体、测 g、平衡条件等。
 - **运动学与图线**：实时数据面板（m/v/a/Eₖ/p/F合/h）、x–y 图（17 个量任选）、16 条关系函数扫描 + 9 类 Web Worker 仿真扫描（实测散点叠解析曲线、误差、CSV 导出）；实验报告导出 `.md/.html`（语义表格 + 截图 + 扫描对照）。
 - **参数化题目与自学**：4 个题目模板（斜面滑块 / 平抛 / 单摆 / 圆弧槽压力，填参数即生成场景 + 题面 + 分步讲解）；自测题、学习路径、课堂投影模式。
-- **AI 物理老师（网页内）**：右侧聊天面板「AI 老师」；**无 Key 可用**的互动课（传送带两阶段动力学、力矢量扫描），点选项/自由输入，答错先提示；可配 DeepSeek/OpenAI 兼容 Key 做自由问答 + 工具调用（`src/agent-lab.js`）。
+- **AI 物理老师（网页内）**：右侧聊天面板「AI 老师」；**无 Key 可用**的互动课（传送带两阶段动力学、力矢量扫描），点选项/自由输入，答错先提示；可配 DeepSeek/OpenAI 兼容 Key 做自由问答 + 工具调用（`src/agent-lab.js`）。支持 🔊 自动朗读与 🎤 语音输入（Web Speech API；Edge/Chrome，可调语速/音色）；打开 AI 老师时自动进入教学演示模式隐藏编辑面板，标注气泡自动避开物体与其他气泡。
 - **AI 一键教学 / 自学导师**：讲解场景、出同类题、纠错受力图，DeepSeek/OpenAI 兼容直连（Key 仅存浏览器本地）或本地规则兜底。
 - **交互与主题**：默认亮色（米白纸感）/暗色（`?theme=dark` 或 `LabTheme.toggle()`）；统一 Pointer Events（鼠标/触摸/触控笔）、移动端底部工具栏/属性面板/小地图；快捷键（空格播放、V/B/C/R/P/S/H/K 等）；可访问性（aria-label、toast aria-live）。
 
@@ -57,7 +57,7 @@ cd src && python3 -m http.server 8765 && open http://localhost:8765/selftest.htm
 
 浏览器打开 **`http://127.0.0.1:8765/`**（server 自带托管页面，顶部显示「🤖 MCP 已连接」）后，AI 的调用实时在页面画布执行（加载场景、播放、标注、高亮、聚焦、提问）；未开页面自动回退 headless 引擎（讲解类工具返回 `delivered:false`）。
 
-- **AI 首选 11 个简化层工具**（统一 SI、y 向上、body 支持模糊匹配、写操作直返精简状态）：`page / catalog / load / state / advance / inspect / apply / curve / teach / ask / build_scene`。
+- **AI 首选 11 个简化层工具**（统一 SI、y 向上、body 支持模糊匹配、写操作直返精简状态）：`page / catalog / load / state / advance / inspect / apply / curve / teach / ask / build_scene`。`apply` 可用 `ops:[…]` 批量改多个物体；`catalog` 支持 `bank` 题库，`load {id:"M#104"}` 直载题库场景与题面。
 - 细粒度工具（兼容）：预设/模板/场景加载、受力/运动学查询、恒力/初速度/理想化、关系曲线、绳参数、`teach_step / ask_user / get_state / open_page / bridge_info`、`explain / highlight / annotate / focus / set_paused` 等共 29 个。
 - 详见 **[mcp/README.md](mcp/README.md)**（配置、实时桥、工具表、最短教学流程、`build_scene` 字段）。
 
@@ -76,7 +76,7 @@ CHANGELOG.md   版本记录
 
 ## 物理题库
 
-`data/physics-bank/`：高一物理错题（牛顿运动定律与摩擦 · 板块模型 / 连接体，M#102–M#108），含题干、正解、易错点、错因；`index.html` 可搜索浏览（内联数据可直接打开），`mistakes-physics.json` 供程序读取，部分题目附 `*-scene.json`（schema v2，可经 MCP `load {scene}` 或 `load_scene` 载入画布讲解）。
+`data/physics-bank/`：高一物理错题（牛顿运动定律与摩擦 · 板块模型 / 连接体，M#102–M#108），含题干、正解、易错点、错因；`index.html` 可搜索浏览（内联数据可直接打开），`mistakes-physics.json` 供程序读取，部分题目附 `*-scene.json`（schema v2）。MCP 可直接 `catalog {what:"bank"}` 列题、`load {id:"M#104"}` 一键加载题面+场景+答案/易错点（也兼容 `load {scene}` / `load_scene`）。
 
 ## 文档
 

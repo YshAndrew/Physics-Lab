@@ -1254,8 +1254,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.27.0';
+const APP_VERSION = '3.28.0';
 const APP_CHANGELOG = {
+  '3.28.0': {
+    label: 'AI 老师语音对话 + 教学防遮挡 + 简化 MCP 再优化',
+    detail: '• 新增浏览器语音对话：🔊 自动朗读老师讲解（可调语速/音色），🎤 语音回答自动转文字并发送；支持逐条朗读、语音答题与错误降级提示（Edge/Chrome Web Speech API，需麦克风权限并联网）\n• 教学演示模式：打开 AI 老师时自动隐藏左侧编辑面板、物理设置、属性/数据面板与顶栏编辑按钮；标注气泡优先避开物体、提示框和其他气泡，有标注时隐藏重复的高亮文字标签，大幅减少遮挡\n• 简化 MCP：修 inspect 的 vx/ax 符号；apply 支持批量 ops；catalog 增加 bank 题库列表，load 支持直接 load M#104（自动读 scene，返回题面/答案/易错点）；M104 场景校准为 g=10、A 6N、B −5N；state 透传 voice 状态\n• 回归：AgentLab 契约、简化层、题库场景测试更新'
+  },
   '3.27.0': {
     label: 'MCP 简化调用层（11 个高层工具）',
     detail: '• 新增简化层工具：page / state / catalog / load / advance / inspect / apply / curve / teach / ask / build_scene（旧 29 个工具全部保留兼容）\n• 统一约定：位置/速度/加速度/力全部 SI 且 x 向右、y 向上为正；物体引用支持 label / id / 唯一子串，自动解析并列出候选\n• load/advance/apply/build_scene 直接返回动作后的精简状态；load 默认不回传整段 scene；模板附带 problem/steps\n• build_scene：声明式建场景（box/ball/ramp/pulley/绳/滑轮/地面/初速度/恒力/已知量标注），单位米、y 向上，建完即加载并暂停\n• 回归：Node 29 套件 + selftest 34/34',
@@ -5514,6 +5518,6 @@ else boot();
 })();
 </script>
 <script src="mcp-bridge.js?v=9"></script>
-<script src="agent-lab.js?v=3"></script>
+<script src="agent-lab.js?v=4"></script>
 </body>
 </html>

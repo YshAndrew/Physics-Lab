@@ -3,12 +3,15 @@
 if (typeof window === "undefined" || window.AgentLab) return;
 var STEP = 1000 / 60;
 var AI_STORE = "physics-lab-ai";
+var VOICE_STORE = "physics-lab-voice";
 var AL = {
   open: false, pendingAsk: null, epoch: 0, thinking: false, animating: false,
   lessonRunning: false, apiRunning: false, currentLesson: null, lastSummary: null,
   apiMessages: [], apiAbort: null, vector: null, quick: [],
   initialised: false
 };
+var VO = { on: false, rate: 1.05, voiceURI: "", speakingCount: 0, ttsAvailable: false, srAvailable: false };
+var recognition = null, asrListening = false, asrPrevInput = "", asrFinalText = "", asrError = "";
 var overlay = null, overlayCtx = null, panelEl = null, threadEl = null, inputEl = null;
 var quickEl = null, statusEl = null, sendBtn = null, settingsEl = null;
 var anns = [], hls = {}, hud = null, trail = [], geoCache = null;
@@ -87,6 +90,135 @@ function compactKin(b) {
 function alongOf(b) { var G = getGeo(); return ((b.position.x - G.A.x) * G.tt.x + (b.position.y - G.A.y) * G.tt.y) / G.PX; }
 function alongOfWorld(x, y) { var G = getGeo(); return ((x - G.A.x) * G.tt.x + (y - G.A.y) * G.tt.y) / G.PX; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function getSpeechSynth() { try { return (typeof window !== "undefined" && window.speechSynthesis) || null; } catch (e) { return null; } }
+function isTtsAvailable() { return !!(getSpeechSynth() && typeof window.SpeechSynthesisUtterance === "function"); }
+function getSRClass() { try { return window.SpeechRecognition || window.webkitSpeechRecognition || null; } catch (e) { return null; } }
+function loadVoiceCfg() {
+  try { var v = JSON.parse(localStorage.getItem(VOICE_STORE) || "{}"); VO.on = !!v.on; VO.rate = clamp(+(v.rate || 1.05), 0.75, 1.5); VO.voiceURI = v.voiceURI || ""; } catch (e) {}
+  VO.ttsAvailable = isTtsAvailable(); VO.srAvailable = !!getSRClass();
+}
+function saveVoiceCfg() { try { localStorage.setItem(VOICE_STORE, JSON.stringify({ on: !!VO.on, rate: VO.rate, voiceURI: VO.voiceURI || "" })); } catch (e) {} }
+function speechText(s) {
+  return String(s == null ? "" : s)
+    .replace(/\x60\x60\x60[\s\S]*?\x60\x60\x60/g, " ")
+    .replace(/\x60([^\x60]+)\x60/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/^\s*(?:[#•\-*])\s+/gm, "")
+    .replace(/_/g, " ")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+    .replace(/\s+/g, " ").trim();
+}
+function getVoicesSafe() { var ss = getSpeechSynth(); if (!ss || typeof ss.getVoices !== "function") return []; try { return ss.getVoices() || []; } catch (e) { return []; } }
+function pickVoice() {
+  var vs = getVoicesSafe(); if (!vs.length) return null;
+  if (VO.voiceURI) { var hit = vs.find(function (v) { return (v.voiceURI || v.name) === VO.voiceURI; }); if (hit) return hit; }
+  var zh = vs.filter(function (v) { return /^zh([-_]|$)/i.test(String(v.lang || "")); });
+  if (!zh.length) zh = vs;
+  var pref = /xiaoxiao|xiaoyi|yunxi|yunyang|huihui|yaoyao|tingting|meijia|xiaoshuang|自然|中文|普通话/i;
+  return zh.find(function (v) { return pref.test(v.name || "") && v.localService; }) || zh.find(function (v) { return pref.test(v.name || ""); }) || zh.find(function (v) { return v.localService; }) || zh[0] || null;
+}
+function updateVoiceOptions() {
+  var sel = $("agent-tts-voice"); if (!sel) return;
+  var vs = getVoicesSafe(), cur = VO.voiceURI || "";
+  sel.innerHTML = "";
+  var o = document.createElement("option"); o.value = ""; o.textContent = "自动选择中文语音"; sel.appendChild(o);
+  vs.forEach(function (v) { var val = v.voiceURI || v.name; if (!val) return; var op = document.createElement("option"); op.value = val; op.textContent = (v.name || "语音") + (v.lang ? " · " + v.lang : ""); sel.appendChild(op); });
+  var has = false; for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === cur) { has = true; break; }
+  sel.value = has ? cur : "";
+  if (!has) VO.voiceURI = "";
+}
+function updateVoiceUI() {
+  var btn = $("agent-tts"), mic = $("agent-mic"), chk = $("agent-tts-auto"), rate = $("agent-tts-rate");
+  if (btn) { btn.textContent = VO.on ? "🔊" : "🔇"; btn.classList.toggle("tts-on", VO.on); btn.classList.toggle("tts-busy", VO.speakingCount > 0); btn.setAttribute("aria-pressed", VO.on ? "true" : "false"); btn.title = VO.ttsAvailable ? (VO.on ? "自动朗读：开（点击关闭）" : "自动朗读：关（点击开启）") : "当前浏览器不支持语音朗读"; btn.disabled = !VO.ttsAvailable; }
+  if (chk) { chk.checked = VO.on; chk.disabled = !VO.ttsAvailable; }
+  if (rate) { rate.value = String(VO.rate); rate.disabled = !VO.ttsAvailable; }
+  if (mic) { mic.classList.toggle("listening", asrListening); mic.textContent = asrListening ? "⏹" : "🎤"; mic.setAttribute("aria-pressed", asrListening ? "true" : "false"); mic.title = asrListening ? "停止语音输入" : (VO.srAvailable ? "语音输入：点一下开始说话" : "当前浏览器不支持语音输入"); }
+}
+function stopSpeaking() { var ss = getSpeechSynth(); if (ss) { try { ss.cancel(); } catch (e) {} } VO.speakingCount = 0; updateVoiceUI(); }
+function speak(text, opts) {
+  opts = opts || {};
+  if (!isTtsAvailable()) { if (opts.manual) setStatus("当前浏览器不支持语音朗读。"); return false; }
+  if (!opts.force && !VO.on) return false;
+  var clean = speechText(text); if (!clean) return false;
+  var ss = getSpeechSynth(); if (!ss) return false;
+  if (opts.interrupt) { try { ss.cancel(); } catch (e) {} VO.speakingCount = 0; }
+  try {
+    var u = new window.SpeechSynthesisUtterance(clean);
+    u.lang = "zh-CN"; u.rate = VO.rate; u.pitch = 1;
+    var vv = pickVoice(); if (vv) u.voice = vv;
+    VO.speakingCount++;
+    u.onend = u.onerror = function () { VO.speakingCount = Math.max(0, VO.speakingCount - 1); updateVoiceUI(); };
+    ss.speak(u); updateVoiceUI(); return true;
+  } catch (e) { VO.speakingCount = Math.max(0, VO.speakingCount - 1); setStatus("朗读失败：" + e.message); return false; }
+}
+function setTtsOn(on, opts) {
+  on = !!on; opts = opts || {};
+  if (on && !isTtsAvailable()) { addMsg("sys", "当前浏览器不支持语音朗读。请使用 Edge / Chrome，或继续用文字。"); return false; }
+  VO.on = on; saveVoiceCfg(); updateVoiceUI();
+  if (!on) stopSpeaking(); else if (opts.speak) speak("自动朗读已开启。我会把老师接下来要说的话读出来。", { force: true, interrupt: true });
+  return true;
+}
+function toggleTts() {
+  if (!VO.ttsAvailable) { addMsg("sys", "当前浏览器不支持语音朗读。请使用 Edge / Chrome，或继续用文字。"); return; }
+  var on = !VO.on; setTtsOn(on);
+  if (on) { speak("自动朗读已开启。我会把老师接下来要说的话读出来。", { force: true, interrupt: true }); setStatus("🔊 自动朗读已开启"); }
+  else setStatus("🔇 自动朗读已关闭");
+  setTimeout(function () { if (statusEl && /自动朗读已/.test(statusEl.textContent || "")) setStatus(""); }, 2000);
+}
+function submitVoiceInput(text) {
+  text = String(text || "").trim(); if (!text) return;
+  if (inputEl && inputEl.disabled) { inputEl.value = text; setStatus("已转成文字，等老师说完再点发送"); return; }
+  handleUserText(text);
+}
+function startVoiceInput() {
+  if (asrListening) { stopVoiceInput(); return; }
+  var SR = getSRClass();
+  if (!SR) { addMsg("sys", "当前浏览器不支持语音识别。请用 Edge / Chrome 打开本页，或直接打字。"); return; }
+  if (!inputEl || inputEl.disabled) return;
+  if (!VO.on && isTtsAvailable()) { VO.on = true; saveVoiceCfg(); updateVoiceUI(); }
+  stopSpeaking();
+  asrPrevInput = inputEl.value || ""; asrFinalText = ""; asrError = "";
+  try {
+    recognition = new SR();
+    recognition.lang = "zh-CN"; recognition.interimResults = true; recognition.continuous = false; recognition.maxAlternatives = 1;
+  } catch (e) { recognition = null; addMsg("sys", "无法启动语音识别：" + e.message); return; }
+  recognition.onstart = function () { asrListening = true; updateVoiceUI(); setStatus("🎤 正在听… 请直接说出你的回答"); if (inputEl) inputEl.placeholder = "正在听你说话…"; };
+  recognition.onresult = function (ev) {
+    var interim = "", finalT = "";
+    try { for (var i = ev.resultIndex || 0; i < ev.results.length; i++) { var rr = ev.results[i], tr = (rr[0] && rr[0].transcript) || ""; if (rr.isFinal) finalT += tr; else interim += tr; } } catch (e) {}
+    if (finalT) asrFinalText += finalT;
+    var shown = (asrFinalText + interim).trim();
+    if (shown && inputEl) { inputEl.value = (asrPrevInput ? asrPrevInput + " " : "") + shown; try { inputEl.dispatchEvent(new Event("input")); } catch (e) {} }
+  };
+  recognition.onerror = function (ev) {
+    var code = (ev && ev.error) || "unknown";
+    var map = { "not-allowed": "麦克风权限被拒绝。请在浏览器地址栏允许麦克风，然后重试，或直接打字。", "service-not-allowed": "浏览器拒绝了语音识别服务。请检查站点权限或直接打字。", "audio-capture": "没有检测到麦克风。请接好麦克风后重试。", "network": "语音识别服务需要联网，当前网络不可用。", "no-speech": "没有听清，再点 🎤 说一次吧。", "language-not-supported": "当前浏览器不支持中文语音识别。" };
+    asrError = map[code] || ("语音识别出错：" + code);
+  };
+  recognition.onend = function () {
+    var finalT = asrFinalText.trim(), err = asrError;
+    asrListening = false; asrError = ""; recognition = null;
+    updateVoiceUI(); refreshComposer(); setStatus("");
+    if (finalT) { asrFinalText = ""; asrPrevInput = ""; if (inputEl) { inputEl.value = ""; inputEl.style.height = "auto"; } submitVoiceInput(finalT); }
+    else { if (inputEl) inputEl.value = asrPrevInput || ""; if (err) addMsg("sys", err); }
+  };
+  try { recognition.start(); asrListening = true; updateVoiceUI(); setStatus("🎤 正在打开麦克风…"); }
+  catch (e) { asrListening = false; recognition = null; updateVoiceUI(); addMsg("sys", "无法启动语音识别：" + e.message); }
+}
+function stopVoiceInput() {
+  if (!recognition) { asrListening = false; updateVoiceUI(); return; }
+  try { recognition.stop(); } catch (e) { try { recognition.abort(); } catch (e2) {} }
+  setStatus("正在结束语音输入…");
+}
+function abortVoiceInput() {
+  if (!recognition) { asrListening = false; updateVoiceUI(); return; }
+  asrFinalText = ""; asrError = "";
+  try { recognition.abort(); } catch (e) {}
+  asrListening = false; recognition = null; updateVoiceUI();
+  if (inputEl) inputEl.value = asrPrevInput || "";
+}
+function toggleVoiceInput() { if (asrListening) stopVoiceInput(); else startVoiceInput(); }
+
 function rrect(ctx, x, y, w, h, r) {
   ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
@@ -148,15 +280,32 @@ function overlayLoop() {
   var p = PL();
   if (!p || (!anns.length && !Object.keys(hls).length && !hud && trail.length < 2 && !AL.vector)) return;
   var pr = AL.open && panelEl ? panelEl.getBoundingClientRect() : null;
-  var safeLeft = w > 1100 ? 326 : 8;
-  var safeRight = pr ? pr.left - 10 : w - 8;
+  var teaching = AL.open && w > 900; /* body.agent-open 下隐藏左侧编辑面板，腾出讲解空间 */
+  var bottomSheet = !!(pr && w <= 900 && pr.top > h * 0.3);
+  var safeLeft = teaching ? 18 : (w > 1100 ? 326 : 8);
+  var safeRight = (pr && !bottomSheet) ? Math.min(w - 8, pr.left - 12) : w - 8;
   var safeTop = 86, safeBottom = h - 76;
+  if (bottomSheet) safeBottom = Math.min(safeBottom, pr.top - 10); /* 窄屏：面板是底部抽屉，只让出下方，不让出右侧 */
   if (safeRight - safeLeft < 280) { safeLeft = 8; safeRight = pr ? pr.left - 8 : w - 8; }
   var forbid = [];
   if (pr) forbid.push({ x: pr.left - 6, y: pr.top - 6, w: pr.width + 12, h: pr.height + 12 });
   var pp = document.getElementById("prop-panel");
   if (pp && pp.offsetParent !== null && !pp.classList.contains("hidden-panel")) { try { var ppr = pp.getBoundingClientRect(); if (ppr.width > 10) forbid.push({ x: ppr.left - 6, y: ppr.top - 6, w: ppr.width + 12, h: ppr.height + 12 }); } catch (e) {} }
   var lr = leftExplainRect(); if (lr) forbid.push({ x: lr.left - 6, y: lr.top - 6, w: lr.width + 12, h: lr.height + 12 });
+  /* 关键：把画布上的真实物体也当作不可遮挡区域，优先把气泡放到物体外。 */
+  var bodyObs = [];
+  try {
+    p.bodies().forEach(function (bb) {
+      if (!bb || bb.isSensor) return;
+      var lb = String(bb.label || "").toLowerCase();
+      if (/^(ground|floor|地面|view_wall|wall|边界)/.test(lb)) return;
+      if (!bb.bounds) return;
+      var q1 = p.worldToScreen(bb.bounds.min.x, bb.bounds.min.y), q2 = p.worldToScreen(bb.bounds.max.x, bb.bounds.max.y);
+      var rx = Math.min(q1.x, q2.x) - 10, ry = Math.min(q1.y, q2.y) - 10, rw = Math.abs(q2.x - q1.x) + 20, rh = Math.abs(q2.y - q1.y) + 20;
+      if (rx > safeRight + 80 || rx + rw < safeLeft - 80 || ry > safeBottom + 80 || ry + rh < safeTop - 80) return;
+      var ob = { x: rx, y: ry, w: rw, h: rh, body: true }; bodyObs.push(ob); forbid.push(ob);
+    });
+  } catch (e) {}
   var now = performance.now() / 1000;
   if (trail.length > 1) {
     ctx.save(); ctx.strokeStyle = "rgba(77,180,255,.6)"; ctx.lineWidth = 3; ctx.shadowColor = "#4da3ff"; ctx.shadowBlur = 10; ctx.beginPath();
@@ -168,7 +317,7 @@ function overlayLoop() {
     var hl = hls[key], col = hl.color || "#ffb454", pad = 8 + Math.sin(now * 4.5) * 2;
     ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.setLineDash([7, 5]); ctx.lineDashOffset = -now * 24; rrect(ctx, s1.x - pad, s1.y - pad, s2.x - s1.x + pad * 2, s2.y - s1.y + pad * 2, 8); ctx.stroke();
     ctx.setLineDash([]); ctx.globalAlpha = 0.16; ctx.lineWidth = 6; rrect(ctx, s1.x - pad, s1.y - pad, s2.x - s1.x + pad * 2, s2.y - s1.y + pad * 2, 8); ctx.stroke(); ctx.restore();
-    if (hl.label) { ctx.save(); ctx.font = "600 12px -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif"; var tw = ctx.measureText(hl.label).width + 18; var lx = clamp((s1.x + s2.x) / 2, 8 + tw / 2, w - 8 - tw / 2); var ly = Math.max(84, s1.y - pad - 15); ctx.fillStyle = col; rrect(ctx, lx - tw / 2, ly - 11, tw, 22, 11); ctx.fill(); ctx.fillStyle = "#06162e"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(hl.label, lx, ly + 0.5); ctx.restore(); }
+    if (hl.label && anns.length === 0) { ctx.save(); ctx.font = "600 12px -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif"; var tw = ctx.measureText(hl.label).width + 18; var lx = clamp((s1.x + s2.x) / 2, 8 + tw / 2, w - 8 - tw / 2); var ly = Math.max(84, s1.y - pad - 15); ctx.fillStyle = col; rrect(ctx, lx - tw / 2, ly - 11, tw, 22, 11); ctx.fill(); ctx.fillStyle = "#06162e"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(hl.label, lx, ly + 0.5); ctx.restore(); }
   });
   if (AL.vector) {
     var vb = findBody(AL.vector.bodyId);
@@ -203,22 +352,39 @@ function overlayLoop() {
     else { var s2 = p.worldToScreen(a.x || 0, a.y || 0); ax = s2.x; ay = s2.y; }
     var lines = wrapLines(ctx, a.text, 230), lh = 16, tw = 0;
     lines.forEach(function (ln) { tw = Math.max(tw, ctx.measureText(ln).width); });
-    var bw2 = Math.max(48, tw + 18), bh2 = lines.length * lh + 10, gap = 26;
+    var bw2 = Math.max(48, tw + 18), bh2 = lines.length * lh + 10;
     var bx = ax + (a.offsetX || 0), by = ay + (a.offsetY || 0);
-    var cands = [
-      { x: bx - bw2 / 2, y: by - bh2 / 2 - gap }, { x: bx - bw2 / 2, y: by + gap },
-      { x: bx + gap, y: by - bh2 / 2 }, { x: bx - bw2 - gap, y: by - bh2 / 2 }
-    ];
-    for (var st = 1; st <= 4; st++) { cands.push({ x: cands[0].x, y: cands[0].y - st * (bh2 + 10) }); cands.push({ x: cands[1].x, y: cands[1].y + st * (bh2 + 10) }); cands.push({ x: cands[2].x, y: cands[2].y + (st % 2 ? st : -st) * (bh2 + 10) }); cands.push({ x: cands[3].x, y: cands[3].y + (st % 2 ? st : -st) * (bh2 + 10) }); }
-    var best = null, bestScore = Infinity;
+    /* 用多圈候选位置 + 侧栏候选避开物体/提示框/彼此；先保证零重叠，再取离锚点最近的位置。 */
+    var cands = [], dists = [30, 52, 78, 108, 142, 182, 228, 284, 350];
+    dists.forEach(function (d) {
+      cands.push({ x: bx - bw2 / 2, y: by - bh2 / 2 - d });
+      cands.push({ x: bx - bw2 / 2, y: by + bh2 / 2 + d });
+      cands.push({ x: bx + d, y: by - bh2 / 2 });
+      cands.push({ x: bx - bw2 - d, y: by - bh2 / 2 });
+      cands.push({ x: bx - bw2 / 2 - d * 0.6, y: by - bh2 / 2 - d * 0.82 });
+      cands.push({ x: bx - bw2 / 2 + d * 0.6, y: by - bh2 / 2 - d * 0.82 });
+      cands.push({ x: bx - bw2 / 2 - d * 0.6, y: by + bh2 / 2 + d * 0.82 });
+      cands.push({ x: bx - bw2 / 2 + d * 0.6, y: by + bh2 / 2 + d * 0.82 });
+      cands.push({ x: bx + d, y: by - bh2 / 2 - d * 0.4 });
+      cands.push({ x: bx - bw2 - d, y: by - bh2 / 2 - d * 0.4 });
+    });
+    [0, -66, 66, -132, 132, -198, 198, -264, 264].forEach(function (dy) {
+      cands.push({ x: safeLeft + 6, y: by - bh2 / 2 + dy });
+      cands.push({ x: safeRight - bw2 - 6, y: by - bh2 / 2 + dy });
+    });
+    var best = null, bestScore = Infinity, anyBest = null, anyScore = Infinity, area0 = Math.max(1, bw2 * bh2);
     for (var ci = 0; ci < cands.length; ci++) {
       var r = { x: clamp(cands[ci].x, safeLeft, Math.max(safeLeft, safeRight - bw2)), y: clamp(cands[ci].y, safeTop, Math.max(safeTop, safeBottom - bh2)), w: bw2, h: bh2 };
       var ov = 0; for (var pi = 0; pi < placed.length; pi++) ov += overlapArea(r, placed[pi]);
-      var sc = ov * 10 + Math.abs(r.x + bw2 / 2 - bx) * 0.15 + Math.abs(r.y + bh2 / 2 - by) * 0.15;
-      if (ov === 0) { best = r; break; } if (sc < bestScore) { bestScore = sc; best = r; }
+      var sc = (ov / area0) * 100 + Math.hypot(r.x + bw2 / 2 - bx, r.y + bh2 / 2 - by) * 0.06;
+      if (ov === 0) { if (sc < bestScore) { best = r; bestScore = sc; } }
+      else if (sc < anyScore) { anyBest = r; anyScore = sc; }
     }
+    if (!best) best = anyBest;
+    if (!best) best = { x: clamp(bx - bw2 / 2, safeLeft, Math.max(safeLeft, safeRight - bw2)), y: clamp(by - bh2 - 30, safeTop, Math.max(safeTop, safeBottom - bh2)), w: bw2, h: bh2 };
     placed.push(best); layout.push({ rect: best, lines: lines, lh: lh, anchor: { x: ax, y: ay }, color: a.color || "#4da3ff" });
   });
+  AL.lastAnnotationLayout = layout;
   ctx.restore();
   layout.forEach(function (it) {
     var r = it.rect, ax = it.anchor.x, ay = it.anchor.y;
@@ -235,6 +401,9 @@ var CSS = [
   "body.agent-open #agent-panel{transform:none;opacity:1;pointer-events:auto}",
   "body.agent-open #prop-panel,body.agent-open #data-panel{right:380px !important;max-height:calc(100vh - 190px);overflow:auto}",
   "body.agent-open #mcp-log{right:380px}",
+  "body.agent-open #panel-create,body.agent-open #settings-panel,body.agent-open #prop-panel,body.agent-open #data-panel,body.agent-open #minimap,body.agent-open #mobile-bar,body.agent-open #ov-hint,body.agent-open #onboard-modal{display:none !important}",
+  "body.agent-open #mcp-log{display:none !important}",
+  "body.agent-open #btn-presets,body.agent-open #btn-templates,body.agent-open #btn-quiz,body.agent-open #btn-path,body.agent-open #btn-report,body.agent-open #btn-undo,body.agent-open #btn-redo,body.agent-open #btn-multiselect,body.agent-open #btn-learn,body.agent-open #btn-file,body.agent-open #btn-sys,body.agent-open #btn-settings,body.agent-open #btn-agent{display:none !important}",
   "#agent-panel .al-head{display:flex;align-items:center;gap:8px;padding:10px 10px 9px 12px;border-bottom:1px solid #223a60;background:rgba(20,36,64,.65);flex:0 0 auto}",
   "#agent-panel .al-ava{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#24528f,#16335d);font-size:17px;flex:0 0 auto}",
   "#agent-panel .al-ht{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}",
@@ -243,6 +412,11 @@ var CSS = [
   "#agent-badge.api{color:#7cf0b2}",
   "#agent-panel .al-ib{appearance:none;border:1px solid #2f4a78;background:#14233f;color:#cfe0f8;border-radius:8px;width:27px;height:27px;font-size:14px;line-height:1;cursor:pointer;flex:0 0 auto}",
   "#agent-panel .al-ib:hover{background:#1c3359}",
+  "#agent-panel .al-ib.tts-on{background:#1d5dab;border-color:#4a92df;color:#fff}",
+  "#agent-panel .al-ib.tts-busy{box-shadow:0 0 0 2px rgba(90,209,154,.45)}",
+  "#agent-panel .al-ib:disabled,#agent-panel .al-say:disabled{opacity:.35;cursor:default}",
+  "#agent-panel .al-say{appearance:none;border:0;background:transparent;color:#7fa8d6;cursor:pointer;font-size:11px;padding:0 2px;margin-left:4px;line-height:1}",
+  "#agent-panel .al-say:hover{color:#cfe6ff}",
   "#agent-panel .al-thread{flex:1;min-height:0;overflow-y:auto;padding:12px 12px 6px;display:flex;flex-direction:column;gap:9px;scroll-behavior:smooth}",
   "#agent-panel .al-msg{display:flex;flex-direction:column;max-width:93%;flex:0 0 auto}",
   "#agent-panel .al-msg.teacher{align-self:flex-start;align-items:flex-start}",
@@ -274,11 +448,19 @@ var CSS = [
   "#agent-panel #agent-input:disabled{opacity:.55}",
   "#agent-panel #agent-send{appearance:none;border:none;border-radius:10px;background:linear-gradient(135deg,#3a8ef0,#2a6dd0);color:#fff;font:700 13px/1 inherit;padding:0 14px;height:38px;cursor:pointer;flex:0 0 auto}",
   "#agent-panel #agent-send:disabled{opacity:.45;cursor:default}",
+  "#agent-panel #agent-mic{appearance:none;border:1px solid #31518a;background:#142442;color:#d7e6fb;border-radius:10px;width:38px;height:38px;font-size:16px;cursor:pointer;flex:0 0 auto}",
+  "#agent-panel #agent-mic:hover{background:#1d365f}",
+  "#agent-panel #agent-mic:disabled{opacity:.4;cursor:default}",
+  "#agent-panel #agent-mic.listening{background:#a53b3b;border-color:#ff8080;color:#fff;animation:al-pulse 1s infinite}",
+  "@keyframes al-pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,90,90,.45)}50%{box-shadow:0 0 0 5px rgba(255,90,90,0)}}",
   "#agent-panel .al-settings{position:absolute;left:8px;right:8px;top:52px;z-index:6;background:#101d35;border:1px solid #34588e;border-radius:11px;padding:10px 11px;box-shadow:0 12px 30px rgba(0,0,0,.55);display:none}",
   "#agent-panel .al-settings.show{display:block}",
   "#agent-panel .al-srow{display:flex;align-items:center;gap:7px;margin-bottom:6px}",
   "#agent-panel .al-srow label{width:66px;font-size:11px;color:#91a9cc;flex:0 0 auto}",
   "#agent-panel .al-srow input{flex:1;min-width:0;background:#0a1428;border:1px solid #2c4674;border-radius:7px;color:#e6edf7;padding:5px 7px;font-size:12px}",
+  "#agent-panel .al-srow input[type=checkbox]{flex:0 0 auto;width:16px;height:16px;padding:0;accent-color:#4da3ff}",
+  "#agent-panel .al-srow input[type=range]{accent-color:#4da3ff}",
+  "#agent-panel .al-srow select{flex:1;min-width:0;background:#0a1428;border:1px solid #2c4674;border-radius:7px;color:#e6edf7;padding:5px 7px;font-size:12px}",
   "#agent-panel .al-note{font-size:11px;color:#8ea3c4;line-height:1.5;margin:6px 0 0}",
   "#agent-panel .al-sbtns{display:flex;gap:6px;align-items:center;margin-top:7px;flex-wrap:wrap}",
   "#agent-panel .al-sbtn{appearance:none;border:1px solid #36578c;background:#162846;color:#d7e6fb;border-radius:7px;padding:4px 9px;font-size:12px;cursor:pointer}",
@@ -290,16 +472,19 @@ var CSS = [
 ].join("\n");
 var HTML = [
   '<aside id="agent-panel" aria-label="AI 物理老师" aria-hidden="true">',
-  '  <div class="al-head"><div class="al-ava">🤖</div><div class="al-ht"><b>AI 物理老师</b><span id="agent-badge">离线互动课</span></div><button id="agent-reset" class="al-ib" title="新对话" aria-label="新对话">↺</button><button id="agent-gear" class="al-ib" title="API 设置" aria-label="API 设置">⚙</button><button id="agent-close" class="al-ib" title="收起" aria-label="收起">×</button></div>',
+  '  <div class="al-head"><div class="al-ava">🤖</div><div class="al-ht"><b>AI 物理老师</b><span id="agent-badge">离线互动课</span></div><button id="agent-tts" class="al-ib" title="自动朗读：关（点击开启）" aria-label="自动朗读" aria-pressed="false">🔇</button><button id="agent-reset" class="al-ib" title="新对话" aria-label="新对话">↺</button><button id="agent-gear" class="al-ib" title="API 设置" aria-label="API 设置">⚙</button><button id="agent-close" class="al-ib" title="收起" aria-label="收起">×</button></div>',
   '  <div id="agent-thread" class="al-thread" aria-live="polite"></div>',
   '  <div id="agent-status" class="al-status" role="status"></div>',
   '  <div id="agent-quick" class="al-quick"></div>',
-  '  <div class="al-compose"><textarea id="agent-input" rows="1" placeholder="和老师说说你的想法…" aria-label="给老师发消息"></textarea><button id="agent-send">发送</button></div>',
+  '  <div class="al-compose"><textarea id="agent-input" rows="1" placeholder="和老师说说你的想法…" aria-label="给老师发消息"></textarea><button id="agent-mic" type="button" title="语音输入：点一下开始说话" aria-label="语音输入" aria-pressed="false">🎤</button><button id="agent-send">发送</button></div>',
   '  <div id="agent-settings" class="al-settings">',
   '    <div class="al-srow"><label>Base URL</label><input id="agent-base" type="text" value="https://api.deepseek.com" aria-label="Base URL"></div>',
   '    <div class="al-srow"><label>模型</label><input id="agent-model" type="text" value="deepseek-chat" aria-label="模型"></div>',
   '    <div class="al-srow"><label>API Key</label><input id="agent-key" type="password" placeholder="仅存浏览器本地" aria-label="API Key"></div>',
-  '    <p class="al-note">不填 Key 也能用下方的「传送带互动课」：老师会一边让工件动起来、一边一步步提问。填入 DeepSeek / OpenAI 兼容 Key 后，自由输入的问题会由 API Agent 结合画布工具回答；Key 只存在本机浏览器。</p>',
+  '    <div class="al-srow"><label>自动朗读</label><input id="agent-tts-auto" type="checkbox" aria-label="自动朗读老师回复"><span class="al-note" style="margin:0">老师回复自动读出来</span></div>',
+  '    <div class="al-srow"><label>语速</label><input id="agent-tts-rate" type="range" min="0.75" max="1.5" step="0.05" value="1.05" aria-label="朗读语速"></div>',
+  '    <div class="al-srow"><label>声音</label><select id="agent-tts-voice" aria-label="朗读声音"><option value="">自动选择中文语音</option></select></div>',
+  '    <p class="al-note">不填 Key 也能用下方的「传送带互动课」：老师会一边让工件动起来、一边一步步提问。填入 DeepSeek / OpenAI 兼容 Key 后，自由输入的问题会由 API Agent 结合画布工具回答；Key 只存在本机浏览器。\n点 🎤 可以用语音回答，点 🔊 会自动朗读老师回复（使用浏览器语音服务，需要麦克风权限并联网；Edge / Chrome 支持最好）。</p>',
   '    <div class="al-sbtns"><button id="agent-test" class="al-sbtn">连接测试</button><button id="agent-save" class="al-sbtn primary">保存并关闭</button><span id="agent-sstatus" class="al-sstatus"></span></div>',
   '  </div>',
   '</aside>'
@@ -310,12 +495,19 @@ function initUI() {
   var box = document.createElement("div"); box.innerHTML = HTML; (document.getElementById("canvas-wrap") || document.body).appendChild(box.firstChild); /* 挂入 canvas-wrap：模态(1600)/工具栏(97) 才能盖过本面板(96) */
   panelEl = $("agent-panel"); threadEl = $("agent-thread"); inputEl = $("agent-input");
   quickEl = $("agent-quick"); statusEl = $("agent-status"); sendBtn = $("agent-send"); settingsEl = $("agent-settings");
+  loadVoiceCfg(); updateVoiceOptions(); updateVoiceUI();
+  try { var ss0 = getSpeechSynth(); if (ss0) { if (typeof ss0.addEventListener === "function") ss0.addEventListener("voiceschanged", updateVoiceOptions); else ss0.onvoiceschanged = updateVoiceOptions; } } catch (e) {}
   initOverlay();
   $("agent-close").addEventListener("click", closePanel);
   $("agent-gear").addEventListener("click", function () { settingsEl.classList.toggle("show"); });
   $("agent-save").addEventListener("click", function () { saveCfg(); updateBadge(); settingsEl.classList.remove("show"); if (AL.pendingAsk && !AL.pendingAsk.allowText) refreshComposer(); setQuick(defaultQuick()); });
   $("agent-test").addEventListener("click", testApi);
   $("agent-reset").addEventListener("click", function () { resetChat(); });
+  $("agent-tts").addEventListener("click", toggleTts);
+  $("agent-mic").addEventListener("click", toggleVoiceInput);
+  var tta = $("agent-tts-auto"); if (tta) tta.addEventListener("change", function () { setTtsOn(this.checked); if (this.checked) speak("自动朗读已开启。", { force: true, interrupt: true }); });
+  var ttr = $("agent-tts-rate"); if (ttr) ttr.addEventListener("input", function () { VO.rate = clamp(parseFloat(this.value) || 1.05, 0.75, 1.5); saveVoiceCfg(); });
+  var ttv = $("agent-tts-voice"); if (ttv) ttv.addEventListener("change", function () { VO.voiceURI = this.value || ""; saveVoiceCfg(); if (VO.on) speak("好的，就用这个声音。", { force: true, interrupt: true }); });
   ["agent-base", "agent-model", "agent-key"].forEach(function (id) { $(id).addEventListener("change", function () { saveCfg(); updateBadge(); if (!AL.pendingAsk) setQuick(defaultQuick()); }); });
   inputEl.addEventListener("input", function () { inputEl.style.height = "auto"; inputEl.style.height = Math.min(106, inputEl.scrollHeight) + "px"; });
   inputEl.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); submitText(); } });
@@ -328,17 +520,18 @@ function initUI() {
   if (oldBtn) oldBtn.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopImmediatePropagation(); togglePanel(); }, true);
   var newBtn = $("btn-agent");
   if (newBtn) newBtn.addEventListener("click", function (ev) { ev.preventDefault(); togglePanel(); });
+  updateVoiceUI();
   updateBadge();
-  addMsg("teacher", greetingText());
+  addMsg("teacher", greetingText(), { speak: false });
   setQuick(defaultQuick());
   refreshComposer();
   AL.initialised = true;
 }
 function greetingText() {
-  return "你好，我是你的物理老师 👋\n我可以**一边操作画布，一边带你一步步做题**：工件会真的在传送带上动起来，每到关键点我会停下来问你一个问题。\n先点下面的 **「🎬 传送带互动课」** 试试，不需要配置任何 Key。\n想自由追问其他问题？点右上角 **⚙** 填入 DeepSeek / OpenAI 兼容 API Key 即可。";
+  return "你好，我是你的物理老师 👋\n我可以**一边操作画布，一边带你一步步做题**：工件会真的在传送带上动起来，每到关键点我会停下来问你一个问题。\n先点下面的 **「🎬 传送带互动课」** 试试，不需要配置任何 Key。\n想自由追问其他问题？点右上角 **⚙** 填入 DeepSeek / OpenAI 兼容 API Key 即可。\n也可以点 **🎤** 用语音回答，点右上角 **🔊** 让我把讲解读出来。";
 }
 function usageText() {
-  return "**怎么用**\n• 点「🎬 传送带互动课」：我自动搭好动态传送带，分阶段演示加速、共速减速和最小拉力，并逐步提问。\n• 提问时点选项，或直接在输入框里回答；答错我会先给提示，不会直接跳过。\n• 演示过程中想停下，点「⏹ 停止演示」或输入「停止」。\n• 填入 API Key 后，任何自由问题都会交给 API Agent；它同样可以调用画布工具、逐步提问。";
+  return "**怎么用**\n• 点「🎬 传送带互动课」：我自动搭好动态传送带，分阶段演示加速、共速减速和最小拉力，并逐步提问。\n• 提问时点选项，或直接在输入框里回答；答错我会先给提示，不会直接跳过。\n• 点 **🎤** 可以用语音说话回答，点 **🔊** 可以让我朗读讲解（Edge / Chrome 支持最好，语音需要麦克风权限并联网）。\n• 演示过程中想停下，点「⏹ 停止演示」或输入「停止」。\n• 填入 API Key 后，任何自由问题都会交给 API Agent；它同样可以调用画布工具、逐步提问。";
 }
 function updateBadge() {
   var b = $("agent-badge"); if (!b) return; var hasKey = !!cfg().key;
@@ -353,6 +546,7 @@ function openPanel() {
 function closePanel() {
   if (!panelEl) return; AL.open = false; document.body.classList.remove("agent-open"); panelEl.setAttribute("aria-hidden", "true");
   var b = $("btn-agent"); if (b) b.classList.remove("toggled");
+  stopSpeaking(); if (asrListening) abortVoiceInput();
 }
 function togglePanel() { if (AL.open) closePanel(); else openPanel(); }
 function richInto(el, text) {
@@ -384,9 +578,10 @@ function addMsg(role, text, opts) {
   if (role === "teacher" && opts.open !== false) openPanel();
   removeTyping();
   var row = document.createElement("div"); row.className = "al-msg " + role;
-  if (role !== "sys") { var who = document.createElement("div"); who.className = "al-who"; who.textContent = role === "user" ? "你" : "AI 老师"; row.appendChild(who); }
+  if (role !== "sys") { var who = document.createElement("div"); who.className = "al-who"; who.textContent = role === "user" ? "你" : "AI 老师"; if (role === "teacher") { var sb = document.createElement("button"); sb.type = "button"; sb.className = "al-say"; sb.textContent = "🔊"; sb.title = "朗读这条"; sb.setAttribute("aria-label", "朗读这条"); sb.disabled = !VO.ttsAvailable; sb.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); if (!VO.on) setTtsOn(true); speak(text, { force: true, interrupt: true }); }); who.appendChild(sb); } row.appendChild(who); }
   var b = document.createElement("div"); b.className = "al-bubble"; richInto(b, text);
   row.appendChild(b); threadEl.appendChild(row); threadEl.scrollTop = threadEl.scrollHeight;
+  if (role === "teacher" && opts.speak !== false) speak(text);
   return row;
 }
 function say(role, text, opts) { return addMsg(role, text, opts); }
@@ -408,10 +603,12 @@ function refreshComposer() {
   if (!inputEl || !sendBtn) return;
   var enabled = AL.pendingAsk ? AL.pendingAsk.allowText !== false : !(AL.animating || AL.thinking || AL.lessonRunning || AL.apiRunning);
   inputEl.disabled = !enabled; sendBtn.disabled = !enabled;
+  var micBtn = $("agent-mic"); if (micBtn) micBtn.disabled = !enabled;
   inputEl.placeholder = AL.pendingAsk ? "输入你的答案，或点上面的选项…" : (cfg().key ? "问老师任何物理问题…" : "回答老师，或点上面的按钮…");
 }
 function chooseOption(idx, label) {
   if (!AL.pendingAsk) return;
+  stopSpeaking();
   addMsg("user", label);
   finishAsk({ action: idx < 0 ? "hint" : "option", index: idx, text: label });
 }
@@ -429,6 +626,10 @@ function ask(opts) {
   raw.forEach(function (o, i) { var label = typeof o === "string" ? o : ((o && o.label) || String(o)); chips.push({ label: label, primary: i === 0 && opts.noPrimary !== true, kind: "option", idx: i }); });
   if (opts.hintChip) chips.push({ label: "💡 给点提示", kind: "option", idx: -1 });
   setQuick(chips);
+  if (VO.on && raw.length) {
+    var optSpeech = raw.map(function (o) { return typeof o === "string" ? o : ((o && o.label) || String(o)); }).join("；");
+    speak("选项：" + optSpeech);
+  }
   return new Promise(function (resolve) {
     var timer = opts.timeoutMs ? setTimeout(function () { if (AL.pendingAsk && AL.pendingAsk.resolve === resolve) finishAsk({ action: "timeout", text: "" }); }, opts.timeoutMs) : null;
     AL.pendingAsk = { resolve: resolve, options: raw, allowText: opts.allowText !== false, timer: timer, question: opts.question, hint: !!opts.hintChip };
@@ -437,6 +638,7 @@ function ask(opts) {
 }
 function cancelAll() {
   AL.epoch++;
+  stopSpeaking(); if (asrListening) abortVoiceInput();
   if (AL.pendingAsk) finishAsk({ action: "cancelled", text: "" });
   if (AL.apiAbort) { try { AL.apiAbort.abort(); } catch (e) {} AL.apiAbort = null; }
   AL.animating = false; AL.thinking = false; AL.lessonRunning = false; AL.apiRunning = false; AL.currentLesson = null;
@@ -734,6 +936,7 @@ function lessonTimeout() { cancelAll(); say("sys", "等了一会儿没收到回�
 function stopThinkingChip() { return { label: "⏹ 停止", stop: true, run: function () { cancelAll(); say("sys", "已停止。"); setQuick(defaultQuick()); refreshComposer(); } }; }
 function handleUserText(text) {
   var t = text.trim(); if (!t) return;
+  stopSpeaking();
   if (/^(停止|停止演示|停|取消|结束|stop)[!！。.\s]*$/i.test(t)) { if (AL.pendingAsk) addMsg("user", t); cancelAll(); addMsg("sys", "已停止演示。"); setQuick(defaultQuick()); refreshComposer(); return; }
   if (/^(重来|重新开始|重播|重置演示)[!！。.\s]*$/i.test(t)) { if (AL.pendingAsk) addMsg("user", t); cancelAll(); startConveyorLesson(); return; }
   if (AL.pendingAsk) { addMsg("user", t); finishAsk({ action: "text", text: t }); return; }
@@ -753,8 +956,9 @@ function localReply(text) {
 }
 function resetChat() {
   cancelAll(); AL.apiMessages = []; AL.lastSummary = null; AL.currentLesson = null;
+  stopSpeaking(); if (asrListening) abortVoiceInput();
   if (threadEl) threadEl.innerHTML = ""; clearAllOverlays(); removeTyping();
-  updateBadge(); addMsg("teacher", greetingText()); setQuick(defaultQuick()); refreshComposer();
+  updateBadge(); addMsg("teacher", greetingText(), { speak: false }); setQuick(defaultQuick()); refreshComposer();
 }
 function canvasBrief() {
   try {
@@ -893,7 +1097,7 @@ function overlayHighlight(h) {
 function overlayFocus(f) { f = f || {}; var ok = focusFromArgs(f); return { delivered: true, ok: ok, ...(f.bodyId ? { bodyId: f.bodyId } : {}), ...(f.x != null ? { x: f.x, y: f.y } : {}), ...(f.zoom != null ? { zoom: f.zoom } : {}) }; }
 function publicState() {
   var st = compactState() || { bodies: [], paused: true };
-  return { open: AL.open, busy: !!(AL.thinking || AL.animating), lessonRunning: AL.lessonRunning, lesson: AL.currentLesson, awaitingStudent: !!AL.pendingAsk, pendingQuestion: AL.pendingAsk ? AL.pendingAsk.question : null, quick: AL.quick.map(function (q) { return q.label; }), apiConfigured: !!cfg().key, model: cfg().model || "deepseek-chat", bodies: st.bodies, paused: st.paused, overlay: { annotations: anns.length, highlights: Object.keys(hls).length, hud: !!hud, vector: !!AL.vector } };
+  return { open: AL.open, busy: !!(AL.thinking || AL.animating), lessonRunning: AL.lessonRunning, lesson: AL.currentLesson, awaitingStudent: !!AL.pendingAsk, pendingQuestion: AL.pendingAsk ? AL.pendingAsk.question : null, quick: AL.quick.map(function (q) { return q.label; }), apiConfigured: !!cfg().key, model: cfg().model || "deepseek-chat", bodies: st.bodies, paused: st.paused, overlay: { annotations: anns.length, highlights: Object.keys(hls).length, hud: !!hud, vector: !!AL.vector }, voice: { ttsAvailable: VO.ttsAvailable, ttsOn: VO.on, speaking: VO.speakingCount > 0, asrAvailable: VO.srAvailable, listening: asrListening }, viewport: { w: window.innerWidth, h: window.innerHeight } };
 }
 function stopAllPublic() { cancelAll(); setQuick(defaultQuick()); refreshComposer(); }
 window.AgentLab = {
@@ -904,6 +1108,9 @@ window.AgentLab = {
   startLesson: startConveyorLesson, stop: stopAllPublic, resetChat: resetChat,
   annotate: overlayAnnotate, highlight: overlayHighlight, focus: overlayFocus, clearOverlays: function () { clearAllOverlays(); return true; }, clearAnnotations: function () { anns = []; return true; }, clearHighlights: function () { hls = {}; return true; }, setHud: function (h) { hud = h || null; return true; },
   cameraOffsetX: cameraOffsetX, getState: publicState, greeting: greetingText,
+  speak: function (text, opts) { return speak(text, Object.assign({ force: true }, opts || {})); }, toggleTts: toggleTts, setTtsOn: setTtsOn,
+  startVoiceInput: startVoiceInput, stopVoiceInput: stopVoiceInput, toggleVoiceInput: toggleVoiceInput,
+  _voice: VO,
   _internal: { state: AL, geo: getGeo, makeScene: makeConveyorScene, askChoice: askChoice, executeTool: executeApiTool }
 };
 function initAll() {

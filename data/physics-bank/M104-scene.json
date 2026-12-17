@@ -1,10 +1,10 @@
 {
   "id": "M#104",
   "title": "物块在受力木板上滑动，求加速度速度和痕迹",
-  "note": "仿真近似：Matter 内建摩擦为定性级，画布用等效恒力（A 受 5.905 N、B 受 −4.905 N）模拟滑动摩擦；共速后切换为整体受力需另调 apply。g=9.81。",
+  "note": "等效恒力近似（题库条件：g=10，地面光滑）：A 受 F+f=6 N（F=1 N，f=μ m_B g=5 N），B 受 -f=-5 N。Matter 内建摩擦为定性级，故用等效恒力模拟滑动摩擦；共速后切换为整体受力需另调 apply。60Hz 仿真到共速（60 步）相对位移约 3.93 m（半隐式积分误差），解析解 4.0 m。",
   "scene": {
     "version": 2,
-    "gravity": 9.81,
+    "gravity": 10,
     "bodies": [
       {
         "id": 5,
@@ -49,7 +49,7 @@
         "restitution": 0,
         "density": 6.313131313131313e-05,
         "showForces": true,
-        "fx": 5.905,
+        "fx": 6,
         "fy": 0,
         "ropeId": null,
         "rope": null,
@@ -76,7 +76,7 @@
         "restitution": 0,
         "density": 0.0004725897920604915,
         "showForces": true,
-        "fx": -4.905,
+        "fx": -5,
         "fy": 0,
         "ropeId": null,
         "rope": null,

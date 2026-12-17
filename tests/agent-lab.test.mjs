@@ -15,7 +15,7 @@ const bridge = read('src/mcp-bridge.js');
 const server = read('mcp/server.mjs');
 
 test('页面加载 agent-lab.js 并提供 AI 老师入口', () => {
-  assert.ok(html.includes('agent-lab.js?v=3'));
+  assert.ok(html.includes('agent-lab.js?v=4'));
   assert.ok(html.includes('id="btn-agent"'));
   assert.ok(html.includes('>AI 老师</span>'));
   assert.ok(/mcp-bridge\.js\?v=\d+/.test(html), '引入 mcp-bridge.js（带缓存版本号）');
@@ -46,5 +46,17 @@ test('版本与文档同步更新', () => {
   assert.equal(srvV, pkg.version, 'MCP serverInfo 应与 package.json 一致');
   assert.ok(html.includes(`'${pkg.version}': {`), 'CHANGELOG 应有当前版本条目');
   assert.ok(read('mcp/README.md').includes('完整工具清单（40 个'));
+});
+test('AI 老师支持 TTS 自动朗读与 ASR 语音输入', () => {
+  ['agent-tts', 'agent-mic', 'agent-tts-auto', 'agent-tts-rate', 'agent-tts-voice',
+   'speechSynthesis', 'SpeechSynthesisUtterance', 'SpeechRecognition', 'webkitSpeechRecognition',
+   'function speechText', 'function startVoiceInput', 'function stopVoiceInput', 'function abortVoiceInput',
+   'ttsAvailable', 'asrAvailable', 'listening', '语音输入', '自动朗读'].forEach(s => assert.ok(agent.includes(s), s));
+  assert.ok(agent.indexOf('speak(text)') >= 0 && agent.indexOf('startVoiceInput') >= 0, '新消息自动朗读 + 麦克风入口');
+});
+test('教学演示模式与标注避让：隐藏编辑面板、优先避开物体和气泡', () => {
+  ['body.agent-open #panel-create', 'body.agent-open #settings-panel', 'body.agent-open #prop-panel',
+   'body.agent-open #data-panel', 'body.agent-open #ov-hint', 'bodyObs', 'body: true', 'lastAnnotationLayout',
+   'if (ov === 0)', 'teaching ? 18'].forEach(s => assert.ok(agent.includes(s), s));
 });
 console.log(`\n${passed} 项全部通过`);

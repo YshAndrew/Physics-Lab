@@ -166,7 +166,7 @@ const result = LabCore.simulateScan(Matter, 'n2-aF', { m: 2 }, {
 `explain {text,title?,step?,total?,sticky?}`、`highlight {bodyId,on?,color?,label?}`、`annotate {bodyId?,x?,y?,text,offsetX?,offsetY?,clear?}`、`focus {bodyId?|x,y,zoom?,follow?,duration?}`、`set_paused {paused}`；另有任何模式都有效的 `bridge_info {}`。
 
 
-## 10. MCP 简化调用层（v3.27）
+## 10. MCP 简化调用层（v3.28）
 
 给 AI 讲题用的高层工具（`mcp/server.mjs` 内编排既有工具，页面/headless 自动适配；原 29 个工具保留兼容）。
 
@@ -174,13 +174,13 @@ const result = LabCore.simulateScan(Matter, 'n2-aF', { m: 2 }, {
 |---|---|
 | `page {open?,force?,dryRun?}` | 页面状态/自动打开（合并 bridge_info + open_page，返回精简字段） |
 | `state {all?,full?}` | 精简状态（过滤绳链节；坐标米、y 向上为正） |
-| `catalog {what?}` | 预设 / 模板（含参数表）/ 关系函数列表 |
-| `load {id?|scene?, kind?, params?, returnScene?}` | 自动识别 preset/template/scene；返回加载后精简状态；模板附 `problem/steps` |
+| `catalog {what?}` | 预设 / 模板（含参数表）/ 关系函数 / 错题题库 `bank`（id/title/topic/hasScene） |
+| `load {id?|scene?, kind?, params?, returnScene?}` | 自动识别 preset/template/bank/scene；返回加载后精简状态；模板附 `problem/steps`；`load {id:"M#104"}` 自动读题库 scene 并返回 `bank{stem,answer,trap,errorType}`/`problem`/`answer`/`trap`（无 scene 的题返回 `scene:null`，不改当前场景） |
 | `advance {ms?|steps?|play?, speed?}` | 推进/播放/暂停三选一，返回推进后状态 |
-| `inspect {body?, what?}` | body 支持 label/id/唯一子串；返回 kinematics(y 向上)+forces+sumF |
-| `apply {body?, force?, velocity?, ideal?}` | 恒力(N)/初速度(m/s)/理想化开关；y 向上为正；返回状态 |
+| `inspect {body?, what?}` | body 支持 label/id/唯一子串；返回 kinematics（x 右/y 上，vx/ax 与 state 同号）+forces+sumF |
+| `apply {body?, force?, velocity?, ideal?, ops?}` | 恒力(N)/初速度(m/s)/理想化开关；y 向上为正；`ops:[{body,force?,velocity?}]` 可一次批量改多物体（也可与单 body/ideal 混用）；返回状态 |
 | `curve {id, params?, n?}` | 关系曲线（默认 60 点，3 位小数） |
-| `teach {...teach_step}` | teach_step 简化入口：bodyId 模糊匹配 + `runMs/runSpeed/askQuestion/askOptions` 快捷字段 |
+| `teach {...teach_step}` | teach_step 简化入口：bodyId 模糊匹配 + `runMs/runSpeed/askQuestion/askOptions` 快捷字段；`action.force:{bodyId,fx,fy}` 单位 N、x 右 y 上（简化层会换算到底层 y 向下） |
 | `ask {question, options?, ...}` | ask_user 简化入口（q/opts 别名） |
 | `build_scene {bodies, ground?, pulleys?, ropes?, knownLabels?, dryRun?}` | 声明式构建 schema v2 场景（box/ball/ramp/pulley/rope；米、x 右 y 上；默认建完即加载并暂停） |
 
