@@ -40,10 +40,11 @@
     jsonEl.textContent = JSON.stringify(results, null, 1);
     window.__SELFTEST__ = results;
   }
+  var RUN_TOKEN = String(Date.now()); // 每次跑都新，避免同 r 复跑吃旧 index
   function frame(w, h){
     return new Promise(function(res){
       var f = document.createElement('iframe');
-      f.width = w; f.height = h; f.src = 'index.html';
+      f.width = w; f.height = h; f.src = 'index.html?st=' + encodeURIComponent(RUN_TOKEN); // M48 破缓存：防止启发式缓存喂旧 index
       f.onload = function(){ setTimeout(function(){ res(f); }, 1700); };
       document.body.appendChild(f);
     });
@@ -301,6 +302,7 @@
 
     // 6e) A1 曲面工具真的能建出曲面（历史 bug：curve 未进创建分支，finishCreate 里是死代码）
     PL.loadPreset('freefall'); PL.pause();
+    doc.getElementById('cm-drag').click(); // M48 清掉 localStorage 残留的三点模式，保证本段是拖拽语义
     doc.querySelector('.tool-btn[data-tool="curve"]').click(); await frames(win, 2);
     var cr = doc.getElementById('canvas').getBoundingClientRect();
     var shimC = win.Element.prototype.setPointerCapture;
@@ -350,6 +352,62 @@
       { theme: themeAttr, bodyBg: bodyBg, bodyLum: +lum(bodyBg).toFixed(3), canvasLum: +canvasLum.toFixed(3) });
     var twins = doc.querySelectorAll('style[data-theme-twin]').length;
     record('C 注入样式也有亮色孪生表', twins >= 1, { twins: twins });
+
+    // 6h) M48 地面铺满：地面线上下像素必须不同（demo 预设地面在视口内，freefall 地面在屏外不可测）
+    PL.loadPreset('demo'); PL.pause(); await frames(win, 3);
+    var cv = doc.getElementById('canvas'), cx2 = cv.getContext('2d');
+    var gys = PL.worldToScreen(0, PL._debug().groundTop).y;
+    var dpr2 = cv.width / cv.getBoundingClientRect().width;
+    var sx2 = Math.floor(cv.width / 2);
+    var yB = Math.floor((gys + 30) * dpr2), yT = Math.floor((gys - 30) * dpr2);
+    var pBot = cx2.getImageData(sx2, Math.min(cv.height - 2, Math.max(1, yB)), 1, 1).data;
+    var pTop = cx2.getImageData(sx2, Math.min(cv.height - 2, Math.max(1, yT)), 1, 1).data;
+    function lum2(p) { return (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / 255; }
+    record('M48 地面顶面以下铺满土层', gys > 40 && gys < rc0().height - 40 && pBot[3] > 0 && pTop[3] > 0 && lum2(pBot) > 0.8 && lum2(pBot) < 0.96 && Math.abs(lum2(pBot) - lum2(pTop)) > 0.01,
+      { gys: Math.round(gys), bottom: [pBot[0], pBot[1], pBot[2]], top: [pTop[0], pTop[1], pTop[2]] });
+    function rc0() { return cv.getBoundingClientRect(); }
+
+    // 6i) M48 地下禁建：从地下起拖的方块必须被夹到地面上方
+    var shimM = win.Element.prototype.setPointerCapture;
+    win.Element.prototype.setPointerCapture = function(){};
+    var gT2 = PL._debug().groundTop;
+    var rc = cv.getBoundingClientRect();
+    var gy2 = PL.worldToScreen(0, gT2).y;
+    doc.querySelector('.tool-btn[data-tool="box"]').click();
+    var bx = rc.left + rc.width * 0.3, by = gy2 + 40;
+    pe(win, 'pointerdown', bx, by); pe(win, 'pointermove', bx + 30, by + 20); pe(win, 'pointerup', bx + 30, by + 20);
+    var nb = PL.bodies().filter(function (b) { return b.label === 'box'; }).pop();
+    record('M48 地下创建被夹到地面上方', !!nb && nb.bounds.max.y <= gT2 + 0.6, { over: nb ? +(nb.bounds.max.y - gT2).toFixed(2) : null });
+
+    // 6j) M48 三点定弧：左端点/最低点/右端点 → valley 弧 + 角度区间入序列化
+    doc.querySelector('.tool-btn[data-tool="curve"]').click();
+    doc.getElementById('cm-3pt').click();
+    var pts3 = [[-2.2, 1.2], [-1.2, 0.3], [-0.2, 1.2]]; // 米，相对地面上方；中点更低=凹弧
+    pts3.forEach(function (m) { var q = PL.worldToScreen(m[0] * 101.94, gT2 - m[1] * 101.94); pe(win, 'pointerdown', q.x, q.y); pe(win, 'pointerup', q.x, q.y); });
+    var sg3 = PL.bodies().filter(function (b) { return b.plugin && b.plugin.curveId; });
+    var mt3 = sg3.length ? sg3[0].plugin.curve : null;
+    var ser3 = PL.serialize();
+    record('M48 三点定位建弧且序列化带角度区间', sg3.length >= 8 && mt3 && mt3.kind === 'valley' && mt3.a0 != null && ser3.bodies.some(function (b) { return b.curve && b.curve.a0 != null; }),
+      { segs: sg3.length, kind: mt3 && mt3.kind, span: mt3 && +mt3.spanDeg.toFixed(1) });
+
+    // 6k) M48 新手任务 HUD 与「关闭所有引导」联动
+    win.LabQuest.reset(); win.LabQuest.start(true);
+    await new Promise(function (r) { setTimeout(r, 350); });
+    var hudOn = doc.getElementById('quest-hud').style.display;
+    doc.getElementById('sw-guides-off').click();
+    await new Promise(function (r) { setTimeout(r, 400); });
+    var hudOff = doc.getElementById('quest-hud').style.display;
+    doc.getElementById('sw-guides-off').click();
+    await new Promise(function (r) { setTimeout(r, 400); });
+    var hudBack = doc.getElementById('quest-hud').style.display;
+    record('M48 任务HUD随关闭所有引导显隐', hudOn === 'flex' && hudOff === 'none' && hudBack === 'flex', { on: hudOn, off: hudOff, back: hudBack });
+    doc.getElementById('quest-hud').click();
+    var cardOpen = doc.getElementById('quest-card').style.display;
+    doc.getElementById('quest-exit').click();
+    record('M48 任务卡可开可退出', cardOpen === 'block' && win.LabQuest.state().off === true, { card: cardOpen, off: win.LabQuest.state().off });
+    win.Element.prototype.setPointerCapture = shimM;
+    doc.getElementById('cm-drag').click();
+    doc.querySelector('.tool-btn[data-tool="select"]').click();
 
     f.remove();
 

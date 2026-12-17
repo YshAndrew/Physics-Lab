@@ -13,6 +13,8 @@
 npm run dev                 # 或 npx serve src → http://localhost:3000
 npm ci && npm test          # 全部 Node 回归测试
 cd src && python3 -m http.server 8765 && open http://localhost:8765/selftest.html   # 浏览器回归页
+
+> 当前基线 **v3.28.0**：Node 30 套件（汇总 338 断言）+ 浏览器 selftest 39/39 全绿；地面顶面以下铺满且地下禁建、曲面拖拽/三点定位、游戏式新手任务 6 关、默认亮色主题（`?theme=dark` 可切）。
 ```
 
 ## 核心特性

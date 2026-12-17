@@ -81,26 +81,89 @@
   let _curveSeq = 0;
   const CURVE_DEFAULTS = { r: 2 * PX_PER_M, spanDeg: 120, thick: 0.15 * PX_PER_M, kind: 'valley', friction: 0.05, segDeg: 6 };
   function buildCurveSegs(Matter, meta) {
-    const n = Math.max(8, Math.round(meta.spanDeg / (meta.segDeg || 6))); // segDeg 越小越光滑（ notch 冲击耗散↓）
-    const half = meta.spanDeg / 2 * Math.PI / 180;
+    const three = meta.a0 != null && meta.a1 != null; // 三点定位弧：角度区间直存，不再假设左右对称
+    const spanRad = three ? (meta.a1 - meta.a0) : meta.spanDeg * Math.PI / 180;
+    const n = Math.max(8, Math.round((spanRad * 180 / Math.PI) / (meta.segDeg || 6))); // segDeg 越小越光滑（ notch 冲击耗散↓）
+    const half = spanRad / 2;
     const segs = [];
-    const cyC = meta.kind === 'hill' ? meta.cy + meta.r : meta.cy - meta.r;
+    const cyC = three ? meta.ocy : (meta.kind === 'hill' ? meta.cy + meta.r : meta.cy - meta.r);
+    const cxC = three ? meta.ocx : meta.cx;
     for (let i = 0; i < n; i++) {
-      const t = -half + (i + 0.5) * (2 * half / n);
       const rr = meta.kind === 'hill' ? meta.r - meta.thick / 2 : meta.r + meta.thick / 2;
-      const sy = meta.kind === 'hill' ? -Math.cos(t) : Math.cos(t);
-      const x = meta.cx + Math.sin(t) * rr;
-      const y = cyC + sy * rr;
+      let x, y, ang;
+      if (three) {
+        const th = meta.a0 + (i + 0.5) * (spanRad / n); // 标准圆参数角（+x 起，y 向下）
+        x = cxC + Math.cos(th) * rr; y = cyC + Math.sin(th) * rr;
+        ang = th + Math.PI / 2; // 长轴沿切线；valley/hill 差 π 不影响矩形朝向
+      } else {
+        const t = -half + (i + 0.5) * (2 * half / n);
+        const sy = meta.kind === 'hill' ? -Math.cos(t) : Math.cos(t);
+        x = meta.cx + Math.sin(t) * rr; y = cyC + sy * rr;
+        ang = meta.kind === 'hill' ? t : -t;
+      }
       const chord = 2 * rr * Math.sin(half / n) * 1.12; // 重叠 12% 防缝漏球
       const b = Matter.Bodies.rectangle(x, y, chord, meta.thick, {
         isStatic: true, friction: meta.friction, frictionStatic: meta.friction * 1.5, restitution: 0,
-        angle: meta.kind === 'hill' ? t : -t, label: '曲面',
+        angle: ang, label: '曲面',
       });
       b.plugin = { curveId: meta.curveId, curve: Object.assign({}, meta) };
       staticMu(b, meta.friction, meta.friction * 1.5);
       segs.push(b);
     }
     return segs;
+  }
+  /* 三点定弧：左端点/最低或最高点/右端点（点击顺序任意，按 x 排序归位）。
+   * 外接圆唯一确定弧；存 ocx/ocy/a0/a1，cx/cy 仍为弧顶/弧底（面板与旧存档口径不变）。 */
+  function curveFromThreePoints(p1, p2, p3) {
+    const pts = [p1, p2, p3].filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y));
+    if (pts.length < 3) return null;
+    pts.sort((a, b) => a.x - b.x);
+    const L = pts[0], M = pts[1], R = pts[2];
+    if (Math.abs(M.x - L.x) < 1 || Math.abs(R.x - M.x) < 1) return null;
+    const d = 2 * (L.x * (M.y - R.y) + M.x * (R.y - L.y) + R.x * (L.y - M.y));
+    if (Math.abs(d) < 1e-6) return null; // 共线
+    const l2 = L.x * L.x + L.y * L.y, m2 = M.x * M.x + M.y * M.y, r2 = R.x * R.x + R.y * R.y;
+    const ox = (l2 * (M.y - R.y) + m2 * (R.y - L.y) + r2 * (L.y - M.y)) / d;
+    const oy = (l2 * (R.x - M.x) + m2 * (L.x - R.x) + r2 * (M.x - L.x)) / d;
+    const r = Math.hypot(L.x - ox, L.y - oy);
+    if (r < 0.4 * PX_PER_M || r > 8 * PX_PER_M) return null;
+    const kind = M.y > (L.y + R.y) / 2 ? 'valley' : 'hill';
+    const ang = p => Math.atan2(p.y - oy, p.x - ox);
+    const aL = ang(L), aM = ang(M), aR = ang(R);
+    const norm = a => { while (a < 0) a += 2 * Math.PI; while (a >= 2 * Math.PI) a -= 2 * Math.PI; return a; };
+    let a0 = aL, sweep = norm(aR - aL);
+    if (norm(aM - aL) > sweep) { a0 = aR; sweep = norm(aL - aR); } // 取经过 M 的那一侧
+    if (sweep > 300 * Math.PI / 180 || sweep < 8 * Math.PI / 180) return null;
+    const a1 = a0 + sweep;
+    // 弧顶/底：区间内取极值点（valley 取 maxY，hill 取 minY），否则退化为端点极值
+    let apex = null;
+    const cand = [a0, a1];
+    const ext = kind === 'valley' ? Math.PI / 2 : -Math.PI / 2;
+    for (let k = -2; k <= 2; k++) { const a = ext + k * 2 * Math.PI; if (a >= a0 && a <= a1) cand.push(a); }
+    for (const a of cand) {
+      const y = oy + Math.sin(a) * r;
+      if (!apex || (kind === 'valley' ? y > apex.y : y < apex.y)) apex = { x: ox + Math.cos(a) * r, y };
+    }
+    return {
+      cx: apex.x, cy: apex.y, r, kind, spanDeg: sweep * 180 / Math.PI,
+      ocx: ox, ocy: oy, a0, a1,
+    };
+  }
+  /* 弧的世界包围盒（采样）：创建夹取/预览/三点校验共用 */
+  function curveArcBounds(meta, samples) {
+    const n = samples || 24;
+    const three = meta.a0 != null && meta.a1 != null;
+    const cyC = three ? meta.ocy : (meta.kind === 'hill' ? meta.cy + meta.r : meta.cy - meta.r);
+    const cxC = three ? meta.ocx : meta.cx;
+    const a0 = three ? meta.a0 : (meta.kind === 'hill' ? -Math.PI / 2 - meta.spanDeg / 2 * Math.PI / 180 : Math.PI / 2 - meta.spanDeg / 2 * Math.PI / 180);
+    const sweep = three ? (meta.a1 - meta.a0) : meta.spanDeg * Math.PI / 180;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + sweep * i / n;
+      const x = cxC + Math.cos(a) * meta.r, y = cyC + Math.sin(a) * meta.r;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    return { x0, x1, y0, y1 };
   }
   function createCurve(Matter, engine, opts) {
     const meta = Object.assign({ curveId: 'curve_' + (_curveSeq++) }, CURVE_DEFAULTS, opts || {});
@@ -115,6 +178,10 @@
     const segs = curveParts(engine, curveId);
     if (!segs.length) return null;
     const meta = Object.assign({}, segs[0].plugin.curve, patch || {});
+    // 面板改半径/跨度/凹凸 = 回到对称弧口径：丢弃三点角度区间（否则改参后弧不随参数走）
+    if (meta.a0 != null && patch && (patch.r != null || patch.spanDeg != null || patch.kind != null)) {
+      delete meta.a0; delete meta.a1; delete meta.ocx; delete meta.ocy;
+    }
     Matter.Composite.remove(engine.world, segs);
     const ns = buildCurveSegs(Matter, meta);
     Matter.Composite.add(engine.world, ns);
@@ -1671,7 +1738,7 @@
     G0, PX_PER_M, VEL_TO_MS, IMPULSE_TO_N, FORCE_TO_MATTER, SPRING_K_TO_MATTER,
     clampInfiniteCam, screenWallSpecs, boxedBounds,
     clamp, num, polygonCentroid, rampVertices, createRampBody, anchorWorld,
-    CURVE_DEFAULTS, createCurve, curveParts, setCurve, deleteCurve,
+    CURVE_DEFAULTS, createCurve, curveFromThreePoints, curveArcBounds, curveParts, setCurve, deleteCurve,
     FORCE_SCALE_CFG, createForceScale,
     projectDrag, projectVelocity, enforceRopes,
     contactForces, analyzeForces, applyCustomForces, kinematics, trackAccel,
