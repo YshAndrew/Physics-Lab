@@ -862,3 +862,46 @@ D 的解法（`enforceSlackRope`）：
 - `bu.js` 在**隔离世界**：`Element.prototype.setPointerCapture` 的 shim 在隔离世界无效（真实现抛 `NotFoundError` 会中断整个 `pointerdown` 监听）。探针必须注入**页面世界**的 inline `<script>`，结果写隐藏 `<pre>` 再回读。
 - `bu.console_messages()` 的 error 缓冲会混入**上一个页面**的旧错误；判断当前页失败要看 URL 里的 `?cb=` 标记。
 - 改了 `src/*.js` 必须 bump `index.html` 的 `?v=`（本轮 `lab-core.js?v=3.26.0`）。
+
+## 49. M48 地面铺满/地下禁建 · 曲面三点定位 · 游戏式新手任务（v3.28.0，U 已交付）
+
+### 49.1 地面：从"薄板"到"土层"
+旧地面是 `Bodies.rectangle(0,400,1e6,40)` 画出来的 40px 灰带，带子下面露空白网格——用户原话"地面要占满下面的空间，不然怎么叫地面"。
+现在 `drawGroundSlab(ctx)` 在**相机变换内**用 `visibleWorld()` 矩形把 `ground.bounds.min.y` 以下到视口底全部填 `COLORS.groundFill` + 顶缘实线 + 稀疏斜短线纹理；`drawBodies` 里 `if (body.label==='ground') return;` 避免薄板双描边。相机任意平移/缩放都铺满；地面不在视口内时直接 return（不画）。
+**口径**：小地图仍画横贯线（§M42）；`groundTop()`（取最大 static 的 min.y）只服务关系图线，**夹取一律用 `groundBody()`（label==='ground'）**——场景里若有更低的平台，groundTop 会指错。
+**地下禁建三处同口径**：`finishCreate`（box/circle/ramp/platform 用 `clampBodyAboveGround`；曲面整组用 `clampCurveAboveGround`，同步 meta.cy/ocy 与每段 plugin.curve）、`applyDrag`（boxed 夹取之后再加地面夹取，meta 中心改按**夹取后实际位置**同步，含 ocx/ocy）、`drawPreview`（预览即夹取，标"贴地"）。越界 toast 提示。
+**踩坑**：`applyDrag` 原来按 dx/dy 同步 meta，加夹取后必须改按实际位置差，否则曲面存档中心漂移。
+
+### 49.2 曲面三点定位：外接圆 + 角度区间
+`LC.curveFromThreePoints(p1,p2,p3)`：按 x 排序归位左/中/右（**点击顺序任意**）→ 外接圆公式求 (ocx,ocy,r) → kind 由中点相对两端弦的高低定 → 取**经过中点**的那一侧角度区间 [a0,a1]（span≤300°、≥8°）→ 弧顶/底在区间内取极值（含 π/2 或 −π/2 的周期副本）写回 cx/cy。拒绝条件：共线（|d|<1e-6）、r∉[0.4,8]m、span 越界、两点 x 重合。
+`buildCurveSegs` 见 `meta.a0!=null` 走三点分支：标准圆参数角 θ 采样，段朝向统一 `θ+π/2`（valley/hill 差 π 不影响矩形朝向）；rr 仍按 kind 取 r±thick/2 保证内/外表面半径=r。
+**兼容契约**：cx/cy 仍是弧顶/底（面板、预设、MCP `curve` 工具口径不变）；三点信息只增 `ocx/ocy/a0/a1`；`serializeScene` 整存 `plugin.curve` 自动往返；`setCurve` 收到 r/spanDeg/kind patch 时**丢弃角度区间回对称弧**（否则改参后弧不随参数走），仅改 friction 等不丢。
+交互：曲面工具激活时顶部 `#curve-mode` 芯片切「拖拽/三点」（`localStorage physics-lab-curve-mode`）；三点模式 pointerdown 逐次收点（第三点落定即 `finishCreate`），`drawCurvePts` 画编号点 + 未点第三点前的**镜像 provisional 弧**；Esc/换工具清点。
+**回归隔离踩坑（重要）**：三点模式记忆本地 → selftest 复跑时 A1 的"拖拽"会被当成三次单击而建不出弧。selftest 已在 A1 前 `#cm-drag.click()`、M48 段末恢复拖拽。**任何记忆交互模式的改动都要检查回归页是否被上一轮状态污染。**
+
+### 49.3 游戏式新手任务 quest.js
+与 D6 聚光灯 tour 分工：D6 教"按钮在哪"，quest 给"闯关目标"。6 关判定混合用事件总线（`preset:load/template:load/select/scene:export`）+ 250ms 轮询（物体计数/running/选中/AI 面板消息数）+ `#btn-save` 捕获点击。进度/毕业/退出三个 localStorage key；毕业彩带自绘 canvas（颜色走 theme hook，亮色下自动变深色彩纸）。
+**退出路径有三条**且都记忆：任务卡×、设置「关闭所有引导」（轮询 `sw-guides-off` aria-checked）、毕业自动收。帮助页与首跑弹窗各有重玩/入口按钮。
+**踩坑**：`render()` 会在 `reset()` 里被调，而用户曾退出时 HUD 尚未 build → 必须 `if (!hud) return;`，否则回归页直接 harness 异常。
+窄屏：HUD top 116 / 卡片 top 152（≤1366），芯片 top 150 且 ≤600 隐藏提示文字——否则与顶栏/任务 HUD 叠（390 实测矩形相交验证）。
+
+### 49.4 顺带修掉的 Esc 崩溃
+D 的学习面板重构把 `setLearn` 留成 setupUI 闭包私有，而 document 级 Esc 处理器在闭包外直接调它 → **每次按 Esc 抛 ReferenceError 并中断后续清理**（选中/手柄/弹层清不干净）。加 `window._setLearnBridge` 桥接。**通用纪律：闭包内函数被外部事件 handler 引用时，必须显式桥接或提升作用域；这类错误只在按键时爆，静态扫 ID 扫不出来。**
+
+### 49.5 回归基建补强
+- selftest iframe `src='index.html?st='+Date.now()`：python http.server 无 cache-control，浏览器启发式缓存会喂旧 index（本轮曾因此出现"新 core + 旧 index"的混合假象）。
+- M48 地面/夹取断言改在 **demo 预设**跑：freefall 预设地面在视口外，地面线上下采样会落到画布外（getImageData 越界返回透明 0），断言假通过/假失败都源于此。**凡采样画布像素的断言，先确认目标在视口内。**
+- 基线：**Node 30 套件（汇总 338 断言）/ selftest 39/39**。
+
+### 49.6 留给 D 的攻坚（接 §48.6）
+1. 🔴 **三点弧的物理接触精度**。三点弧允许非对称与 >180° 跨度，段弦重叠 12% 在陡段仍可能漏球/ notch 耗散（沿用 §24/§43 的曲面子步问题）。建议给 span>180° 或 r<0.6m 的弧自动 segDeg=3，并补"球贴弧滚一圈能量衰减"定量断言。
+2. 🔴 **地下禁建与绳/约束的交互**。夹取只管刚体位置；绳端点/弹簧锚点仍可能被拖到地下（约束点不夹）。需要把 `projectDrag` 与绳放样也纳入 groundOver 口径，否则"绳拴在地下"的怪场景仍可复现。
+3. 🟡 **新手任务的判定鲁棒性**。当前 AI 关靠 `.ai-ans/.ai-step/.ai-msg` 选择器计数，M45 改消息 DOM 时会静默失效；建议改听 ai-coach 的事件（若无则加 `coach:reply` 事件）而非 DOM 计数。物体关用计数差，用户"删一个再放一个"会误判完成——可改听创建事件。
+4. 🟡 **地面土层的视觉层级**。斜纹在 zoom<0.5 时摩尔纹风险；建议按 zoom 自适应 step（step=46/zoom 取整到 2 的幂）或 zoom 阈值以下只填色不画纹。
+5. 🟢 **三点模式的移动端手感**：390 下三次单击易误触平移（双指才平移，单指单击 OK），但缺"撤销上一个点"的手势；建议长按画布=撤点、或芯片加「撤点」小按钮。
+
+### 49.7 不要重踩（本轮新增）
+- localStorage 记忆交互模式会污染回归页（见 §49.2）；selftest iframe 必须破缓存（见 §49.5）。
+- `getImageData` 越界返回透明零，不报错——像素断言要先夹取坐标并检查 alpha。
+- quest `render()` 空 HUD _guard_；Esc 闭包桥接。
+- 曲面 meta 同步必须按夹取后实际位置，不能按目标 dx/dy。

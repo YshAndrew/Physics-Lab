@@ -16,7 +16,7 @@
 <script src="theme.js?v=1"></script><!-- C 亮色主题：必须早于首帧渲染安装画布配色映射 -->
 <script src="report-html.js"></script>
 <script src="rope-render.js"></script>
-<script src="lab-core.js?v=3.26.0"></script>
+<script src="lab-core.js?v=3.28.0"></script>
 <script src="ai-coach.js?v=1"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
@@ -272,6 +272,8 @@ select { font-family: inherit; cursor: pointer; max-width: 150px; }
 .onboard-tip:last-of-type { border-bottom: 0; }
 .onboard-tip .ob-ico { flex: 0 0 26px; height: 26px; border-radius: 8px; background: hsl(205 80% 60% / .15); color: hsl(205 80% 70%); display: flex; align-items: center; justify-content: center; font-size: 14px; }
 .onboard-tip b { color: hsl(45 90% 65%); }
+/* M48 窄屏：曲面芯片只留模式按钮，提示走 toast，避免竖排换行 */
+@media (max-width: 600px) { #cm-hint { display: none; } #curve-mode { white-space: nowrap; gap: 4px; } }
 /* D6：游戏式互动引导（聚光灯挖孔 + 脉冲高亮环 + 步骤卡片） */
 #tour-overlay { position: fixed; inset: 0; z-index: 1700; pointer-events: none; }
 .tour-shade { position: absolute; background: hsla(215, 45%, 4%, .72); pointer-events: auto; }
@@ -871,6 +873,14 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
     </div>
   </div>
 
+  <!-- M48 曲面定位模式芯片（仅曲面工具激活时显示） -->
+  <div id="curve-mode" class="panel row gap-2" style="display:none;position:fixed;left:50%;transform:translateX(-50%);top:92px;z-index:60;padding:6px 10px;align-items:center;">
+    <span class="label-sm">曲面定位</span>
+    <button id="cm-drag" class="mini-btn toggled" title="单击=默认槽；拖拽距离=半径，下拖凹/上拖凸">拖拽</button>
+    <button id="cm-3pt" class="mini-btn" title="依次点左端点、最低/最高点、右端点">三点</button>
+    <span class="label-sm" id="cm-hint">单击=默认槽 · 下拖凹/上拖凸</span>
+  </div>
+
   <!-- D6：互动引导遮罩（聚光灯挖孔，孔内按钮可真实点击） -->
   <div id="tour-overlay" style="display:none;" aria-label="新手互动引导">
     <div class="tour-shade" id="tour-shade-t"></div>
@@ -945,6 +955,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <div class="row" style="justify-content:flex-end;margin-top:14px;gap:8px;">
         <button id="btn-onboard-skip" class="ctrl-btn small">自己探索</button>
         <button id="btn-onboard-help" class="ctrl-btn small">看完整说明书</button>
+        <button id="btn-onboard-quest" class="ctrl-btn small">🗺️ 新手任务</button>
         <button id="btn-onboard-start" class="ctrl-btn primary">🎮 互动引导</button>
       </div>
     </div>
@@ -1066,6 +1077,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <h2 class="panel-title" style="margin:0;padding:0;border:0;font-size:15px;">📖 力学虚拟实验室 · 说明书</h2>
         <div class="row gap-1">
           <button id="btn-tour-replay" class="ctrl-btn small" title="重新播放互动引导">🎮 重播引导</button>
+          <button id="btn-quest-replay" class="ctrl-btn small" title="清空进度重玩新手任务">🗺️ 重玩新手任务</button>
           <button id="btn-help-close" class="ctrl-btn icon-only" aria-label="关闭帮助"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
       </div>
@@ -1254,11 +1266,15 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.28.0';
+const APP_VERSION = '3.29.0';
 const APP_CHANGELOG = {
-  '3.28.0': {
+  '3.29.0': {
     label: 'AI 老师语音对话 + 教学防遮挡 + 简化 MCP 再优化',
     detail: '• 新增浏览器语音对话：🔊 自动朗读老师讲解（可调语速/音色），🎤 语音回答自动转文字并发送；支持逐条朗读、语音答题与错误降级提示（Edge/Chrome Web Speech API，需麦克风权限并联网）\n• 教学演示模式：打开 AI 老师时自动隐藏左侧编辑面板、物理设置、属性/数据面板与顶栏编辑按钮；标注气泡优先避开物体、提示框和其他气泡，有标注时隐藏重复的高亮文字标签，大幅减少遮挡\n• 简化 MCP：修 inspect 的 vx/ax 符号；apply 支持批量 ops；catalog 增加 bank 题库列表，load 支持直接 load M#104（自动读 scene，返回题面/答案/易错点）；M104 场景校准为 g=10、A 6N、B −5N；state 透传 voice 状态\n• 回归：AgentLab 契约、简化层、题库场景测试更新'
+  },
+  '3.28.0': {
+    label: '地面铺满+地下禁建 · 曲面三点定位 · 游戏式新手任务',
+    detail: '• 地面不再是 40px 薄板：顶面以下到视口底全部铺土色+稀疏纹理，相机怎么平移缩放都盖住屏幕下方；ground 本体不再单独描边\n• 地下禁建：创建/拖拽/预览同口径夹取到地面上方（方块/圆/斜面/平台/整组曲面），越界给 toast 提示\n• 曲面新增三点定位：依次点左端点→最低/最高点→右端点，外接圆定弧（点击顺序任意、支持非对称）；工具激活时顶部芯片可切「拖拽/三点」；未点第三点前给镜像 provisional 预览\n• 三点弧存 ocx/ocy/a0/a1 角度区间，序列化/旧存档兼容；面板改半径/跨度/凹凸自动回对称弧口径\n• 新 src/quest.js 游戏式新手任务：6 关真实操作自动判定（放物体/播放/看受力/加载场景/AI 对话/保存导出），进度 HUD+任务卡+毕业彩带徽章；「关闭所有引导」与任务卡×都能退出，帮助页可重玩\n• 回归：Node 30 套件（汇总 338 断言）+ selftest 39/39',
   },
   '3.27.0': {
     label: 'MCP 简化调用层（11 个高层工具）',
@@ -1326,6 +1342,7 @@ const S = {
   width: 0, height: 0, dpr: 1,
   camera: { x: 0, y: 0, zoom: 1 },
   viewMode: 'infinite', // M38 画布模式：infinite 无限地面(默认) / boxed 受限视野
+  curveMode: 'drag', curvePts: [], // M48 曲面定位：drag 拖拽 / 3pt 三点（左端点/最低最高/右端点）
   running: true, timeScale: 1,
   simTime: 0,
   // M7 关系图线：实时 X-Y 采样 + 关系函数扫描
@@ -1366,6 +1383,7 @@ const COLORS = {
   gridMinor: 'hsla(215,30%,40%,0.12)', gridMajor: 'hsla(215,40%,55%,0.2)',
   bodyFill: 'hsla(215,50%,25%,0.7)', bodyStroke: 'hsl(205,80%,60%)',
   staticFill: 'hsla(215,25%,20%,0.9)', staticStroke: 'hsl(215,20%,55%)',
+  groundFill: 'hsl(215,24%,24%)', groundStroke: 'hsl(215,20%,60%)', // M48 地面铺满：比平台略深的土层
   selectedStroke: 'hsl(45,90%,60%)', hoverStroke: 'hsl(205,90%,75%)',
   gravity: 'hsl(0,80%,60%)', normal: 'hsl(205,80%,65%)', friction: 'hsl(150,60%,55%)',
   spring: 'hsl(280,70%,70%)', tension: 'hsl(45,85%,60%)',
@@ -1791,6 +1809,12 @@ function setupInput() {
       if (body) removeBody(body);
       else { const con = constraintAt(wp.x, wp.y); if (con) removeConstraint(con); }
     } else if (['box', 'circle', 'ramp', 'platform', 'curve'].includes(S.tool)) {
+      if (S.tool === 'curve' && S.curveMode === '3pt') { // M48 三点定位：逐次单击收点，第三点落定即建弧
+        S.curvePts = (S.curvePts || []).concat([{ x: wp.x, y: wp.y }]);
+        if (S.curvePts.length >= 3) { const p = S.curvePts; S.create = { type: 'curve', start: p[0], end: p[2] }; finishCreate(p[2]); }
+        else toast('曲面三点 ' + S.curvePts.length + '/3：' + (S.curvePts.length === 1 ? '再点最低/最高点' : '再点右端点'), 'info');
+        return;
+      }
       S.create = { type: S.tool, start: wp, end: wp };
     } else if (['spring', 'rod', 'ropechain'].includes(S.tool)) {
       if (body) S.create = { type: S.tool, start: wp, end: wp, bodyA: body };
@@ -1943,7 +1967,7 @@ function startDrag(body, wp) {
     }
     const cm = b.plugin && b.plugin.curve ? b.plugin.curve : null;
     return { b, wasStatic, off: { x: wp.x - b.position.x, y: wp.y - b.position.y }, start: { x: b.position.x, y: b.position.y },
-      meta: cm, metaStart: cm ? { cx: cm.cx, cy: cm.cy } : null };
+      meta: cm, metaStart: cm ? { cx: cm.cx, cy: cm.cy, ocx: cm.ocx, ocy: cm.ocy } : null };
   });
   S.drag = {
     body, wasStatic: members[0].wasStatic, group: members,
@@ -2077,7 +2101,18 @@ function applyDrag() {
   // 拖拽期间临时 setStatic，须看 wasStatic；杆/张紧绳上拖拽不穿模
   if (d.group.length === 1 && !d.group[0].wasStatic) { const pj = LC.projectDrag(window.Matter, S.engine, d.group[0].b, { x: d.target.x, y: d.target.y }); dx = pj.x - d.start.x; dy = pj.y - d.start.y; }
   d.group.forEach(m => window.Matter.Body.setPosition(m.b, { x: m.start.x + dx, y: m.start.y + dy }));
-  d.group.forEach(m => { if (m.meta) { m.meta.cx = m.metaStart.cx + dx; m.meta.cy = m.metaStart.cy + dy; } }); // 重建/序列化中心同步
+  // M48 拖拽也不进地下（与创建同口径）；ground 自身除外
+  const gb = groundBody();
+  if (gb) d.group.forEach(m => {
+    if (m.b === gb) return;
+    const over = m.b.bounds.max.y - gb.bounds.min.y;
+    if (over > 0.5) window.Matter.Body.setPosition(m.b, { x: m.b.position.x, y: m.b.position.y - over });
+  });
+  d.group.forEach(m => { if (m.meta) { // 重建/序列化中心同步（按夹取后实际位置，含三点弧圆心）
+    const ddx = m.b.position.x - m.start.x, ddy = m.b.position.y - m.start.y;
+    m.meta.cx = m.metaStart.cx + ddx; m.meta.cy = m.metaStart.cy + ddy;
+    if (m.meta.ocy != null && m.metaStart.ocy != null) { m.meta.ocx = m.metaStart.ocx + ddx; m.meta.ocy = m.metaStart.ocy + ddy; }
+  } });
   if (S.viewMode === 'boxed' && S.boxedRect) { // M38 拖拽也不出边界
     const r = S.boxedRect;
     d.group.forEach(m => {
@@ -2128,13 +2163,17 @@ function finishCreate(wp) {
     }
     if (body) {
       M.Composite.add(S.engine.world, body);
+      if (clampBodyAboveGround(body) > 0.5) toast('地下不可创建：已贴放到地面上方', 'warn'); // M48
       if (S.frictionless) { body.plugin = body.plugin || {}; body.plugin._fric = { f: body.friction, fs: body.frictionStatic }; body.friction = 0; body.frictionStatic = 0; }
       selectBody(body); pushHistory(); updateCounts();
     }
   } else if (c.type === 'curve') {
-    // 起点=槽底/顶点；拖拽距离=半径，向下拖=凹（圆弧槽），向上拖=凸（凸弧）
-    const g = curveGeomFromDrag(start, end);
+    // 三点定位优先（左端点/最低或最高点/右端点）；否则拖拽：起点=槽底/顶点，距离=半径，下拖凹/上拖凸
+    const g = (S.curvePts && S.curvePts.length === 3) ? LC.curveFromThreePoints(S.curvePts[0], S.curvePts[1], S.curvePts[2]) : curveGeomFromDrag(start, end);
+    S.curvePts = [];
+    if (!g) { toast('三点无法定弧（共线/半径超 0.4~8 m/跨度过大），请重新点三个点', 'warn'); return; }
     const res = LC.createCurve(M, S.engine, g);
+    if (clampCurveAboveGround(res) > 0.5) toast('地下不可创建：弧已整体上移到地面上方', 'warn'); // M48
     if (S.frictionless) res.segs.forEach(b => { b.plugin = b.plugin || {}; b.plugin._fric = { f: b.friction, fs: b.frictionStatic }; b.friction = 0; b.frictionStatic = 0; });
     selectBody(res.segs[0]); pushHistory(); updateCounts();
     toast((g.kind === 'hill' ? '凸弧' : '圆弧槽') + '已创建：r=' + (g.r / LC.PX_PER_M).toFixed(2) + ' m，选中可改半径/跨度/凹凸', 'success');
@@ -2490,12 +2529,26 @@ function hideContextMenu() { $('context-menu').style.display = 'none'; }
 
 /* ---------------- UI 绑定 ---------------- */
 function setTool(tool) {
-  S.tool = tool; S.create = null;
+  S.tool = tool; S.create = null; S.curvePts = []; // M48 换工具清空三点
+  const cm = $('curve-mode'); if (cm) cm.style.display = tool === 'curve' ? 'flex' : 'none';
   document.querySelectorAll('.tool-btn[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
   document.querySelectorAll('.mobile-tool-btn[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
   const mc = $('m-btn-create'); if (mc) mc.classList.toggle('active', ['platform', 'curve', 'spring', 'rod', 'ropechain', 'delete'].includes(tool));
   const wrap = $('canvas-wrap');
   wrap.classList.toggle('create-tool', tool !== 'select' && tool !== 'delete');
+}
+function setupCurveMode() {
+  try { S.curveMode = localStorage.getItem('physics-lab-curve-mode') === '3pt' ? '3pt' : 'drag'; } catch (e) {}
+  const sync = () => {
+    $('cm-drag').classList.toggle('toggled', S.curveMode === 'drag');
+    $('cm-3pt').classList.toggle('toggled', S.curveMode === '3pt');
+    $('cm-hint').textContent = S.curveMode === '3pt' ? '依次点：左端点 → 最低/高点 → 右端点' : '单击=默认槽 · 下拖凹/上拖凸';
+  };
+  $('cm-drag').addEventListener('click', () => { S.curveMode = 'drag'; S.curvePts = []; try { localStorage.setItem('physics-lab-curve-mode', 'drag'); } catch (e) {} sync(); });
+  $('cm-3pt').addEventListener('click', () => { S.curveMode = '3pt'; S.curvePts = []; try { localStorage.setItem('physics-lab-curve-mode', '3pt'); } catch (e) {} sync(); toast('三点定位：依次点左端点、最低/最高点、右端点', 'info'); });
+  const placeChip = () => { $('curve-mode').style.top = window.innerWidth <= 1366 ? '150px' : '92px'; }; // 窄屏让开任务 HUD
+  window.addEventListener('resize', placeChip); placeChip();
+  sync();
 }
 function syncSwitch(id, on) { const el = $(id); if (el) el.setAttribute('aria-checked', on ? 'true' : 'false'); }
 function syncPlaybackUI() {
@@ -2743,6 +2796,8 @@ function setupTour() {
   $('tour-prev').addEventListener('click', tourPrev);
   $('tour-skip').addEventListener('click', finishTour);
   $('btn-tour-replay').addEventListener('click', () => { $('help-modal').classList.remove('show'); startTour(); });
+  $('btn-quest-replay').addEventListener('click', () => { $('help-modal').classList.remove('show'); if (window.LabQuest) { window.LabQuest.reset(); window.LabQuest.start(true); } });
+  $('btn-onboard-quest').addEventListener('click', () => { dismissOnboard(); if (window.LabQuest) window.LabQuest.start(true); });
 }
 
 function setupUI() {
@@ -2892,6 +2947,7 @@ function setupUI() {
   // 学习菜单（自测/路径/报告 收进 popover，顶栏更简洁）
   const learnPop = $('learn-pop');
   const setLearn = on => { learnPop.style.display = on ? 'flex' : 'none'; $('btn-learn').setAttribute('aria-expanded', on); };
+  window._setLearnBridge = setLearn; // M48 修：Esc 处理器在闭包外，直接调 setLearn 会 ReferenceError 中断整段清理
   $('btn-learn').addEventListener('click', e => { e.stopPropagation(); setLearn(learnPop.style.display === 'none'); });
   learnPop.addEventListener('click', e => { e.stopPropagation(); setLearn(false); });
   document.addEventListener('pointerdown', e => { if (!e.target.closest('#learn-pop') && !e.target.closest('#btn-learn')) setLearn(false); });
@@ -3004,7 +3060,7 @@ function setupUI() {
   $('btn-clear').addEventListener('click', clearScene);
 
   // D1–D6：弹出菜单 / 系统设置 / 互动引导 / MCP 状态行
-  setupPops(); setupSys(); setupTour();
+  setupPops(); setupSys(); setupTour(); setupCurveMode();
   syncAiMcp(); setInterval(syncAiMcp, 3000);
 
   setupPropertyPanel();
@@ -3976,11 +4032,11 @@ function setupKeyboard() {
       $('template-modal').classList.remove('show');
       $('ai-panel').classList.remove('show');
       ['quiz-modal', 'path-modal', 'report-modal', 'sweep-modal'].forEach(id => $(id).classList.remove('show'));
-      setLearn(false);
+      if (window._setLearnBridge) window._setLearnBridge(false);
       setSysVisible(false); closeAllPops();
       if (S.projection) setProjection(false);
       if ($('onboard-modal').classList.contains('show')) { $('onboard-modal').classList.remove('show'); try { localStorage.setItem('physics-lab-onboarded', '1'); } catch (err) {} }
-      S.create = null; cancelDrag(); deselectBody(); setTool('select');
+      S.create = null; S.curvePts = []; cancelDrag(); deselectBody(); setTool('select');
       if (inInput) e.target.blur();
       return;
     }
@@ -4121,6 +4177,7 @@ function render() {
   ctx.save();
   applyCamera(ctx);
   if (S.showGrid) drawGrid(ctx);
+  drawGroundSlab(ctx); // M48 地面顶面以下全部铺满（随相机平移缩放始终盖住屏幕下方）
   if (S.showTrails) drawTrails(ctx);
   drawConstraints(ctx);
   drawPulleys(ctx);
@@ -4132,6 +4189,7 @@ function render() {
   if (S.showVectors) drawVectors(ctx);
   drawKnown(ctx);
   if (S.create) drawPreview(ctx);
+  if (S.curvePts && S.curvePts.length) drawCurvePts(ctx); // M48 三点定位标记/ provisional 弧
   if (S.marquee) drawMarquee(ctx);
   ctx.restore();
 
@@ -4239,6 +4297,7 @@ function drawBodies(ctx) {
   const bodies = window.Matter.Composite.allBodies(S.engine.world);
   const vw = visibleWorld();
   bodies.forEach(body => {
+    if (body.label === 'ground') return; // M48 地面由 drawGroundSlab 铺满绘制
     const visual = body.plugin && S.slackRender.get(body.plugin.ropeId);
     const vp = visual && visual.posMap.get(body);
     if (!vp && (body.bounds.max.x < vw.x0 || body.bounds.min.x > vw.x1 || body.bounds.max.y < vw.y0 || body.bounds.min.y > vw.y1)) return; // 视口裁剪
@@ -4511,6 +4570,47 @@ function drawArrow(ctx, x1, y1, x2, y2, color, width, label) {
 }
 
 /* ---------------- 创建预览（与创建共用几何，天然一致） ---------------- */
+function cy0Ramp(start, end, verts) {
+  const cy = (start.y + end.y) / 2;
+  let my = -Infinity; verts.forEach(v => { if (cy + v.y > my) my = cy + v.y; });
+  return my;
+}
+/* M48 弧预览/三点共用：按可见世界夹取到地面上方再画 */
+function drawCurveArc(ctx, g) {
+  const ov = groundOver(LC.curveArcBounds(g).y1);
+  const cy = g.cy - ov, ocx = g.ocx != null ? g.ocx : g.cx, ocy = (g.ocy != null ? g.ocy : (g.kind === 'hill' ? g.cy + g.r : g.cy - g.r)) - ov;
+  const three = g.a0 != null && g.a1 != null;
+  const half = g.spanDeg / 2 * Math.PI / 180;
+  ctx.beginPath();
+  if (three) ctx.arc(ocx, ocy, g.r, g.a0, g.a1);
+  else if (g.kind === 'hill') ctx.arc(ocx, ocy, g.r, -Math.PI / 2 - half, -Math.PI / 2 + half);
+  else ctx.arc(ocx, ocy, g.r, Math.PI / 2 - half, Math.PI / 2 + half);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'hsl(205,90%,65%)';
+  ctx.beginPath(); ctx.arc(g.cx, cy, 3 / S.camera.zoom, 0, Math.PI * 2); ctx.fill();
+  if (ov > 0.5) { ctx.fillStyle = 'hsl(45,90%,60%)'; ctx.font = (11 / S.camera.zoom) + 'px ui-monospace, monospace'; ctx.fillText('贴地', g.cx + 8 / S.camera.zoom, cy); }
+}
+function drawCurvePts(ctx) {
+  const pts = S.curvePts;
+  ctx.save();
+  ctx.setLineDash([5 / S.camera.zoom, 5 / S.camera.zoom]);
+  ctx.strokeStyle = 'hsl(205,90%,65%)'; ctx.lineWidth = 2 / S.camera.zoom;
+  if (pts.length >= 2) {
+    const L = pts[0], M = pts[1];
+    const third = pts[2] || { x: 2 * M.x - L.x, y: L.y }; // 未点右端点前用镜像 provisional
+    const g = LC.curveFromThreePoints(L, M, third);
+    if (g) drawCurveArc(ctx, g);
+  }
+  ctx.setLineDash([]);
+  pts.forEach((p, i) => {
+    ctx.fillStyle = 'hsl(45,90%,60%)';
+    ctx.beginPath(); ctx.arc(p.x, p.y, 4 / S.camera.zoom, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'hsl(215,40%,8%)'; ctx.font = 'bold ' + (11 / S.camera.zoom) + 'px ui-monospace, monospace';
+    ctx.textAlign = 'center'; ctx.fillText(String(i + 1), p.x, p.y - 8 / S.camera.zoom);
+  });
+  ctx.restore();
+}
 function drawPreview(ctx) {
   const c = S.create, start = c.start, end = c.end;
   ctx.save();
@@ -4522,16 +4622,18 @@ function drawPreview(ctx) {
   const w = maxX - minX, h = maxY - minY;
   let info = '';
   if (c.type === 'box' || c.type === 'platform') {
-    ctx.strokeRect(minX, minY, w, h);
-    info = (w / LC.PX_PER_M).toFixed(2) + ' × ' + (h / LC.PX_PER_M).toFixed(2) + ' m';
+    const ov = groundOver(maxY); // M48 预览即夹取：地下部分贴地显示
+    ctx.strokeRect(minX, minY - ov, w, h);
+    info = (w / LC.PX_PER_M).toFixed(2) + ' × ' + (h / LC.PX_PER_M).toFixed(2) + ' m' + (ov > 0.5 ? '（贴地）' : '');
   } else if (c.type === 'circle') {
     const r = Math.min(w, h) / 2;
-    if (r > 1) { ctx.beginPath(); ctx.arc((start.x + end.x) / 2, (start.y + end.y) / 2, r, 0, Math.PI * 2); ctx.stroke(); }
-    info = 'r = ' + (r / LC.PX_PER_M).toFixed(2) + ' m';
+    const ov = groundOver((start.y + end.y) / 2 + r);
+    if (r > 1) { ctx.beginPath(); ctx.arc((start.x + end.x) / 2, (start.y + end.y) / 2 - ov, r, 0, Math.PI * 2); ctx.stroke(); }
+    info = 'r = ' + (r / LC.PX_PER_M).toFixed(2) + ' m' + (ov > 0.5 ? '（贴地）' : '');
   } else if (c.type === 'ramp') {
     // 与 LC.createRampBody 完全相同的顶点
     const verts = LC.rampVertices(Math.max(w, 20), Math.max(h, 10), end.x >= start.x);
-    const cx = (start.x + end.x) / 2, cy = (start.y + end.y) / 2;
+    const cx = (start.x + end.x) / 2, cy = (start.y + end.y) / 2 - groundOver(cy0Ramp(start, end, verts));
     ctx.beginPath();
     ctx.moveTo(cx + verts[0].x, cy + verts[0].y);
     for (let i = 1; i < verts.length; i++) ctx.lineTo(cx + verts[i].x, cy + verts[i].y);
@@ -4540,14 +4642,7 @@ function drawPreview(ctx) {
     info = 'θ = ' + ang.toFixed(1) + '°';
   } else if (c.type === 'curve') {
     const g = curveGeomFromDrag(start, end);
-    const half = g.spanDeg / 2 * Math.PI / 180;
-    ctx.beginPath();
-    if (g.kind === 'hill') ctx.arc(g.cx, g.cy + g.r, g.r, -Math.PI / 2 - half, -Math.PI / 2 + half);
-    else ctx.arc(g.cx, g.cy - g.r, g.r, Math.PI / 2 - half, Math.PI / 2 + half);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = 'hsl(205,90%,65%)';
-    ctx.beginPath(); ctx.arc(g.cx, g.cy, 3 / S.camera.zoom, 0, Math.PI * 2); ctx.fill();
+    drawCurveArc(ctx, g);
     info = (g.kind === 'hill' ? '凸弧' : '圆弧槽') + ' r = ' + (g.r / LC.PX_PER_M).toFixed(2) + ' m';
   } else {
     ctx.beginPath(); ctx.moveTo(start.x, start.y); ctx.lineTo(end.x, end.y); ctx.stroke();
@@ -4813,6 +4908,47 @@ function updateCounts() {
 
 /* ---------------- 物理子步 / 主循环 ---------------- */
 /* ---------------- M7 关系图线 ---------------- */
+function groundBody() { return window.Matter.Composite.allBodies(S.engine.world).find(b => b.label === 'ground') || null; }
+/* M48 地面不再是 40px 薄板：顶面以下到视口底全部填土色，顶缘一条实线。
+ * 用可见世界矩形画，相机怎么平移/缩放都铺满；ground 本体在 drawBodies 里跳过避免双描边。 */
+function drawGroundSlab(ctx) {
+  const g = groundBody(); if (!g) return;
+  const vw = visibleWorld(), top = g.bounds.min.y;
+  if (vw.y1 <= top) return;
+  ctx.save();
+  ctx.fillStyle = COLORS.groundFill;
+  ctx.fillRect(vw.x0 - 2, top, (vw.x1 - vw.x0) + 4, vw.y1 - top + 2);
+  ctx.strokeStyle = S.selection.indexOf(g) >= 0 ? COLORS.selectedStroke : COLORS.groundStroke;
+  ctx.lineWidth = 2 / S.camera.zoom;
+  ctx.beginPath(); ctx.moveTo(vw.x0 - 2, top); ctx.lineTo(vw.x1 + 2, top); ctx.stroke();
+  // 土层纹理：稀疏斜短线，浅底上也能读出"这是土"而不是空白
+  ctx.strokeStyle = 'hsla(215,20%,50%,0.18)'; ctx.lineWidth = 1 / S.camera.zoom;
+  const step = 46, y0 = top + 14;
+  ctx.beginPath();
+  for (let y = y0; y < vw.y1; y += step) {
+    const off = (Math.round((y - y0) / step) % 2) * step / 2;
+    for (let x = Math.floor(vw.x0 / step) * step + off; x < vw.x1; x += step) { ctx.moveTo(x, y); ctx.lineTo(x + 10, y + 6); }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+/* M48 地下禁建：返回需要上移的量（>0 表示原本在地下） */
+function groundOver(yMax) { const g = groundBody(); return g ? Math.max(0, yMax - g.bounds.min.y) : 0; }
+function clampBodyAboveGround(body) {
+  const over = groundOver(body.bounds.max.y);
+  if (over > 0.5) { window.Matter.Body.setPosition(body, { x: body.position.x, y: body.position.y - over }); return over; }
+  return 0;
+}
+function clampCurveAboveGround(res) {
+  let maxY = -Infinity; res.segs.forEach(b => { if (b.bounds.max.y > maxY) maxY = b.bounds.max.y; });
+  const over = groundOver(maxY);
+  if (over > 0.5) {
+    res.segs.forEach(b => window.Matter.Body.setPosition(b, { x: b.position.x, y: b.position.y - over }));
+    const m = res.meta; m.cy -= over; if (m.ocy != null) m.ocy -= over;
+    res.segs.forEach(b => { b.plugin.curve = Object.assign({}, m); });
+  }
+  return over;
+}
 function groundTop() {
   let best = null;
   for (const b of window.Matter.Composite.allBodies(S.engine.world))
@@ -5502,7 +5638,7 @@ window.PhysicsLab = {
     return true;
   },
   focusReset: () => { setFollow(false); frameScene(); return true; },
-  _debug: () => ({ transform: S.transform, sel: S.selection.length, gizmo: !!S.gizmo, handles: gizmoHandles(), drag: !!S.drag, hover: S.hover ? S.hover.label : null, tool: S.tool, ptr: S.pointers.size, mmZoom: S.mmZoom, running: S.running, ts: S.timeScale, pxPerN: S._pxPerN, fbdPxPerN: S._fScaleFbd ? S._fScaleFbd.value : null }), // 插件/自动化诊断
+  _debug: () => ({ transform: S.transform, sel: S.selection.length, gizmo: !!S.gizmo, handles: gizmoHandles(), drag: !!S.drag, hover: S.hover ? S.hover.label : null, tool: S.tool, ptr: S.pointers.size, mmZoom: S.mmZoom, running: S.running, ts: S.timeScale, pxPerN: S._pxPerN, curveMode: S.curveMode, curvePts: (S.curvePts || []).length, groundTop: (groundBody() || {}).bounds ? groundBody().bounds.min.y : null, fbdPxPerN: S._fScaleFbd ? S._fScaleFbd.value : null }), // 插件/自动化诊断
   setViewMode: m => setViewMode(m), viewMode: () => S.viewMode,
   _cam: () => ({ x: S.camera.x, y: S.camera.y, zoom: S.camera.zoom, mode: S.viewMode }), // M38 自动化诊断
   _gizmo: () => S.gizmo ? { cx: S.gizmo.cx, cy: S.gizmo.cy, mode: S.gizmo.mode, sx: S.gizmo.sx, sy: S.gizmo.sy } : null, // 手柄诊断
@@ -5519,5 +5655,6 @@ else boot();
 </script>
 <script src="mcp-bridge.js?v=9"></script>
 <script src="agent-lab.js?v=4"></script>
+<script src="quest.js?v=3"></script>
 </body>
 </html>

@@ -166,7 +166,7 @@ const result = LabCore.simulateScan(Matter, 'n2-aF', { m: 2 }, {
 `explain {text,title?,step?,total?,sticky?}`、`highlight {bodyId,on?,color?,label?}`、`annotate {bodyId?,x?,y?,text,offsetX?,offsetY?,clear?}`、`focus {bodyId?|x,y,zoom?,follow?,duration?}`、`set_paused {paused}`；另有任何模式都有效的 `bridge_info {}`。
 
 
-## 10. MCP 简化调用层（v3.28）
+## 10. MCP 简化调用层（v3.29）
 
 给 AI 讲题用的高层工具（`mcp/server.mjs` 内编排既有工具，页面/headless 自动适配；原 29 个工具保留兼容）。
 
