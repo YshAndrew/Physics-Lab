@@ -15,7 +15,7 @@ const bridge = read('src/mcp-bridge.js');
 const server = read('mcp/server.mjs');
 
 test('页面加载 agent-lab.js 并提供 AI 老师入口', () => {
-  assert.ok(html.includes('agent-lab.js?v=4'));
+  assert.ok(/agent-lab\.js\?v=\d+/.test(html), '引入 agent-lab.js（带缓存版本号；M49 起改regex，bump 不再破坏契约）');
   assert.ok(html.includes('id="btn-agent"'));
   assert.ok(html.includes('>AI 老师</span>'));
   assert.ok(/mcp-bridge\.js\?v=\d+/.test(html), '引入 mcp-bridge.js（带缓存版本号）');

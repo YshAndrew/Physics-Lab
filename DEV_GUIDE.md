@@ -905,3 +905,46 @@ D 的学习面板重构把 `setLearn` 留成 setupUI 闭包私有，而 document
 - `getImageData` 越界返回透明零，不报错——像素断言要先夹取坐标并检查 alpha。
 - quest `render()` 空 HUD _guard_；Esc 闭包桥接。
 - 曲面 meta 同步必须按夹取后实际位置，不能按目标 dx/dy。
+
+## 50. M49 用户反馈七项（v3.30.0，U 已交付；合并 D 的 v3.29.0 之后）
+
+### 50.1 跟随+拖拽正反馈飞车
+渲染循环的跟随块每帧把相机 lerps 向选中物块；拖拽又把「屏幕→世界」换算的新位置赋给物块。相机一动，同一鼠标位置的世界坐标就变 → 物块再动 → 正反馈，镜头越飞越快。
+**修**：跟随条件加 `&& !S.drag && !S.create`（创建拖拽同病）。松手后跟随恢复、平滑跟到新位置，是预期行为。
+**验证口径**：selftest M49 用自带 capture shim 的合成拖拽**跨帧**（每步 await frames(2)）断言相机漂移 <6px；实测 0。注意：单任务内完成的快拖（bu.drag 一把梭）渲染帧插不进去，复现不了飞车，也验证不了修复——**必须跨帧**。
+
+### 50.2 首屏地下球 + 离开视野轰炸
+来源＝M48 之前的自动存档残留地下物体（首屏 restore 不走夹取）。**修**：`clampSceneAboveGround()`（按 curveId 整组夹曲面、其余单体夹）挂到首屏 restore、`restoreSnapshot`（撤销/重做/导入）、`loadPreset` 三处。
+`checkOutOfView` 加两条：地下物体不算离开视野；`S._ovHinted[id]` 同一物体只提示一次，回到视野删除标记后再出才再提示（30s 全局冷却保留）。
+
+### 50.3 平地斜向上假支持力（真 bug，不是用户看错）
+近静稳定（speed<0.03 && aMag<0.1）旧实现把 N/f 方向重建为**两物心连线**。地面是 1e6×40 大板、中心在 x=0：x≠0 的物块"法线"斜指地面中心 → 平地斜向上箭头。斜面同理（两心连线≠斜面法线）。
+**修**：圆接触保留两心连线；多边形接触取**离本物心最近边的外法线**（点-线段最近点 + 边垂线两候选取朝向本物者），f 用该法线的切向。残差归入末个 N 设 **1N 上限**——超过说明是真合力，不再偷偷抹平（旧代码无条件抹平会把真实非平衡显示成平衡）。
+**口径写进帮助**：画布实线＝真实力七类；FBD **虚线＝合力**（加「合力(虚线)」标注，亮色下 theme.js L 取反自动变黑可见）；v/a 是运动学矢量、默认关。审计结论：画布从不画合力箭头，不存在"分力+合力混排"。
+
+### 50.4 FBD 置顶 / 默认自由探索 / 小地图地面为底
+- FBD：`#prop-fbd-block` 固定 150px 高插到 `#prop-panel-body` 最前；`#prop-force-block` 只留数值列表（底部、max-height 230 滚动）——图不随力个数变高，止抖口径不破坏。
+- 默认态：agent-lab 初始化 greeting 走 `addMsg(teacher,…,{open:false})`（addMsg 默认 openPanel → body.agent-open 隐藏左编辑面板，这就是"首屏进 AI 导师、工具没了"的来源）。两处 greeting 调用都改。quest 第 5 关同时认 `#ai-panel .ai-*` 与 `#agent-panel .al-msg` 增量（「AI 老师」按钮现开 agent-lab，旧判定只盯 ai-coach 面板会永远完不成）。
+- 小地图：无限模式 bbox 的 maxY 夹到 groundTop、地下体不入 bbox 不绘制、视口虚线框高度夹到地面线、地面线以下填土层色；地面横线改画 `bounds.min.y`（旧画 position.y=板中心，差 20px）。受限模式口径不变。
+
+### 50.5 首帧闪暗色（FOUC）
+theme-light.css 的选择器带 `html[data-theme="light"]` 前缀（scopeSel），而旧 theme.js 到 **DOMContentLoaded** 才 init() 落 data-theme → 首帧必暗、随后变白。**修**：theme.js 解析期即 `mode=pickMode(); install(); applyDom();`（pickMode 抽函数复用 URL>localStorage>默认优先级），DOMContentLoaded 只做 twinAll/watchStyles。meta theme-color 随模式更新。
+**纪律**：任何"带主题前缀的覆盖层"都必须在首帧前落前缀属性，别等 DOMContentLoaded。
+
+### 50.6 死代码清扫与回归自污染
+- `m2-sweep` 代理指向底栏改版已删的 `m-btn-sweep` → 点击 `null.click()` 抛错；改直连 `openSweep()`，代理映射缺任一端跳过（不再中断 setupUI）。扫法：`$('id')/getElementById` 引用集合 ∖ HTML id 集合（动态创建的 id 如 mcp-badge 属误报，需人工过一遍）。
+- **selftest 污染主站**：M48「任务卡可开可退出」断言点 quest-exit → `stop(true)` 写 `quest-off='1'` 进**同 origin** localStorage → 之后主站首屏新手任务直接不启动（本轮排查 quest"失效"的真凶）。修：回归段前后保存/还原 quest-progress/off/done + guides-off 四键。**与 M48 curveMode 泄漏同类：凡回归会写的 localStorage 键，必须存还原。**
+
+### 50.7 留给 D 的攻坚（接 §49.6）
+1. 🔴 **selftest 里 play 后物理不步进的疑点**。M49 6o 原写法 play+frames(100) 后物块 vy=0 且无接触力（像没步进），改"摆位+PL.step()×3"才稳定。主站手动 play 正常。怀疑 iframe 内 rAF/accumulator 与 frames() helper 的交互（或 D 的讲解暂停所有权 02bd875 在 iframe 误触发）。请定位：是回归 helper 问题还是真暂停所有权 bug；后者会影响"AI 讲解结束后学生按播放没反应"。
+2. 🟡 **近静法线的动态切换迟滞**。几何法线只在近静分支生效；速度阈值 0.03 m/s 附近来回穿越时 N 方向会在"接触法线/几何法线"间跳（两者多数场景一致，斜面微滑时不一致）。建议加 0.05 m/s 迟滞带或方向 blend。
+3. 🟡 **quest 判定仍靠 DOM 计数**（§49.6-3 未决）：agent-lab 改消息 DOM 时第 5 关会静默失效；建议 agent-lab 发 `coach:msg` 事件、quest 听事件。
+4. 🟢 **小地图土层色与主画布 groundFill 同步**：目前两处各写一份 hsl，改主题时易漏；建议都读 COLORS.groundFill。
+5. 🟢 **iPad/横屏亮色对比度审计**（§48.6 遗留）与窄屏 quest/芯片叠放复测（本轮只复测 390 与 1280）。
+
+### 50.8 不要重踩（本轮新增）
+- 快拖（单任务内 down→up）验证不了跟随类 bug，必须跨帧采样。
+- 合成 PointerEvent 在主站裸 dispatch 会因 `setPointerCapture(fakeId)` 抛 NotFoundError 中断 handler；selftest 有 prototype shim 可用，主站探针要么真鼠标要么临时 shim（测完还原）。
+- 面板受力刷新有节流，select 后读 `#prop-forces` 至少等 ~20 帧。
+- 暂停态摆位后必须 `PL.step()` 建立接触对，否则 analyzeForces 无 N。
+- 回归写 localStorage 必须存还原（quest 四键前车之鉴）。

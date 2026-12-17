@@ -391,6 +391,9 @@
       { segs: sg3.length, kind: mt3 && mt3.kind, span: mt3 && +mt3.spanDeg.toFixed(1) });
 
     // 6k) M48 新手任务 HUD 与「关闭所有引导」联动
+    // M49：回归会写 quest-off/progress/guides-off，同 origin 会污染主站首屏 → 先存后还
+    var qSave = {};
+    ['physics-lab-quest-progress','physics-lab-quest-off','physics-lab-quest-done','physics-lab-guides-off'].forEach(function(k){ qSave[k] = win.localStorage.getItem(k); });
     win.LabQuest.reset(); win.LabQuest.start(true);
     await new Promise(function (r) { setTimeout(r, 350); });
     var hudOn = doc.getElementById('quest-hud').style.display;
@@ -405,9 +408,70 @@
     var cardOpen = doc.getElementById('quest-card').style.display;
     doc.getElementById('quest-exit').click();
     record('M48 任务卡可开可退出', cardOpen === 'block' && win.LabQuest.state().off === true, { card: cardOpen, off: win.LabQuest.state().off });
+    Object.keys(qSave).forEach(function(k){ if (qSave[k] === null) win.localStorage.removeItem(k); else win.localStorage.setItem(k, qSave[k]); }); // M49 还原
     win.Element.prototype.setPointerCapture = shimM;
     doc.getElementById('cm-drag').click();
     doc.querySelector('.tool-btn[data-tool="select"]').click();
+
+    // 6m) M49 跟随+拖拽死循环：拖拽跨帧期间相机必须不动（旧代码正反馈飞车）
+    win.Element.prototype.setPointerCapture = function(){};
+    PL.loadPreset('demo'); PL.pause();
+    var fb49 = PL.bodies().find(function(b){ return b.label === '滑块'; });
+    PL.select(fb49); doc.getElementById('btn-follow').click();
+    await frames(win, 45); // 跟随收敛
+    var camA = PL._cam();
+    var fp0 = PL.worldToScreen(fb49.position.x, fb49.position.y);
+    pe(win, 'pointerdown', fp0.x, fp0.y); await frames(win, 2);
+    var dragOn49 = PL._debug().drag;
+    var drift49 = 0;
+    for (var mi49 = 1; mi49 <= 8; mi49++) {
+      pe(win, 'pointermove', fp0.x + mi49 * 16, fp0.y); await frames(win, 2);
+      var cc49 = PL._cam(); drift49 = Math.max(drift49, Math.abs(cc49.x - camA.x) + Math.abs(cc49.y - camA.y));
+    }
+    pe(win, 'pointerup', fp0.x + 128, fp0.y); await frames(win, 2);
+    doc.getElementById('btn-follow').click();
+    record('M49 跟随开启时拖拽跨帧相机不飞车', dragOn49 === true && drift49 < 6, { dragOn: dragOn49, drift: +drift49.toFixed(2) });
+
+    // 6n) M49 恢复/导入统一地下夹取（旧存档地下球首屏来源）
+    var scU = PL.serialize();
+    var cuU = scU.bodies.filter(function(b){ return b.type === 'circle'; })[0];
+    if (cuU) cuU.y += 3; // 米：塞到地下
+    PL.deserialize(scU); await frames(win, 3);
+    var gT49 = PL._debug().groundTop;
+    var overU = Math.max.apply(null, PL.bodies().filter(function(b){ return !b.isStatic; }).map(function(b){ return b.bounds.max.y - gT49; }));
+    record('M49 导入地下物体被夹到地面上方', overU <= 0.6, { over: +overU.toFixed(2) });
+
+    // 6o) M49 平地静止法线竖直（旧两心连线法线在 x≠0 时给斜向假 N）
+    doc.querySelector('.tool-btn[data-tool="box"]').click();
+    var rc49 = cv.getBoundingClientRect();
+    var gy49 = PL.worldToScreen(0, gT49).y;
+    pe(win, 'pointerdown', rc49.left + rc49.width * 0.32, gy49 - 70);
+    pe(win, 'pointermove', rc49.left + rc49.width * 0.32 + 26, gy49 - 44);
+    pe(win, 'pointerup', rc49.left + rc49.width * 0.32 + 26, gy49 - 44);
+    var nb49 = PL.bodies().filter(function(b){ return b.label === 'box'; }).pop();
+    // M49 直接摆到贴地静止（微穿透 0.5px）：测的就是近静法线稳定口径，不依赖播放步进
+    var hh49 = (nb49.bounds.max.y - nb49.bounds.min.y) / 2;
+    M.Body.setPosition(nb49, { x: -3 * 101.94, y: gT49 - hh49 - 0.5 });
+    M.Body.setVelocity(nb49, { x: 0, y: 0 });
+    PL.pause();
+    for (var si49 = 0; si49 < 3; si49++) PL.step(); // 暂停态也要步进建立接触对
+    PL.select(nb49); await frames(win, 24); // 面板受力刷新有节流，6 帧读不到
+    var ftxt = doc.getElementById('prop-forces').textContent;
+    var mN = ftxt.match(/N[\d.]*\s*([\d.]+) N · (\d+)°/);
+    var nDeg = mN ? +mN[2] : -1;
+    record('M49 平地静止支持力竖直向上', !!mN && Math.abs(nDeg - 90) <= 3, { deg: nDeg, x: +(nb49.position.x / 101.94).toFixed(2), txt: ftxt.slice(0, 90), static: nb49.isStatic, vy: +nb49.velocity.y.toFixed(2) });
+
+    // 6p) M49 FBD 置顶 + 首屏默认自由探索（不自动开导师）
+    record('M49 自由体图置顶属性栏', doc.getElementById('prop-panel-body').firstElementChild.id === 'prop-fbd-block', { first: doc.getElementById('prop-panel-body').firstElementChild.id });
+    record('M49 首屏不自动开 AI 导师', !doc.body.classList.contains('agent-open'), { agentOpen: doc.body.classList.contains('agent-open') });
+
+    // 6q) M49 无限模式小地图以地面为底（底行=土层色，非纸底）
+    var mmc = doc.getElementById('minimap-canvas');
+    var mctx = mmc.getContext('2d');
+    function mpx(y){ var d = mctx.getImageData(mmc.width >> 1, y, 1, 1).data; return [d[0], d[1], d[2]]; }
+    var mb = mpx(mmc.height - 3), mt = mpx(3);
+    record('M49 小地图地面以下不显示', Math.abs(mb[0]-mt[0]) + Math.abs(mb[1]-mt[1]) + Math.abs(mb[2]-mt[2]) > 24, { bottom: mb, top: mt });
+    win.Element.prototype.setPointerCapture = shimM;
 
     f.remove();
 

@@ -14,7 +14,7 @@ npm run dev                 # 或 npx serve src → http://localhost:3000
 npm ci && npm test          # 全部 Node 回归测试
 cd src && python3 -m http.server 8765 && open http://localhost:8765/selftest.html   # 浏览器回归页
 
-> 当前基线 **v3.29.0**：Node 31 套件 + 浏览器 selftest 39/39 全绿；M48 地面铺满/地下禁建、曲面三点定位、游戏式新手任务 6 关；AI 老师语音对话（TTS/ASR）与教学演示防遮挡；简化 MCP 题库直载与批量 apply；默认亮色主题（`?theme=dark` 可切）。
+> 当前基线 **v3.30.0**：Node 31 套件（汇总 365 断言）+ 浏览器 selftest 45/45 全绿；M48 地面铺满/地下禁建（加载/恢复同口径）、曲面三点定位、游戏式新手任务 6 关、FBD 置顶、默认自由探索与亮色首帧；AI 老师语音对话（TTS/ASR）与教学演示防遮挡；简化 MCP 题库直载与批量 apply；`?theme=dark` 可切。
 ```
 
 ## 核心特性

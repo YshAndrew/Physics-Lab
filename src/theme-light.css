@@ -373,6 +373,9 @@ html[data-theme="light"] #eb-ke {
 html[data-theme="light"] #eb-pe {
   background: hsl(140.0 70.0% 45.0%) !important;
 }
+html[data-theme="light"] #prop-fbd {
+  background: hsl(40.0 23.4% 96.0%) !important;
+}
 html[data-theme="light"] #manual-feedback {
   color: hsl(210.0 15.0% 20.0%) !important;
 }
@@ -383,9 +386,6 @@ html[data-theme="light"] #vel-joy {
 html[data-theme="light"] #vel-joy-knob {
   background: hsl(205.0 80.0% 40.0%) !important;
   box-shadow: 0 1px 4px hsl(215 25% 35% / 0.225) !important;
-}
-html[data-theme="light"] #prop-fbd {
-  background: hsl(40.0 23.4% 96.0%) !important;
 }
 html[data-theme="light"] #tour-title {
   color: hsl(205.0 80.0% 25.0%) !important;

@@ -224,6 +224,16 @@
     if (typeof document === 'undefined') return;
     document.documentElement.dataset.theme = mode;
     document.documentElement.style.colorScheme = mode === 'light' ? 'light' : 'dark';
+    var mc = document.querySelector('meta[name="theme-color"]');
+    if (mc) mc.setAttribute('content', mode === 'light' ? '#f7f3ec' : '#0a1220');
+  }
+  /* M49 首帧前定模式：孪生表选择器带 html[data-theme="light"] 前缀，
+     若等 DOMContentLoaded 才落 data-theme，首帧必闪暗色（用户实测的"先旧配色后变白"） */
+  function pickMode() {
+    var saved = null, q = null;
+    try { saved = localStorage.getItem(KEY); } catch (e) { /* ignore */ }
+    try { q = new URLSearchParams(location.search).get('theme'); } catch (e) { /* ignore */ }
+    return (q === 'dark' || q === 'light') ? q : (saved === 'dark' ? 'dark' : 'light');
   }
 
   function set(next, opts) {
@@ -240,12 +250,10 @@
   }
 
   function init() {
-    var saved = null, q = null;
-    try { saved = localStorage.getItem(KEY); } catch (e) { /* ignore */ }
-    try { q = new URLSearchParams(location.search).get('theme'); } catch (e) { /* ignore */ }
     // 优先级：URL 参数（分享/演示可强制）> 本地保存 > 默认亮色
-    var pick = (q === 'dark' || q === 'light') ? q : (saved === 'dark' ? 'dark' : 'light');
-    set(pick, { noStore: q === 'dark' || q === 'light' });
+    var q = null;
+    try { q = new URLSearchParams(location.search).get('theme'); } catch (e) { /* ignore */ }
+    set(pickMode(), { noStore: q === 'dark' || q === 'light' });
   }
 
   var api = {
@@ -265,7 +273,9 @@
 
   // 尽早安装：必须赶在第一帧渲染之前，否则首帧仍是深色
   if (typeof document !== 'undefined') {
+    mode = pickMode(); // M49 解析期即落 data-theme，首帧就是目标主题
     install();
+    applyDom();
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { init(); watchStyles(); });
     else { init(); watchStyles(); }
   }

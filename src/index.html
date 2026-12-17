@@ -13,7 +13,7 @@
 <title>Physics Lab · 物理实验室</title>
 <!-- 本地化引擎与核心逻辑：完全自包含，断网可用 -->
 <script src="vendor/matter.min.js"></script>
-<script src="theme.js?v=1"></script><!-- C 亮色主题：必须早于首帧渲染安装画布配色映射 -->
+<script src="theme.js?v=2"></script><!-- C 亮色主题：必须早于首帧渲染安装画布配色映射 -->
 <script src="report-html.js"></script>
 <script src="rope-render.js"></script>
 <script src="lab-core.js?v=3.28.0"></script>
@@ -610,6 +610,11 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <button class="collapse-btn" id="collapse-prop" aria-label="折叠属性面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 15l-6-6-6 6"/></svg></button>
     </div>
     <div class="pbody" id="prop-panel-body">
+      <div id="prop-fbd-block" style="flex:none;">
+        <div class="prop-row" style="margin-bottom:2px;"><span class="label-sm">自由体图</span><span class="muted" style="font-size:10px;">形状固定 · 箭头实时 · 虚线=合力</span></div>
+        <canvas id="prop-fbd" style="width:100%;height:150px;display:block;background:hsl(215 30% 10%);border-radius:8px;" aria-label="选中物体自由体图"></canvas>
+        <div class="sep-v" style="width:auto;height:1px;margin:2px 0;"></div>
+      </div>
       <div id="prop-body-rows">
       <div class="prop-row"><span class="label-sm">类型</span><span id="prop-type" class="value-mono">—</span></div>
       <div class="sep-v" style="width:auto;height:1px;margin:2px 0;"></div>
@@ -672,8 +677,6 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       </div>
       <div class="sep-v" style="width:auto;height:1px;margin:2px 0;"></div>
       <div id="prop-force-block" style="max-height:230px;overflow-y:auto;flex:none;">
-      <div class="prop-row" style="margin-bottom:2px;"><span class="label-sm">自由体图</span><span class="muted" style="font-size:10px;">形状固定 · 箭头实时</span></div>
-      <canvas id="prop-fbd" style="width:100%;height:150px;display:block;background:hsl(215 30% 10%);border-radius:8px;" aria-label="选中物体自由体图"></canvas>
       <div class="prop-row"><span class="label-sm">受力分析</span><span id="prop-force-sum" class="value-mono">—</span></div>
       <div id="prop-forces" class="col gap-1" style="font-size:11px;line-height:1.5;"></div>
       </div>
@@ -1163,6 +1166,7 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
       <h3>📊 实时数据与能量条</h3>
       <ul>
         <li>选中物体显示 m、v、a、Eₖ、Eₚ、p、合力 F、高度 h、机械能 E，全部国际单位。</li>
+        <li><b>箭头口径</b>：画布实线箭头只画真实力（G/N/f/T/弹/阻/恒力），不画合力；属性栏自由体图里<b>虚线</b>才是合力（带"合力(虚线)"标注）；v/a 是运动学矢量，默认关闭，开关在属性栏"速度/加速度矢量"。</li>
         <li><b>能量条</b>：蓝=动能、绿=势能，直观看能量转化（下落时绿转蓝）。</li>
         <li><b>状态</b>：合力≈0 且静止=平衡(静止)；合力≈0 但运动=平衡(匀速)；否则非平衡。</li>
       </ul>
@@ -1266,8 +1270,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.29.0';
+const APP_VERSION = '3.30.0';
 const APP_CHANGELOG = {
+  '3.30.0': {
+    label: 'v3.30.0 · M49 反馈七项：跟随拖拽止飞车 / 地下球与提示轰炸 / 受力箭头口径 / FBD 置顶 / 默认自由探索 / 小地图地面为底 / 首帧主题与死代码',
+    detail: '• 修：视角跟随+拖拽正反馈飞车——拖拽/创建拖拽期间暂停跟随（相机不再跟着被拖物块跑）\n• 修：首屏地下球——加载/恢复/导入/预设统一地下夹取（M48 前旧存档残留）；「离开视野」提示同一物体只提示一次、回到视野再出才再提示，地下物体不算离开视野\n• 修：平地斜向上假支持力——近静法线稳定改用"最近接触边外法线"（地面是 1e6 宽大板、斜面是斜边，旧两心连线给出斜向假法线）；圆接触仍用两心连线；残差归入支持力设 1N 上限，真合力不再被偷偷抹平\n• 口径：画布实线箭头只画真实力；自由体图虚线=合力并加"合力(虚线)"标注；v/a 为运动学矢量默认关；帮助页写明\n• 自由体图固定高度置顶属性栏，选中即见；受力数值列表仍留底部防抖\n• 首屏默认自由探索：AI 导师问候不再自动开面板（工具齐全），导师显式点击进入；新手任务 AI 关同时认 ai-coach 与导师面板两条入口\n• 无限地面模式小地图以地面为底：地下不入 bbox/不绘制、视口框不钻地下、地面线以下填土层\n• 修：首帧闪暗色——theme.js 解析期即落 data-theme（孪生表选择器带前缀，旧代码等 DOMContentLoaded 才落）\n• 清扫：m2-sweep 代理指向已删除的 m-btn-sweep（点击抛错）改直连 openSweep；代理映射缺端不再中断 setup\n• 修：selftest 的 quest 退出断言把 quest-off 写进同 origin localStorage 污染主站首屏→回归前后保存/还原四个引导键\n• 回归：Node 31 套件（汇总 365 断言）+ selftest 45/45',
+  },
   '3.29.0': {
     label: 'AI 老师语音对话 + 教学防遮挡 + 简化 MCP 再优化',
     detail: '• 新增浏览器语音对话：🔊 自动朗读老师讲解（可调语速/音色），🎤 语音回答自动转文字并发送；支持逐条朗读、语音答题与错误降级提示（Edge/Chrome Web Speech API，需麦克风权限并联网）\n• 教学演示模式：打开 AI 老师时自动隐藏左侧编辑面板、物理设置、属性/数据面板与顶栏编辑按钮；标注气泡优先避开物体、提示框和其他气泡，有标注时隐藏重复的高亮文字标签，大幅减少遮挡\n• 简化 MCP：修 inspect 的 vx/ax 符号；apply 支持批量 ops；catalog 增加 bank 题库列表，load 支持直接 load M#104（自动读 scene，返回题面/答案/易错点）；M104 场景校准为 g=10、A 6N、B −5N；state 透传 voice 状态\n• 回归：AgentLab 契约、简化层、题库场景测试更新'
@@ -1451,6 +1459,7 @@ function init() {
       const data = JSON.parse(raw);
       if (data && data.version === LC.SCHEMA_VERSION && Array.isArray(data.bodies) && data.bodies.length) {
         LC.deserializeScene(window.Matter, S.engine, data);
+        clampSceneAboveGround(); // M49 旧存档地下物体贴地
         restoredData = data; restored = true;
       }
     }
@@ -1597,16 +1606,22 @@ function checkOutOfView() {
   const now = performance.now();
   if (S._ovCool && now < S._ovCool) return;
   const vw = visibleWorld();
+  const gTop = groundBody() ? groundBody().bounds.min.y : Infinity;
+  S._ovHinted = S._ovHinted || {};
   let out = null;
   for (const b of Matter.Composite.allBodies(S.engine.world)) {
     if (b.isStatic) continue;
     const p = b.position;
-    if (p.x < vw.x0 || p.x > vw.x1 || p.y < vw.y0 || p.y > vw.y1) { out = b; break; }
+    const inside = p.x >= vw.x0 && p.x <= vw.x1 && p.y >= vw.y0 && p.y <= vw.y1;
+    if (inside) { delete S._ovHinted[b.id]; continue; } // 回到视野即重置，再出才再提示
+    if (p.y > gTop) continue; // M49 地下物体不算"离开视野"（夹取后不应存在，防御旧态）
+    if (S._ovHinted[b.id]) continue; // M49 同一物体不重复轰炸
+    out = b; break;
   }
   if (!out) { S._ovOutT = 0; return; }
   if (!S._ovOutT) S._ovOutT = now;
   if (now - S._ovOutT < 1200) return;
-  S._ovCool = now + 30000; S._ovOutT = 0; S._ovBody = out;
+  S._ovCool = now + 30000; S._ovOutT = 0; S._ovBody = out; S._ovHinted[out.id] = true;
   $('ov-hint-text').textContent = '「' + out.label + '」已离开视野：';
   hint.classList.add('show');
 }
@@ -2423,6 +2438,7 @@ function restoreSnapshot(data) {
   deselectBody();
   setViewMode(S.viewMode, true); // M38 屏幕墙不入序列化，恢复后重建
   ensureGroundWide(); // M42 旧存档窄地面加宽
+  clampSceneAboveGround(); // M49 恢复/撤销/导入同口径地下夹取
   if (data.extra && data.extra.timeScale) {
     S.timeScale = data.extra.timeScale;
     $('timescale-slider').value = S.timeScale;
@@ -2487,6 +2503,7 @@ function loadPreset(id, silent) {
   S.sessionInitial = snapshot();
   if (silent) { S.history.clear(); S.history.push(S.sessionInitial); }
   else pushHistory(); // 压入"加载后"快照，撤销应先回到本场景初始而非上一个场景
+  clampSceneAboveGround(); // M49 预设/模板同口径
   deselectBody(); frameScene();
   if (preset.follow) { const fb = Matter.Composite.allBodies(S.engine.world).find(x => x.label === preset.follow); if (fb) { selectBody(fb); setFollow(true); } }
   S.running = true; syncPlaybackUI();
@@ -2612,10 +2629,11 @@ function setupPops() {
   });
   // ⋯面板内的代理按钮 → 触发对应主按钮（含隐藏项），复用全部既有逻辑
   [['m2-step', 'm-btn-step'], ['m2-reset', 'm-btn-reset'], ['m2-undo', 'm-btn-undo'], ['m2-redo', 'm-btn-redo'],
-   ['m2-multi', 'm-btn-multi'], ['m2-plot', 'm-btn-plot'], ['m2-sweep', 'm-btn-sweep'],
+   ['m2-multi', 'm-btn-multi'], ['m2-plot', 'm-btn-plot'],
    ['m2-save', 'btn-save'], ['m2-export', 'btn-export'], ['m2-import', 'btn-import'],
    ['m2-shot', 'btn-screenshot'], ['m2-clear', 'btn-clear'], ['m2-help', 'btn-help'], ['m2-sys', 'btn-sys']]
-    .forEach(([a, b]) => $(a).addEventListener('click', () => $(b).click()));
+    .forEach(([a, b]) => { const src = $(a), dst = $(b); if (src && dst) src.addEventListener('click', () => dst.click()); }); // M49 清扫：缺任一端不再中断 setup
+  const mSweep = $('m2-sweep'); if (mSweep) mSweep.addEventListener('click', openSweep); // M49 底栏改版删了 m-btn-sweep，函数扫描入口直接接 openSweep（旧代理 null.click 会抛错）
 }
 
 /* ---------------- D2：系统设置面板 ---------------- */
@@ -4687,16 +4705,20 @@ function renderMinimap() {
   const bodies = window.Matter.Composite.allBodies(S.engine.world);
   if (!bodies.length) { S._mmInfo = null; return; }
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const gB = bodies.find(b => b.label === 'ground');
+  const gTop = gB ? gB.bounds.min.y : Infinity;
+  const clipY = y => (S.viewMode === 'infinite' ? Math.min(y, gTop) : y); // M49 无限模式：地面即小地图底边
   bodies.forEach(b => {
     if (b.label === 'ground' || b.label === 'view_wall') return; // M42 真宽地面不入 bbox（否则小地图缩到看不见）
+    if (S.viewMode === 'infinite' && b.bounds.min.y >= gTop) return; // M49 地下物体不入小地图
     minX = Math.min(minX, b.bounds.min.x); minY = Math.min(minY, b.bounds.min.y);
-    maxX = Math.max(maxX, b.bounds.max.x); maxY = Math.max(maxY, b.bounds.max.y);
+    maxX = Math.max(maxX, b.bounds.max.x); maxY = Math.max(maxY, clipY(b.bounds.max.y));
   });
   if (!isFinite(minX)) { // 只剩地面：用当前视口∪地面 y
     const tl = screenToWorld(0, 0), br = screenToWorld(S.width, S.height);
-    const g = bodies.find(b => b.label === 'ground');
-    minX = tl.x; maxX = br.x; minY = Math.min(tl.y, g ? g.position.y : tl.y); maxY = Math.max(br.y, g ? g.position.y : br.y);
+    minX = tl.x; maxX = br.x; minY = Math.min(tl.y, gTop - 100); maxY = clipY(Math.max(br.y, gTop));
   }
+  if (S.viewMode === 'infinite') maxY = Math.min(maxY, gTop); // M49 视口再往下也不把地下画进小地图
   const pad = 50;
   minX -= pad; minY -= pad; maxX += pad; maxY += pad;
   const scale = Math.min(w / (maxX - minX), h / (maxY - minY)) * S.mmZoom;
@@ -4709,7 +4731,12 @@ function renderMinimap() {
   S._mmInfo = { minX, minY, scale, offX, offY };
   bodies.forEach(b => {
     if (b.label === 'view_wall') return;
-    if (b.label === 'ground') { const gy = (b.position.y - minY) * scale + offY; ctx.fillStyle = 'hsl(215,20%,45%)'; ctx.fillRect(0, gy - 1, w, 2); return; } // M42 地面画横贯线
+    if (b.label === 'ground') { // M42 地面画横贯线；M49 线以下填土层表示"底"
+      const gy = (b.bounds.min.y - minY) * scale + offY;
+      ctx.fillStyle = 'hsl(215,24%,24%)'; ctx.fillRect(0, gy + 1, w, Math.max(0, h - gy - 1));
+      ctx.fillStyle = 'hsl(215,20%,45%)'; ctx.fillRect(0, gy - 1, w, 2); return;
+    }
+    if (S.viewMode === 'infinite' && b.bounds.min.y >= gTop) return; // M49 地下不画
     ctx.fillStyle = b === S.selected ? 'hsl(45,90%,60%)' : b.isStatic ? 'hsl(215,20%,45%)' : 'hsl(205,80%,60%)';
     const bx = (b.position.x - minX) * scale + offX, by = (b.position.y - minY) * scale + offY;
     if (b.circleRadius) {
@@ -4722,8 +4749,10 @@ function renderMinimap() {
   const tl = screenToWorld(0, 0);
   ctx.strokeStyle = 'hsl(205,90%,70%)'; ctx.lineWidth = 1.5;
   ctx.setLineDash([4, 3]);
-  ctx.strokeRect((tl.x - minX) * scale + offX, (tl.y - minY) * scale + offY,
-    S.width / S.camera.zoom * scale, S.height / S.camera.zoom * scale);
+  const vx = (tl.x - minX) * scale + offX, vy = (tl.y - minY) * scale + offY;
+  let vw = S.width / S.camera.zoom * scale, vh = S.height / S.camera.zoom * scale;
+  if (S.viewMode === 'infinite' && gB) { const gy = (gTop - minY) * scale + offY; vh = Math.max(0, Math.min(vh, gy - vy)); } // M49 视口框也不钻地下
+  if (vh > 0.5) ctx.strokeRect(vx, vy, vw, vh);
   ctx.setLineDash([]);
   if (Math.abs(S.mmZoom - 1) > 0.01) { // M43 倍率角标
     ctx.fillStyle = 'hsl(205,90%,70%)'; ctx.font = '9px system-ui';
@@ -4772,14 +4801,33 @@ function dispForces(b) {
       if (f.type !== 'normal' && f.type !== 'friction') return;
       const ob = f.other != null ? byId.get(f.other) : null;
       if (!ob) return;
-      let dx = b.position.x - ob.position.x, dy = b.position.y - ob.position.y;
-      const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+      let dx, dy;
+      if (ob.circleRadius) { // 圆接触：两心连线即法线
+        dx = b.position.x - ob.position.x; dy = b.position.y - ob.position.y;
+        const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+      } else { // M49 多边形接触：取离本物心最近边的外法线（地面是 1e6 宽大板、斜面是斜边，两心连线会给出斜向假法线）
+        const vs = ob.vertices; let best = Infinity, bx = 0, by = 0, ex = 1, ey = 0;
+        for (let i = 0; i < vs.length; i++) {
+          const a = vs[i], c = vs[(i + 1) % vs.length];
+          const ax = c.x - a.x, ay = c.y - a.y, LL = ax * ax + ay * ay || 1;
+          let t = ((b.position.x - a.x) * ax + (b.position.y - a.y) * ay) / LL; t = Math.max(0, Math.min(1, t));
+          const qx = a.x + ax * t, qy = a.y + ay * t;
+          const d2 = (b.position.x - qx) ** 2 + (b.position.y - qy) ** 2;
+          if (d2 < best) { best = d2; bx = qx; by = qy; ex = ax / Math.sqrt(LL); ey = ay / Math.sqrt(LL); }
+        }
+        dx = b.position.x - bx; dy = b.position.y - by;
+        const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+        // 边法线两候选中取朝向本物的一侧（与最近点方向一致者）
+        let nx = ey, ny = -ex;
+        if (nx * dx + ny * dy < 0) { nx = -nx; ny = -ny; }
+        dx = nx; dy = ny;
+      }
       if (f.type === 'normal') { f.fx = dx * f.mag; f.fy = dy * f.mag; }
       else { const tx = -dy, ty = dx; const s = (f.fx * tx + f.fy * ty) >= 0 ? 1 : -1; f.fx = tx * s * f.mag; f.fy = ty * s * f.mag; }
     });
     const bal = LC.balanceOf(frozen);
     const normals = frozen.filter(f => f.type === 'normal');
-    if (normals.length && bal.mag > 1e-6) {
+    if (normals.length && bal.mag > 1e-6 && bal.mag <= 1.0) { // M49 只抹数值残差，真合力保留
       const n = normals[normals.length - 1];
       n.fx -= bal.sumFx; n.fy -= bal.sumFy; n.mag = Math.hypot(n.fx, n.fy);
     }
@@ -4835,6 +4883,7 @@ function drawFBD() {
     const len = Math.max(14, Math.min(50, bal.mag * pxN));
     ctx.strokeStyle = 'hsla(0,0%,100%,0.85)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + ux * len, cy + uy * len); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillText('合力(虚线)', cx + ux * len + 4, cy + uy * len + (uy > 0.3 ? 10 : -4)); // M49 标注口径：虚线=合力，实线=真实力
   }
   ctx.fillStyle = 'hsl(45 90% 65%)'; ctx.beginPath(); ctx.arc(cx, cy, 2.2, 0, 7); ctx.fill();
 }
@@ -4948,6 +4997,22 @@ function clampCurveAboveGround(res) {
     res.segs.forEach(b => { b.plugin.curve = Object.assign({}, m); });
   }
   return over;
+}
+/* M49 加载/恢复统一地下夹取：M48 之前的旧存档可能残留地下物体（首屏地下球来源） */
+function clampSceneAboveGround() {
+  const gb = groundBody(); if (!gb) return 0;
+  let moved = 0; const groups = {};
+  for (const b of window.Matter.Composite.allBodies(S.engine.world)) {
+    if (b === gb || b.label === 'wall' || b.label === 'view_wall') continue;
+    const cid = b.plugin && b.plugin.curveId;
+    if (cid) { (groups[cid] = groups[cid] || []).push(b); continue; }
+    moved += clampBodyAboveGround(b) > 0.5 ? 1 : 0;
+  }
+  for (const cid in groups) {
+    const segs = groups[cid];
+    moved += clampCurveAboveGround({ segs, meta: segs[0].plugin.curve }) > 0.5 ? 1 : 0;
+  }
+  return moved;
 }
 function groundTop() {
   let best = null;
@@ -5264,7 +5329,8 @@ function loop(now) {
   S.alpha = S.running ? LC.clamp(T.accumulator / FIXED_DT, 0, 1) : 1;
   applyDrag();
   // 镜头跟随：平滑锁定选中物体，飞走的物块保持在视野
-  if (S.follow && S.selected) {
+  // M49：拖拽期间暂停跟随——否则"相机跟物块、拖拽换算又随相机变"成正反馈，镜头飞车
+  if (S.follow && S.selected && !S.drag && !S.create) { // M49 创建拖拽同样暂停跟随
     const b = S.selected;
     const tx = S.width / 2 - b.position.x * S.camera.zoom;
     const ty = S.height / 2 - b.position.y * S.camera.zoom;
@@ -5654,7 +5720,7 @@ else boot();
 })();
 </script>
 <script src="mcp-bridge.js?v=9"></script>
-<script src="agent-lab.js?v=4"></script>
-<script src="quest.js?v=3"></script>
+<script src="agent-lab.js?v=5"></script>
+<script src="quest.js?v=4"></script>
 </body>
 </html>

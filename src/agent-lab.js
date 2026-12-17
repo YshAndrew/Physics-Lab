@@ -522,7 +522,7 @@ function initUI() {
   if (newBtn) newBtn.addEventListener("click", function (ev) { ev.preventDefault(); togglePanel(); });
   updateVoiceUI();
   updateBadge();
-  addMsg("teacher", greetingText(), { speak: false });
+  addMsg("teacher", greetingText(), { speak: false, open: false }); // M49 首屏不自动开导师面板：默认自由探索、工具齐全，导师显式点击进入
   setQuick(defaultQuick());
   refreshComposer();
   AL.initialised = true;
@@ -958,7 +958,7 @@ function resetChat() {
   cancelAll(); AL.apiMessages = []; AL.lastSummary = null; AL.currentLesson = null;
   stopSpeaking(); if (asrListening) abortVoiceInput();
   if (threadEl) threadEl.innerHTML = ""; clearAllOverlays(); removeTyping();
-  updateBadge(); addMsg("teacher", greetingText(), { speak: false }); setQuick(defaultQuick()); refreshComposer();
+  updateBadge(); addMsg("teacher", greetingText(), { speak: false, open: false }); // M49 首屏不自动开导师面板：默认自由探索、工具齐全，导师显式点击进入 setQuick(defaultQuick()); refreshComposer();
 }
 function canvasBrief() {
   try {

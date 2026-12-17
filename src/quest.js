@@ -134,7 +134,10 @@
     if (!st.done[2] && P && P._debug().sel >= 1) mark(2);
     if (!st.done[4]) {
       var ap = document.getElementById('ai-panel');
-      if (ap && ap.classList.contains('show') && ap.querySelectorAll('.ai-ans, .ai-step, .ai-msg').length > st.aiBase) mark(4);
+      var aiHit = ap && ap.classList.contains('show') && ap.querySelectorAll('.ai-ans, .ai-step, .ai-msg').length > st.aiBase;
+      // M49：「AI 老师」按钮现开 agent-lab 面板（#agent-panel .al-msg），两条入口都算完成对话
+      var alHit = document.body.classList.contains('agent-open') && document.querySelectorAll('#agent-panel .al-msg').length > st.alBase;
+      if (aiHit || alHit) mark(4);
     }
     render();
   }
@@ -145,6 +148,7 @@
     st.on = true; st.base = contentCount(); st.playMs = 0;
     var ap = document.getElementById('ai-panel');
     st.aiBase = ap ? ap.querySelectorAll('.ai-ans, .ai-step, .ai-msg').length : 0;
+    st.alBase = document.querySelectorAll('#agent-panel .al-msg').length; // M49 导师面板消息基线
     hud.style.display = guidesOff() ? 'none' : 'flex';
     render();
     if (!st.timer) st.timer = setInterval(tick, 250);
