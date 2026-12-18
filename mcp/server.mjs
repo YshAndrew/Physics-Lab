@@ -16,6 +16,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import Matter from 'matter-js';
 import LabCore from '../src/lab-core.js';
+import PhysicsEngine from '../src/physics-engine/physics-engine.mjs';
 
 LabCore.bindMatter(Matter);
 const { Engine, Composite, Body } = Matter;
@@ -33,14 +34,11 @@ let frictionless = false;
 
 function step(n) {
   for (let i = 0; i < n; i++) {
-    LabCore.applyCustomForces(Matter, engine, { dragOn: airDrag.on, dragK: airDrag.k, dragModel: airDrag.model });
-    const motion = LabCore.captureMotion(Matter, engine);
-    Engine.update(engine, STEP);
-    LabCore.enforceRopes(Matter, engine); // 理想绳不可伸长（M31）
-    LabCore.solvePulleys(Matter, engine, STEP / 1000);
-    LabCore.preventTunneling(Matter, engine, motion);
-    LabCore.trackAccel(Matter, engine, STEP / 1000);
-    LabCore.checkRopeBreak(Matter, engine);
+    PhysicsEngine.stepSimulation(Matter, engine, {
+      dt: STEP,
+      airDrag: { on: airDrag.on, k: airDrag.k, perMass: false, model: airDrag.model },
+      snapshot: false,
+    });
   }
 }
 function bodies() { return Composite.allBodies(engine.world); }

@@ -16,7 +16,8 @@
 <script src="theme.js?v=2"></script><!-- C 亮色主题：必须早于首帧渲染安装画布配色映射 -->
 <script src="report-html.js"></script>
 <script src="rope-render.js?v=3.31.2"></script>
-<script src="lab-core.js?v=3.31.2"></script>
+<script src="physics-engine/physics-engine.js?v=1.0.0"></script>
+<script src="lab-core.js?v=3.31.3"></script>
 <script src="ai-coach.js?v=1"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
@@ -5349,24 +5350,14 @@ function openSweep() {
   trapFocus($('sweep-modal'));
 }
 function stepPhysics() {
-  // 关闭引擎内置空气阻尼：空气阻力唯一由"空气阻力"开关控制（否则自由落体 a 会随速度衰减）
-  const all = window.Matter.Composite.allBodies(S.engine.world);
-  for (const b of all) {
-    if (b.frictionAir !== 0) b.frictionAir = 0;
-    // 记录步进前状态，供渲染插值（低倍速下平滑运动，物理步长仍 60Hz 保持单位标定）
-    b.plugin = b.plugin || {};
-    b.plugin._px = b.position.x; b.plugin._py = b.position.y; b.plugin._pa = b.angle;
-  }
-  LC.applyCustomForces(window.Matter, S.engine, { dragOn: S.airDrag.on, dragPerMass: S.airDrag.k, dragModel: S.airDrag.model });
-  const motion = LC.captureMotion(window.Matter, S.engine);
-  window.Matter.Engine.update(S.engine, FIXED_DT);
-  LC.enforceRopes(window.Matter, S.engine); // 理想绳不可伸长（M31）
-  LC.solvePulleys(window.Matter, S.engine, FIXED_DT / 1000);
-  if (S.viewMode === 'boxed' && S.boxedRect) LC.boxedBounds(window.Matter, S.engine, S.boxedRect, 0.6); // M38 受限视野边界反弹
-  LC.preventTunneling(window.Matter, S.engine, motion);
-  LC.trackAccel(window.Matter, S.engine, FIXED_DT / 1000);
-  const broken = LC.checkRopeBreak(window.Matter, S.engine);
-  if (broken.length) { toast('绳断裂！张力超过阈值'); scheduleAutosave(); }
+  // 物理步进管线统一由抽离出的 physics-engine 提供（与 MCP / 扫描 / 跑酷复用同一套顺序）
+  const res = window.PhysicsEngine.stepSimulation(window.Matter, S.engine, {
+    dt: FIXED_DT,
+    airDrag: { on: S.airDrag.on, k: S.airDrag.k, perMass: true, model: S.airDrag.model },
+    bounds: S.viewMode === 'boxed' && S.boxedRect ? S.boxedRect : null,
+    boundsRest: 0.6,
+  });
+  if (res.broken.length) { toast('绳断裂！张力超过阈值'); scheduleAutosave(); }
   S.simTime += FIXED_DT / 1000;
   plotSample();
   LC.emit('step', { t: S.simTime });

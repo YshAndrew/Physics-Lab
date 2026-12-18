@@ -3,17 +3,18 @@
 > 目标四：把本项目当作物理仿真教学项目的**开发平台**。本文档给出扩展接口契约、事件总线、公共 facade 与示例，降低二次开发成本。
 > 配套：[DEV_GUIDE.md](../DEV_GUIDE.md)（Matter 坑/攻坚）、[mcp/README.md](../mcp/README.md)（agent 接口）、[examples/](../examples/)。
 
-## 0. 三层复用方式
+## 0. 四层复用方式
 
 | 层 | 入口 | 适用 |
 |---|---|---|
-| 纯逻辑核心 | `src/lab-core.js`（UMD，浏览器 `window.LabCore` / Node `require`） | 无 UI 复用物理/单位/受力/序列化/模板；Node 须先 `LabCore.bindMatter(Matter)` |
+| 独立物理引擎 | `src/physics-engine/`（`window.PhysicsEngine` / ESM `physics-engine.mjs` / CommonJS `physics-engine.js`） | 独立复用纯物理核心或直接嫁接到其他 2D 平台/跑酷游戏：`createWorld` 世界封装、固定步进、CCD、绳/滑轮、曲面、受力/运动学、序列化、碰撞事件、射线/地面检测；详见 [physics-engine/README.md](../src/physics-engine/README.md) |
+| 纯逻辑教学/扩展层 | `src/lab-core.js`（UMD，浏览器 `window.LabCore` / Node `require`） | 在引擎核心之上复用单位/受力/序列化/模板/预设/关系曲线/仿真扫描；Node 自动加载引擎，浏览器先引入 `physics-engine/physics-engine.js` |
 | 浏览器 facade | `window.PhysicsLab` | 在页面内/控制台/注入脚本驱动整个实验室（含 UI） |
 | MCP stdio | `mcp/server.mjs` | 任意支持 MCP 的 agent 填配置即用（headless，与网页同一套物理） |
 
-三者共享 **场景 schema v2** 与单位标定，物理一致。
+四者共享 **场景 schema v2** 与单位标定，步进管线统一走 `PhysicsEngine.stepSimulation`，物理一致。
 
-## 1. 单位与常量（lab-core）
+## 1. 单位与常量（physics-engine / lab-core）
 
 - `G0=9.81`、`PX_PER_M≈101.94`（像素/米）、`VEL_TO_MS≈0.5886`（Matter 速度→m/s）、`IMPULSE_TO_N≈35.316`、`FORCE_TO_MATTER=1/9810`（N→Matter 力）、`SPRING_K_TO_MATTER=1e-6`。
 - 画布坐标 y 向下；米制换算 `x_m = x_px / PX_PER_M`。

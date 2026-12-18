@@ -33,7 +33,8 @@ cd src && python3 -m http.server 8765 && open http://localhost:8765/selftest.htm
 | 文件 | 职责 |
 |---|---|
 | `src/index.html` | 应用层：UI / 渲染 / 输入 / 面板 / 图线 / 报告入口；内含 `window.PhysicsLab` facade、`S` 全局状态 |
-| `src/lab-core.js` | **纯逻辑核心（UMD）**：单位制、受力分析、序列化 schema v2、预设 PRESETS、模板 TEMPLATES、绳求解、滑轮约束、关系曲线、仿真扫描；浏览器与 Node 共用（Node 需 `LabCore.bindMatter(Matter)`） |
+| `src/physics-engine/` | **抽离的独立物理引擎**（无 DOM、无构建）：固定步进管线、CCD、受力/运动学、绳/滑轮、曲面、序列化、`PhysicsWorld` 世界封装（碰撞事件/地面检测/射线检测/边界反弹）；浏览器 `window.PhysicsEngine`、ESM `.mjs`、CommonJS `.js` 三格式，可直接拷进其他 2D 平台/跑酷游戏，用法见 [src/physics-engine/README.md](src/physics-engine/README.md) |
+| `src/lab-core.js` | **教学/扩展层（UMD）**：委托 `physics-engine` 的核心物理，保留预设 PRESETS、模板 TEMPLATES、关系曲线、仿真扫描、撤销栈、事件总线与扩展注册；浏览器先加载 `physics-engine/physics-engine.js`，Node 自动 require 引擎 |
 | `src/mcp-bridge.js` | MCP 页面侧桥（长轮询、工具分发、讲解面板/高亮/标注覆盖层）；由 `index.html` 以 `?v=` 引入 |
 | `src/agent-lab.js` | 网页内 AI 物理老师聊天面板 + 互动课 + 学生提问通道（`window.AgentLab`） |
 | `src/theme.js` / `theme-light.css` | 亮/暗主题；`sim-scan-worker.js` 后台扫描；`report-html.js` 报告渲染；`rope-render.js` 松弛绳显示几何 |
@@ -42,7 +43,8 @@ cd src && python3 -m http.server 8765 && open http://localhost:8765/selftest.htm
 | `tests/*.test.mjs` | Node 回归测试（`npm test`）；新增功能请补测试 |
 
 **硬约定**
-- 单位：`1 m ≈ 101.94 px`（`PX_PER_M`）；`v(m/s)=v(px/step)×0.5886`；`F(N)=冲量×35.316`；施加力 `F引擎=F(N)/9810`；弹簧 `k×Δx×1e-6`。物理/单位一律走 `lab-core`，禁止另写。
+- 单位：`1 m ≈ 101.94 px`（`PX_PER_M`）；`v(m/s)=v(px/step)×0.5886`；`F(N)=冲量×35.316`；施加力 `F引擎=F(N)/9810`；弹簧 `k×Δx×1e-6`。物理/单位一律走 `src/physics-engine/`（页面/MCP 经 `LabCore` 透传），禁止另写。
+- 步进管线唯一来源：`physics-engine.stepSimulation`（页面 `stepPhysics`、MCP `step`、扫描 Worker 共用），顺序 `applyCustomForces → captureMotion → Engine.update → enforceRopes → solvePulleys → boxedBounds → preventTunneling → trackAccel → checkRopeBreak`。
 - **Matter 坑**：`Body.setStatic` 会把 `friction` 强制写成 1，静态体创建后必须回写（`staticMu`）；Matter 内建摩擦只是定性级，题目级摩擦定量应使用等效恒力或解析值（见 DEV_GUIDE §24.1）。
 - 坐标：Matter 世界像素 **y 向下**；`window.PhysicsLab.focus/focusWorld` 用世界像素；MCP 简化层统一 **米、x 右 y 上**（内部换算）；`get_state` 输出米/y 向上。
 - 场景序列化 = **schema v2**（`serializeScene/deserializeScene`），新增字段必须往返兼容旧数据；改 `lab-core.js` 必须 bump `index.html` 里的 `?v=` 并跑 `npm test`；改 `src/*.js` 同理（`mcp-bridge.js?v=` 也用于破缓存）。
@@ -67,6 +69,7 @@ cd src && python3 -m http.server 8765 && open http://localhost:8765/selftest.htm
 
 ```
 src/           应用（index.html、lab-core.js、mcp-bridge.js、agent-lab.js、theme.js、selftest.html…）
+src/physics-engine/  抽离的独立物理引擎包（可直接嫁接到其他 2D 跑酷/平台游戏）
 mcp/           MCP server（server.mjs）+ README + 配置示例
 tests/         Node 回归测试（npm test）
 data/          物理题库（physics-bank/：错题 JSON、题库页面 index.html、可加载场景）

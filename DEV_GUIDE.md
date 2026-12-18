@@ -4,11 +4,12 @@
 > 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（37 套件，`npm test`）+ `src/selftest.html`（浏览器 54 断言）。最新交接见 §53。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
 > 当前冻结基线：v3.31.2。`sim-scan-worker.js` 后台扫描复用同一 core；`report-html.js`/`rope-render.js` 为零依赖辅助模块。改 `lab-core.js` 后必须 bump `index.html` 的 `?v=` 与 `APP_VERSION`。
+> **物理引擎已抽离**：核心物理（单位制/几何/受力/绳/滑轮/曲面/CCD/序列化/步进管线）在 `src/physics-engine/` 独立包中，可直接嫁接到其他 2D 跑酷/平台游戏（见 `src/physics-engine/README.md`）；`src/lab-core.js` 现为教学/扩展层并透传引擎核心；页面 `stepPhysics`、MCP `step`、扫描 Worker 统一走 `PhysicsEngine.stepSimulation`。
 > 仍留 D：约束-接触同环、动滑轮完整动力学、重绳/capstan/缠绕定量求解、任意曲线/曲面能量定量化。松弛垂坠仅显示层，不宣称解决重绳。
 
 ## 0. 共享底层契约（先读，所有模块都依赖）
 
-`src/lab-core.js` 是 UMD 纯逻辑核心，**浏览器与 Node 共用同一份**，物理一致性靠它保证。Node 用前先 `LabCore.bindMatter(Matter)`。
+`src/physics-engine/physics-engine.js`（UMD：浏览器 `window.PhysicsEngine` / Node `require`）+ `physics-engine.mjs`（ESM 包装）是独立物理引擎，**浏览器与 Node 共用同一份**，物理一致性靠它保证。`src/lab-core.js`（UMD）在其上保留教学预设/模板/关系曲线/仿真扫描/事件总线，并透传全部引擎核心 API；Node 自动加载引擎，浏览器需先引入 `physics-engine/physics-engine.js`（再引入 `lab-core.js`）。Node 用前先 `bindMatter(Matter)` / `LabCore.bindMatter(Matter)`。
 
 导出 API：
 - 常数：`G0=9.81`、`PX_PER_M≈101.94`（1m 的像素）、`VEL_TO_MS≈0.5886`、`IMPULSE_TO_N≈35.316`、`FORCE_TO_MATTER=1/9810`、`SPRING_K_TO_MATTER=1e-6`、`SCHEMA_VERSION=2`。
