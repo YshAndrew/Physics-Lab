@@ -1401,7 +1401,8 @@
   /* ---------------- 扩展平台（M4）：注册 + 事件总线 ----------------
    * 开发者可注册自定义预设/模板/力类型，并订阅生命周期事件。
    * 注册即生效：应用层预设/模板弹窗每次打开重建列表。 */
-  const EVENTS = ['preset:load', 'template:load', 'scene:load', 'scene:export', 'select', 'step', 'force:change', 'register'];
+  // coach:msg（M50）：AI 面板/导师面板每条对话消息 {source:'ai-panel'|'agent-lab', role, passive}，供 quest 等按事件判定而非数 DOM
+  const EVENTS = ['preset:load', 'template:load', 'scene:load', 'scene:export', 'select', 'step', 'force:change', 'register', 'coach:msg'];
   const _listeners = {};
   function on(evt, fn) {
     if (EVENTS.indexOf(evt) < 0) throw new Error('未知事件: ' + evt + '（可用: ' + EVENTS.join(',') + '）');

@@ -582,6 +582,8 @@ function addMsg(role, text, opts) {
   var b = document.createElement("div"); b.className = "al-bubble"; richInto(b, text);
   row.appendChild(b); threadEl.appendChild(row); threadEl.scrollTop = threadEl.scrollHeight;
   if (role === "teacher" && opts.speak !== false) speak(text);
+  // M50 事件化：quest 等订阅者按事件判定，不再数 .al-msg；open:false 的问候语记为 passive
+  if (role !== "sys") { var P = PL(); if (P && P.emit) P.emit("coach:msg", { source: "agent-lab", role: role, passive: opts.open === false }); }
   return row;
 }
 function say(role, text, opts) { return addMsg(role, text, opts); }

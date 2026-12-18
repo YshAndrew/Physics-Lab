@@ -53,7 +53,8 @@ LabCore.registerTemplate({
 
 `on(evt, fn) → off`、`off(evt, fn)`、`emit(evt, payload)`。
 可用事件 `EVENTS`：
-`preset:load`、`template:load`、`scene:load`、`scene:export`、`select`、`step`、`force:change`、`register`。
+`preset:load`、`template:load`、`scene:load`、`scene:export`、`select`、`step`、`force:change`、`register`、`coach:msg`。
+`coach:msg`（v3.31）：AI 面板/导师面板每条对话消息，payload `{source:'ai-panel'|'agent-lab', role:'user'|'teacher', passive?}`；`passive:true` 表示未打开面板的自动问候。
 - 插件回调抛异常**不会拖垮主程序**（内部 try/catch）。
 - `step` 每物理步触发（payload `{t}`），高频事件请自行节流。
 

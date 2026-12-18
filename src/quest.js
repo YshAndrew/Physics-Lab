@@ -15,7 +15,7 @@
     { id: 'ai', ico: '🤖', name: '问一次 AI 老师', tip: '右上蓝色按钮打开 AI 物理老师，点「传送带互动课」或直接提问' },
     { id: 'save', ico: '💾', name: '保存或导出实验', tip: '左上「文件」里保存/导出 JSON，下次还能打开' },
   ];
-  var st = { on: false, done: [false, false, false, false, false, false], off: false, graduated: false, base: 0, playMs: 0, aiBase: 0, hooks: false };
+  var st = { on: false, done: [false, false, false, false, false, false], off: false, graduated: false, base: 0, playMs: 0, hooks: false };
   var hud, card, listEl, progEl, confetti, confCtx, parts = [], confT = 0;
 
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
@@ -79,7 +79,8 @@
     }).join('');
   }
   function mark(i) {
-    if (st.done[i]) return;
+    // 事件回调不经 tick 的显隐判断：退出/关闭所有引导后不得再推进进度或弹"任务完成"
+    if (st.done[i] || !st.on || st.off || guidesOff()) return;
     st.done[i] = true; ls(KEY_PROG, JSON.stringify(st.done));
     var P = PL(); if (P && P.toast) P.toast('✅ 任务完成：' + QUESTS[i].name, 'success');
     hud.classList.remove('pulse'); void hud.offsetWidth; hud.classList.add('pulse');
@@ -117,6 +118,9 @@
     P.on('template:load', function () { mark(3); });
     P.on('select', function (e) { if (e && e.body && !e.body.isStatic) mark(2); });
     P.on('scene:export', function () { mark(5); });
+    // M50：AI 关改听 coach:msg（ai-coach 面板与 agent-lab 导师两条入口同源），改消息 DOM 不再静默失效；
+    // 被动问候（open:false）不算"问过"
+    P.on('coach:msg', function (e) { if (e && !e.passive && (e.role === 'user' || e.role === 'teacher')) mark(4); });
     document.addEventListener('click', function (e) {
       var t = e.target;
       if (t && t.closest && t.closest('#btn-save')) mark(5);
@@ -127,18 +131,10 @@
     var hide = st.off || guidesOff();
     hud.style.display = hide ? 'none' : 'flex';
     if (hide) { card.style.display = 'none'; return; }
-    hook();
     if (!st.done[0] && contentCount() > st.base) mark(0);
     var P = PL();
     if (!st.done[1] && P && P._debug().running) { st.playMs += 250; if (st.playMs >= 400) mark(1); } else if (!P || !P._debug().running) st.playMs = 0;
     if (!st.done[2] && P && P._debug().sel >= 1) mark(2);
-    if (!st.done[4]) {
-      var ap = document.getElementById('ai-panel');
-      var aiHit = ap && ap.classList.contains('show') && ap.querySelectorAll('.ai-ans, .ai-step, .ai-msg').length > st.aiBase;
-      // M49：「AI 老师」按钮现开 agent-lab 面板（#agent-panel .al-msg），两条入口都算完成对话
-      var alHit = document.body.classList.contains('agent-open') && document.querySelectorAll('#agent-panel .al-msg').length > st.alBase;
-      if (aiHit || alHit) mark(4);
-    }
     render();
   }
   function start(force) {
@@ -146,9 +142,7 @@
     if (st.off && !force) return;
     if (!hud) build();
     st.on = true; st.base = contentCount(); st.playMs = 0;
-    var ap = document.getElementById('ai-panel');
-    st.aiBase = ap ? ap.querySelectorAll('.ai-ans, .ai-step, .ai-msg').length : 0;
-    st.alBase = document.querySelectorAll('#agent-panel .al-msg').length; // M49 导师面板消息基线
+    hook(); // M50 AI 关靠事件判定：开局即订阅，不等首个 tick
     hud.style.display = guidesOff() ? 'none' : 'flex';
     render();
     if (!st.timer) st.timer = setInterval(tick, 250);

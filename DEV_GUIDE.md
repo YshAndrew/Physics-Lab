@@ -1,9 +1,9 @@
 # Physics-Lab 开发指导
 
 > 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
-> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（24 套件 272 断言）+ `src/selftest.html`（浏览器 25 断言）。
+> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（32 套件，`npm test`）+ `src/selftest.html`（浏览器 47 断言）。最新交接见 §51。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
-> 当前冻结基线：v3.23.0。`sim-scan-worker.js` 后台扫描复用同一 core；`report-html.js`/`rope-render.js` 为零依赖辅助模块。改 `lab-core.js` 后必须 bump `index.html` 的 `?v=` 与 `APP_VERSION`。
+> 当前冻结基线：v3.31.0。`sim-scan-worker.js` 后台扫描复用同一 core；`report-html.js`/`rope-render.js` 为零依赖辅助模块。改 `lab-core.js` 后必须 bump `index.html` 的 `?v=` 与 `APP_VERSION`。
 > 仍留 D：约束-接触同环、动滑轮完整动力学、重绳/capstan/缠绕定量求解、任意曲线/曲面能量定量化。松弛垂坠仅显示层，不宣称解决重绳。
 
 ## 0. 共享底层契约（先读，所有模块都依赖）
@@ -948,3 +948,32 @@ theme-light.css 的选择器带 `html[data-theme="light"]` 前缀（scopeSel）�
 - 面板受力刷新有节流，select 后读 `#prop-forces` 至少等 ~20 帧。
 - 暂停态摆位后必须 `PL.step()` 建立接触对，否则 analyzeForces 无 N。
 - 回归写 localStorage 必须存还原（quest 四键前车之鉴）。
+
+## 51. M50 留存项收口（v3.31.0）
+
+> 范围：只做 §48.6 / §49.6 / §50.7 里**可验证、低风险**的项；🔴 物理攻坚（同环求解、三点弧接触精度、绳端地下夹取、讲解正确性评测）均未动，清单不变。
+
+### 51.1 已完成（勿重复）
+| 来源 | 改动 | 位置 |
+|---|---|---|
+| §49.6-3 / §50.7-3 | 总线新增 `coach:msg {source, role, passive}`；ai-coach 面板 `aiAppend('user')` 与 `aiRenderAnswer` 发、agent-lab `addMsg` 发（`open:false` 记 passive）；quest AI 关改听事件，删掉 DOM 计数 | `lab-core.js` EVENTS、`index.html`、`agent-lab.js`、`quest.js` |
+| 顺带 bug | quest 事件回调不经 tick 显隐判断 → 退出/关闭引导后加载场景仍弹"任务完成"；`mark()` 统一守卫 `!st.on \|\| st.off \|\| guidesOff()` | `quest.js` |
+| §50.7-2 | 近静判定迟滞：进 v<0.03 & a<0.1，出 v≥0.05 或 a≥0.15，状态存 `plugin._nearStatic`（序列化是字段白名单，不会入档） | `dispForces()` |
+| §49.6-4 | 土层斜纹间距 `46·2^ceil(log2(1/zoom))`（zoom<1 时），屏幕密度恒定；同时消除缩小时线段数平方增长 | `drawGroundSlab()` |
+| §50.7-4 | 小地图土层读 `COLORS.groundFill` | `drawMinimap` 地面分支 |
+| §48.4 | ID 引用门禁：`$('id')/getElementById('id')` 必须对应静态 `id=` 或运行时 `.id=`/模板 `id="…"`；删 `m-btn-sweep` 残留 | `tests/m50.test.mjs` |
+| §48.6-2 | selftest 暗色往返：`LabTheme.set('dark',{noStore:true})` 页面/画布亮度 <0.2，切回亮色数值还原 | `selftest.html` 6g2 |
+
+### 51.2 断言与基线
+- Node：**32 套件全绿**（新增 `m50` 12 断言）。
+- selftest：**47 条**（新增「M50 暗色分支完好且可切回亮色」「M50 新手任务 AI 关按事件判定」）。本机 3 次跑：47/47 一次；另两次 M44「live 拖拽不冻结其他松弛链节」与 M42「拖拽释放唤醒休眠体」偶发失败——**改动前基线同样复现**（M44 speeds 全 0、M42 `wasSleeping:false` 前置条件不成立），即 §50.7-1 的 iframe 步进疑点，非本轮回归。
+
+### 51.3 留给 D 的攻坚（接 §50.7，优先级不变）
+1. 🔴 §50.7-1 iframe 内 play 后不步进：现有两条 selftest 已成**可复现样本**（M44/M42 时好时坏），定位时直接拿它们做判据。
+2. 🔴 §49.6-1 三点弧接触精度、§49.6-2 绳端/弹簧锚点地下夹取、§47.6-1 讲解正确性离线评测——未动。
+3. 🟡 §47.6-3 多轮上下文裁剪、§47.6-4 讲解暂停所有权状态机——未动。
+4. 🟢 §48.6-1 / §50.7-5 窄屏与 iPad 亮色对比度审计——未动。
+
+### 51.4 不要重踩（本轮新增）
+- 新增"会推进进度"的事件订阅时，判定函数内部要自己守卫显隐/退出状态——事件不走轮询的早退分支。
+- 新增 DOM 引用前先确认元素存在或运行时创建；门禁的运行时 id 识别靠 `.id = '…'` 与模板 `id="…"` 字面量，**拼接出来的 id 会被误报**，此时改成字面量而不是放宽门禁。

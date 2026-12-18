@@ -16,7 +16,7 @@
 <script src="theme.js?v=2"></script><!-- C 亮色主题：必须早于首帧渲染安装画布配色映射 -->
 <script src="report-html.js"></script>
 <script src="rope-render.js"></script>
-<script src="lab-core.js?v=3.28.0"></script>
+<script src="lab-core.js?v=3.31.0"></script>
 <script src="ai-coach.js?v=1"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
@@ -1270,8 +1270,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.30.0';
+const APP_VERSION = '3.31.0';
 const APP_CHANGELOG = {
+  '3.31.0': {
+    label: 'v3.31.0 · M50 按开发指导收口：任务判定事件化 / 近静法线迟滞 / 土层纹理随缩放 / 暗色回归 / ID 引用门禁',
+    detail: '• 新手任务「问一次 AI 老师」改听 coach:msg 事件（AI 面板与导师面板同源），改消息 DOM 不再静默失效；退出任务或关闭所有引导后不再推进进度、不再弹"任务完成"\n• 受力箭头近静判定加迟滞带（进 0.03 m/s、出 0.05 m/s），阈值附近 N 方向不再来回跳\n• 地面土层斜纹按缩放取 2 的幂间距：缩小时不出摩尔纹，绘制线段数不再随缩小平方增长\n• 小地图土层色改读 COLORS.groundFill，与主画布同源\n• 清扫：删除 m-btn-sweep 残留引用；新增 ID 引用门禁（所有 $(\'id\') 必须有对应元素）\n• 回归：Node 32 套件全绿 + selftest 新增暗色分支往返、任务事件判定',
+  },
   '3.30.0': {
     label: 'v3.30.0 · M49 反馈七项：跟随拖拽止飞车 / 地下球与提示轰炸 / 受力箭头口径 / FBD 置顶 / 默认自由探索 / 小地图地面为底 / 首帧主题与死代码',
     detail: '• 修：视角跟随+拖拽正反馈飞车——拖拽/创建拖拽期间暂停跟随（相机不再跟着被拖物块跑）\n• 修：首屏地下球——加载/恢复/导入/预设统一地下夹取（M48 前旧存档残留）；「离开视野」提示同一物体只提示一次、回到视野再出才再提示，地下物体不算离开视野\n• 修：平地斜向上假支持力——近静法线稳定改用"最近接触边外法线"（地面是 1e6 宽大板、斜面是斜边，旧两心连线给出斜向假法线）；圆接触仍用两心连线；残差归入支持力设 1N 上限，真合力不再被偷偷抹平\n• 口径：画布实线箭头只画真实力；自由体图虚线=合力并加"合力(虚线)"标注；v/a 为运动学矢量默认关；帮助页写明\n• 自由体图固定高度置顶属性栏，选中即见；受力数值列表仍留底部防抖\n• 首屏默认自由探索：AI 导师问候不再自动开面板（工具齐全），导师显式点击进入；新手任务 AI 关同时认 ai-coach 与导师面板两条入口\n• 无限地面模式小地图以地面为底：地下不入 bbox/不绘制、视口框不钻地下、地面线以下填土层\n• 修：首帧闪暗色——theme.js 解析期即落 data-theme（孪生表选择器带前缀，旧代码等 DOMContentLoaded 才落）\n• 清扫：m2-sweep 代理指向已删除的 m-btn-sweep（点击抛错）改直连 openSweep；代理映射缺端不再中断 setup\n• 修：selftest 的 quest 退出断言把 quest-off 写进同 origin localStorage 污染主站首屏→回归前后保存/还原四个引导键\n• 回归：Node 31 套件（汇总 365 断言）+ selftest 45/45',
@@ -3006,7 +3010,7 @@ function setupUI() {
   LC.RELATIONS.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; $('sweep-rel').appendChild(o); });
   $('sweep-rel').addEventListener('change', e => { sweepResetSimulation(); S.sweep.rel = e.target.value; S.sweep.params = {}; S.sweep.ghost = null; S.sweep.history = []; S.sweep.hl = null; sweepRenderChips(); sweepBuildParams(); sweepUpdateSimUI(); sweepDraw(); });
   $('btn-sweep').addEventListener('click', openSweep);
-  const mSweepBtn = $('m-btn-sweep'); if (mSweepBtn) mSweepBtn.addEventListener('click', openSweep); // 底栏改版后该按钮可能不存在：空引用会中断整个 setupUI → 全场卡死
+  // M50 删除 m-btn-sweep 残留引用（底栏入口已由 m2-sweep 直连 openSweep）；ID 引用由 tests/id-refs.test.mjs 门禁
 
   // M3: AI 自学导师
   const openAi = () => {
@@ -3778,6 +3782,7 @@ function aiChipBtn(text, title) {
 /* 把一段带指令的回答渲染成"分步卡"：每步切换时执行该步的画布动作 */
 function aiRenderAnswer(holder, raw) {
   holder.textContent = '';
+  LC.emit('coach:msg', { source: 'ai-panel', role: 'teacher' });
   if (!window.AICoach) { holder.textContent = raw; return null; }
   const parsed = window.AICoach.parse(raw);
   if (!parsed.hasSteps) { holder.textContent = parsed.plain || raw; return null; }
@@ -3907,6 +3912,7 @@ function aiAppend(role, text) {
   div.textContent = text;
   box.appendChild(div);
   box.scrollTop = box.scrollHeight;
+  if (role === 'user') LC.emit('coach:msg', { source: 'ai-panel', role: 'user' });
   return div;
 }
 async function aiSend(question, level) {
@@ -4733,7 +4739,7 @@ function renderMinimap() {
     if (b.label === 'view_wall') return;
     if (b.label === 'ground') { // M42 地面画横贯线；M49 线以下填土层表示"底"
       const gy = (b.bounds.min.y - minY) * scale + offY;
-      ctx.fillStyle = 'hsl(215,24%,24%)'; ctx.fillRect(0, gy + 1, w, Math.max(0, h - gy - 1));
+      ctx.fillStyle = COLORS.groundFill; ctx.fillRect(0, gy + 1, w, Math.max(0, h - gy - 1)); // M50 与主画布土层同源
       ctx.fillStyle = 'hsl(215,20%,45%)'; ctx.fillRect(0, gy - 1, w, 2); return;
     }
     if (S.viewMode === 'infinite' && b.bounds.min.y >= gTop) return; // M49 地下不画
@@ -4794,7 +4800,10 @@ function dispForces(b) {
   const speed = Math.hypot(b.velocity.x, b.velocity.y) * LC.VEL_TO_MS;
   const acc = b.plugin && b.plugin._accel;
   const aMag = acc ? Math.hypot(acc.x, acc.y) : 0;
-  if (speed < 0.03 && aMag < 0.1) {
+  // M50 迟滞带：进入 v<0.03 且 a<0.1，退出需 v≥0.05 或 a≥0.15——阈值附近来回穿越时 N 方向不再在"接触法线/几何法线"间跳
+  const nearStatic = pl._nearStatic ? (speed < 0.05 && aMag < 0.15) : (speed < 0.03 && aMag < 0.1);
+  pl._nearStatic = nearStatic;
+  if (nearStatic) {
     // 近静时接触法线随微穿透翻转导致箭头方向抽搐：改用两物心连线稳定法线/切向
     const byId = new Map(Matter.Composite.allBodies(S.engine.world).map(x => [x.id, x]));
     frozen.forEach(f => {
@@ -4972,11 +4981,13 @@ function drawGroundSlab(ctx) {
   ctx.beginPath(); ctx.moveTo(vw.x0 - 2, top); ctx.lineTo(vw.x1 + 2, top); ctx.stroke();
   // 土层纹理：稀疏斜短线，浅底上也能读出"这是土"而不是空白
   ctx.strokeStyle = 'hsla(215,20%,50%,0.18)'; ctx.lineWidth = 1 / S.camera.zoom;
-  const step = 46, y0 = top + 14;
+  // M50 缩小时按 2 的幂放大世界间距：屏幕上纹理密度恒定（防 zoom<0.5 摩尔纹），线段数也不随缩小平方暴涨
+  const k = S.camera.zoom < 1 ? Math.pow(2, Math.ceil(Math.log2(1 / S.camera.zoom))) : 1;
+  const step = 46 * k, y0 = top + 14 * k, sx = 10 * k, sy = 6 * k;
   ctx.beginPath();
   for (let y = y0; y < vw.y1; y += step) {
     const off = (Math.round((y - y0) / step) % 2) * step / 2;
-    for (let x = Math.floor(vw.x0 / step) * step + off; x < vw.x1; x += step) { ctx.moveTo(x, y); ctx.lineTo(x + 10, y + 6); }
+    for (let x = Math.floor(vw.x0 / step) * step + off; x < vw.x1; x += step) { ctx.moveTo(x, y); ctx.lineTo(x + sx, y + sy); }
   }
   ctx.stroke();
   ctx.restore();
@@ -5720,7 +5731,7 @@ else boot();
 })();
 </script>
 <script src="mcp-bridge.js?v=9"></script>
-<script src="agent-lab.js?v=5"></script>
-<script src="quest.js?v=4"></script>
+<script src="agent-lab.js?v=6"></script>
+<script src="quest.js?v=5"></script>
 </body>
 </html>

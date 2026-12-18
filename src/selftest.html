@@ -353,6 +353,15 @@
     var twins = doc.querySelectorAll('style[data-theme-twin]').length;
     record('C 注入样式也有亮色孪生表', twins >= 1, { twins: twins });
 
+    // 6g2) M50 暗色分支回归（§48.6-2）：切暗后页面/画布都暗、孪生表不生效；切回亮色数值还原。noStore 不写 localStorage（§50.8）
+    function canvasLumAt(){ var q = doc.getElementById('canvas').getContext('2d').getImageData(4, 4, 1, 1).data; return (0.2126*q[0] + 0.7152*q[1] + 0.0722*q[2]) / 255; }
+    win.LabTheme.set('dark', { noStore: true }); await frames(win, 3);
+    var dkAttr = doc.documentElement.dataset.theme, dkBody = lum(win.getComputedStyle(doc.body).backgroundColor), dkCanvas = canvasLumAt();
+    win.LabTheme.set('light', { noStore: true }); await frames(win, 3);
+    var ltBody = lum(win.getComputedStyle(doc.body).backgroundColor), ltCanvas = canvasLumAt();
+    record('M50 暗色分支完好且可切回亮色', dkAttr === 'dark' && dkBody < 0.2 && dkCanvas < 0.2 && doc.documentElement.dataset.theme === 'light' && Math.abs(ltBody - lum(bodyBg)) < 0.02 && Math.abs(ltCanvas - canvasLum) < 0.02,
+      { dark: { theme: dkAttr, body: +dkBody.toFixed(3), canvas: +dkCanvas.toFixed(3) }, back: { body: +ltBody.toFixed(3), canvas: +ltCanvas.toFixed(3) } });
+
     // 6h) M48 地面铺满：地面线上下像素必须不同（demo 预设地面在视口内，freefall 地面在屏外不可测）
     PL.loadPreset('demo'); PL.pause(); await frames(win, 3);
     var cv = doc.getElementById('canvas'), cx2 = cv.getContext('2d');
@@ -404,6 +413,12 @@
     await new Promise(function (r) { setTimeout(r, 400); });
     var hudBack = doc.getElementById('quest-hud').style.display;
     record('M48 任务HUD随关闭所有引导显隐', hudOn === 'flex' && hudOff === 'none' && hudBack === 'flex', { on: hudOn, off: hudOff, back: hudBack });
+    // M50 AI 关按 coach:msg 事件判定：被动问候不算，学生提问算
+    PL.emit('coach:msg', { source: 'agent-lab', role: 'teacher', passive: true });
+    var aiPassive = win.LabQuest.state().done[4];
+    PL.emit('coach:msg', { source: 'ai-panel', role: 'user' });
+    var aiAsked = win.LabQuest.state().done[4];
+    record('M50 新手任务 AI 关按事件判定', aiPassive === false && aiAsked === true, { passive: aiPassive, asked: aiAsked });
     doc.getElementById('quest-hud').click();
     var cardOpen = doc.getElementById('quest-card').style.display;
     doc.getElementById('quest-exit').click();
