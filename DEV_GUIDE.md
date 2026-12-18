@@ -1,9 +1,9 @@
 # Physics-Lab 开发指导
 
 > 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
-> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（32 套件，`npm test`）+ `src/selftest.html`（浏览器 47 断言）。最新交接见 §51。
+> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（33 套件，`npm test`）+ `src/selftest.html`（浏览器 48 断言）。最新交接见 §52。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
-> 当前冻结基线：v3.31.0。`sim-scan-worker.js` 后台扫描复用同一 core；`report-html.js`/`rope-render.js` 为零依赖辅助模块。改 `lab-core.js` 后必须 bump `index.html` 的 `?v=` 与 `APP_VERSION`。
+> 当前冻结基线：v3.31.1。`sim-scan-worker.js` 后台扫描复用同一 core；`report-html.js`/`rope-render.js` 为零依赖辅助模块。改 `lab-core.js` 后必须 bump `index.html` 的 `?v=` 与 `APP_VERSION`。
 > 仍留 D：约束-接触同环、动滑轮完整动力学、重绳/capstan/缠绕定量求解、任意曲线/曲面能量定量化。松弛垂坠仅显示层，不宣称解决重绳。
 
 ## 0. 共享底层契约（先读，所有模块都依赖）
@@ -936,7 +936,7 @@ theme-light.css 的选择器带 `html[data-theme="light"]` 前缀（scopeSel）�
 - **selftest 污染主站**：M48「任务卡可开可退出」断言点 quest-exit → `stop(true)` 写 `quest-off='1'` 进**同 origin** localStorage → 之后主站首屏新手任务直接不启动（本轮排查 quest"失效"的真凶）。修：回归段前后保存/还原 quest-progress/off/done + guides-off 四键。**与 M48 curveMode 泄漏同类：凡回归会写的 localStorage 键，必须存还原。**
 
 ### 50.7 留给 D 的攻坚（接 §49.6）
-1. 🔴 **selftest 里 play 后物理不步进的疑点**。M49 6o 原写法 play+frames(100) 后物块 vy=0 且无接触力（像没步进），改"摆位+PL.step()×3"才稳定。主站手动 play 正常。怀疑 iframe 内 rAF/accumulator 与 frames() helper 的交互（或 D 的讲解暂停所有权 02bd875 在 iframe 误触发）。请定位：是回归 helper 问题还是真暂停所有权 bug；后者会影响"AI 讲解结束后学生按播放没反应"。
+1. ✅ 已定位并修复（v3.31.1，见 §52.1：帧≠步的回归 helper 问题 + 输入框空格切换播放的真 bug）。原文：🔴 **selftest 里 play 后物理不步进的疑点**。M49 6o 原写法 play+frames(100) 后物块 vy=0 且无接触力（像没步进），改"摆位+PL.step()×3"才稳定。主站手动 play 正常。怀疑 iframe 内 rAF/accumulator 与 frames() helper 的交互（或 D 的讲解暂停所有权 02bd875 在 iframe 误触发）。请定位：是回归 helper 问题还是真暂停所有权 bug；后者会影响"AI 讲解结束后学生按播放没反应"。
 2. 🟡 **近静法线的动态切换迟滞**。几何法线只在近静分支生效；速度阈值 0.03 m/s 附近来回穿越时 N 方向会在"接触法线/几何法线"间跳（两者多数场景一致，斜面微滑时不一致）。建议加 0.05 m/s 迟滞带或方向 blend。
 3. 🟡 **quest 判定仍靠 DOM 计数**（§49.6-3 未决）：agent-lab 改消息 DOM 时第 5 关会静默失效；建议 agent-lab 发 `coach:msg` 事件、quest 听事件。
 4. 🟢 **小地图土层色与主画布 groundFill 同步**：目前两处各写一份 hsl，改主题时易漏；建议都读 COLORS.groundFill。
@@ -969,7 +969,7 @@ theme-light.css 的选择器带 `html[data-theme="light"]` 前缀（scopeSel）�
 - selftest：**47 条**（新增「M50 暗色分支完好且可切回亮色」「M50 新手任务 AI 关按事件判定」）。本机 3 次跑：47/47 一次；另两次 M44「live 拖拽不冻结其他松弛链节」与 M42「拖拽释放唤醒休眠体」偶发失败——**改动前基线同样复现**（M44 speeds 全 0、M42 `wasSleeping:false` 前置条件不成立），即 §50.7-1 的 iframe 步进疑点，非本轮回归。
 
 ### 51.3 留给 D 的攻坚（接 §50.7，优先级不变）
-1. 🔴 §50.7-1 iframe 内 play 后不步进：现有两条 selftest 已成**可复现样本**（M44/M42 时好时坏），定位时直接拿它们做判据。
+1. ✅ §50.7-1 已在 v3.31.1 定位并修复，见 §52。原文：🔴 iframe 内 play 后不步进：现有两条 selftest 已成**可复现样本**（M44/M42 时好时坏），定位时直接拿它们做判据。
 2. 🔴 §49.6-1 三点弧接触精度、§49.6-2 绳端/弹簧锚点地下夹取、§47.6-1 讲解正确性离线评测——未动。
 3. 🟡 §47.6-3 多轮上下文裁剪、§47.6-4 讲解暂停所有权状态机——未动。
 4. 🟢 §48.6-1 / §50.7-5 窄屏与 iPad 亮色对比度审计——未动。
@@ -977,3 +977,37 @@ theme-light.css 的选择器带 `html[data-theme="light"]` 前缀（scopeSel）�
 ### 51.4 不要重踩（本轮新增）
 - 新增"会推进进度"的事件订阅时，判定函数内部要自己守卫显隐/退出状态——事件不走轮询的早退分支。
 - 新增 DOM 引用前先确认元素存在或运行时创建；门禁的运行时 id 识别靠 `.id = '…'` 与模板 `id="…"` 字面量，**拼接出来的 id 会被误报**，此时改成字面量而不是放宽门禁。
+
+## 52. M51 §50.7-1 收口：帧≠步 + 输入框空格切换播放（v3.31.1）
+
+### 52.1 定位结论：回归 helper 问题 + 一个真 bug；主循环与暂停所有权无问题
+- **帧 ≠ 步**：`loop()` 是 60Hz 定步长累加器，rAF 跟屏幕刷新率走。本机 rAF 间隔中位 9.7ms（~103Hz），`await frames(win, 100)` 实测只走 58–59 步；60Hz 屏上才是 100 步。"像没步进"都出在这里：
+  - M42：demo 滑块第 60 步才入睡（Node 纯引擎实测同值），58 步时 `wasSleeping:false`。
+  - M44：建绳后球上移 100px，恰与第 9 节初始位置重合（250−9×16.67=100）。~6 步时节还压在球心，`bodyAt` 按 z 序先命中节 → 选中整绳 → **整绳刚性拖拽**（探针：14 节全静态、球不静态），速度全 0 被误读成"链节被冻结"；60Hz 下 10 步节已落开，所以时好时坏。
+  - S16-3「受力增减不推动摇杆」：球第 61 步落地，高刷屏下 100 帧没落地，断言**空过**（一直是绿的，但没测到"落地前后"）。
+- **真 bug：输入框空格切换播放**。keydown 在 `inInput` 处返回，keyup 却无条件 `togglePlay` → 在 AI 老师聊天框/设置里每打一个空格（拼音输入法空格选词同理）仿真就停/走一次。真键盘实测："a b" 打进 `#agent-input` 后 running 由 true 变 false。这是"AI 讲解后学生按播放没反应"的一个现实来源。M42 用合成 keyup 空格"清残留"也因此悄悄暂停了仿真（释放后 vy 恒为 −30，10 帧不变）。
+
+### 52.2 改动
+| 改动 | 位置 |
+|---|---|
+| 空格 keyup 只认 keydown 记下的按键：`const held = S.spaceHeld; … if (held && !S.spacePanned) togglePlay()` | `setupKeyboard()` |
+| 回归页新增 `steps(win, PL, n, until)`：按 `step` 事件计数等待，`until` 满足提前返回，连续 30 帧无步进即退出（暂停态不挂死） | `selftest.html` 顶部 |
+| S16-3 `steps(100)` + 断言加 `landed`（`analyzeForces` 有 normal） | `selftest.html` 4) |
+| M44 live `steps(10)`；拖拽前在球内找 `_slackHit` 解析为球本身的点（detail 带 `pick`），拖拽中 `steps(3)` | `selftest.html` 6a |
+| M42 `steps(300, 入睡即停)`（detail 带 `sleepSteps`）；keyup 后显式 `PL.play()`；释放后 `steps(10)` 并要求 `|dy|>1`（醒了必须真的动，原 bug 是"悬停半空"） | `selftest.html` 6c3 |
+| 新断言「M51 输入框打空格不切换播放、画布空格仍切换」 | `selftest.html` |
+| M50 暗色往返去抖：画布取 9 点中位数、切回亮色按 >0.85 判定 | `selftest.html` 6g2 |
+| 静态门禁：keyup 须 held；selftest 有 `steps()` 且不得出现 `PL.play(); await frames(` | `tests/m51.test.mjs` |
+
+### 52.3 断言与基线
+- Node：**33 套件全绿**（新增 `m51` 4 断言）。
+- selftest：**48/48**。修复后连续 9 次复跑 M42/M44 全过，`sleepSteps` 恒为 60、M44 `pick` 命中球本体。
+
+### 52.4 留给 D（新增一项，其余接 §51.3 不变）
+- 🟡 **绳端物体与链节的拾取优先级**（本轮发现，未改，需定口径）：live 态在绳的端点物体内点击，若恰有链节压在该点，`bodyAt` 按 z 序选中链节 → 整绳刚性拖拽而不是拖物体。可考虑"命中链节且该点在同绳端点物体内时，优先端点物体"。
+
+### 52.5 不要重踩（本轮新增）
+- **回归页里"等仿真推进"一律用 `steps()`；`frames()` 只用于等渲染/UI**（相机跟随收敛、面板刷新、逐帧采样）。
+- 合成拖拽前用 `PL._slackHit(x, y)` 确认点位解析到目标物体；绳/曲面/重叠物体处的"物体中心"不一定命中物体本身。
+- 键盘处理成对设计：keyup 的副作用只能作用于本处理器 keydown 记录过的按键。
+- 画布像素断言别用单点：网格线会随相机移动，取多点中位数。

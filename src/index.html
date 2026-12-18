@@ -1270,8 +1270,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.31.0';
+const APP_VERSION = '3.31.1';
 const APP_CHANGELOG = {
+  '3.31.1': {
+    label: 'v3.31.1 · M51 输入框空格不再暂停仿真 / 回归页按物理步数等待',
+    detail: '• 修：在 AI 老师聊天框、设置等输入框里打空格（含拼音输入法空格选词）会让仿真暂停/继续——现在只有画布上短按空格才切换播放\n• 回归页按物理步数而非屏幕帧数等待：高刷屏下 100 帧只走约 58 步，曾导致两条拖拽断言时好时坏、一条落地断言没测到落地就通过\n• 回归：Node 33 套件全绿 + selftest 48/48',
+  },
   '3.31.0': {
     label: 'v3.31.0 · M50 按开发指导收口：任务判定事件化 / 近静法线迟滞 / 土层纹理随缩放 / 暗色回归 / ID 引用门禁',
     detail: '• 新手任务「问一次 AI 老师」改听 coach:msg 事件（AI 面板与导师面板同源），改消息 DOM 不再静默失效；退出任务或关闭所有引导后不再推进进度、不再弹"任务完成"\n• 受力箭头近静判定加迟滞带（进 0.03 m/s、出 0.05 m/s），阈值附近 N 方向不再来回跳\n• 地面土层斜纹按缩放取 2 的幂间距：缩小时不出摩尔纹，绘制线段数不再随缩小平方增长\n• 小地图土层色改读 COLORS.groundFill，与主画布同源\n• 清扫：删除 m-btn-sweep 残留引用；新增 ID 引用门禁（所有 $(\'id\') 必须有对应元素）\n• 回归：Node 32 套件全绿 + selftest 新增暗色分支往返、任务事件判定',
@@ -4111,9 +4115,12 @@ function setupKeyboard() {
   });
   document.addEventListener('keyup', e => {
     if (e.code === 'Space') {
+      // M51 只认上面 keydown 记下的空格：输入框里的空格（含拼音输入法空格选词）keydown 在 inInput 处已返回，
+      // 旧代码 keyup 无条件切换 → 在 AI 老师聊天框/设置里每打一个空格，仿真就暂停或继续一次
+      const held = S.spaceHeld;
       S.spaceHeld = false;
       $('canvas-wrap').style.cursor = '';
-      if (!S.spacePanned) togglePlay(); // 短按=播放/暂停；按住拖拽=平移
+      if (held && !S.spacePanned) togglePlay(); // 短按=播放/暂停；按住拖拽=平移
       S.spacePanned = false;
     }
   });

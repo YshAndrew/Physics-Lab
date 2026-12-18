@@ -55,6 +55,18 @@
       (function tick(){ if (++i > n) return res(); win.requestAnimationFrame(tick); })();
     });
   }
+  // M51 按物理步数等待：主循环是 60Hz 定步长累加器，rAF 帧率跟屏幕刷新率走（实测 ~103Hz 时 100 帧只走 58 步）。
+  // 凡断言依赖"仿真推进了多久"（入睡/落地/链节速度）一律等步数；until 满足即提前返回；连续 30 帧无步进（暂停态）就退出，不挂死
+  function steps(win, PL, n, until){
+    return new Promise(function(res){
+      var count = 0, idle = 0;
+      var off = PL.on('step', function(){ count++; idle = 0; });
+      (function tick(){
+        if (count >= n || (until && until()) || ++idle > 30) { off(); return res(count); }
+        win.requestAnimationFrame(tick);
+      })();
+    });
+  }
   function pe(win, type, x, y){
     win.document.getElementById('canvas').dispatchEvent(new win.PointerEvent(type, {
       pointerId: 7, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y,
@@ -129,9 +141,10 @@
     var joyTop0 = doc.getElementById('vel-joy').getBoundingClientRect().top;
     var fb = doc.getElementById('prop-force-block');
     var fbLast = fb && fb.parentElement.lastElementChild === fb;
-    PL.play(); await frames(win, 100); PL.pause();
+    PL.play(); await steps(win, PL, 100); PL.pause(); // M51 按步数：球第 61 步落地，高刷屏下 100 帧只有 ~58 步 → "落地前后"前提不成立而空过
+    var landed = LC.analyzeForces(PL.engine(), ball, { g: 9.81 }).some(function(f){ return f.type === 'normal'; });
     var joyTop1 = doc.getElementById('vel-joy').getBoundingClientRect().top;
-    record('S16 受力增减不推动摇杆', Math.abs(joyTop1 - joyTop0) < 1 && fbLast, { joyTop0: Math.round(joyTop0), joyTop1: Math.round(joyTop1), forceBlockLast: fbLast });
+    record('S16 受力增减不推动摇杆', landed && Math.abs(joyTop1 - joyTop0) < 1 && fbLast, { landed: landed, joyTop0: Math.round(joyTop0), joyTop1: Math.round(joyTop1), forceBlockLast: fbLast });
 
     // 5) S15 绳理想化：伸长<1% + 自然长滑条恒定 + 链节不画箭头
     PL.loadPreset('freefall'); PL.pause();
@@ -178,7 +191,7 @@
 
     var liveLinks0 = PL.bodies().filter(function(b){ return b.plugin && b.plugin.ropeId === slack.id; });
     var liveP0 = liveLinks0.map(function(b){ return { id: b.id, x: b.position.x, y: b.position.y }; });
-    PL.play(); await frames(win, 10);
+    PL.play(); await steps(win, PL, 10); // M51 按步数（高刷屏 10 帧只有 ~6 步）
     var liveLinks1 = PL.bodies().filter(function(b){ return b.plugin && b.plugin.ropeId === slack.id; });
     var moved = Math.max.apply(null, liveLinks1.map(function(b){ var p = liveP0.find(function(q){ return q.id === b.id; }); return p ? Math.hypot(b.position.x - p.x, b.position.y - p.y) : 0; }));
     var liveSpeed = Math.max.apply(null, liveLinks1.map(function(b){ return Math.hypot(b.velocity.x, b.velocity.y); }));
@@ -186,14 +199,22 @@
     PL.pause();
 
     // M44 live 拖拽端点：端点临时静态，其余链节仍应有真实速度，禁止 compressSlack 冻结。
+    // M51 点位必须解析到球本体：建绳后球上移 100px，恰与第 9 节初始位置重合；节还压在球心时 bodyAt 按 z 序先命中节 →
+    // 选中整绳 → 整绳刚性拖拽（14 节全静态、速度 0，球不静态）。旧写法直接点球心，命中谁取决于节已下落几步（帧率相关）
     PL.play();
     var dragLink = sb;
-    var dragScreen = PL.worldToScreen(dragLink.position.x, dragLink.position.y);
+    var dragR = dragLink.circleRadius || 10, dragPick = null;
+    [[0, 0], [0.55, 0], [-0.55, 0], [0, -0.55], [0, 0.55], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]].some(function(o){
+      var wx = dragLink.position.x + o[0] * dragR, wy = dragLink.position.y + o[1] * dragR;
+      if (PL._slackHit(wx, wy) === dragLink.id) { dragPick = { x: wx, y: wy, off: o }; return true; }
+      return false;
+    });
+    var dragScreen = dragPick ? PL.worldToScreen(dragPick.x, dragPick.y) : PL.worldToScreen(dragLink.position.x, dragLink.position.y);
     var shimDrag = win.Element.prototype.setPointerCapture;
     win.Element.prototype.setPointerCapture = function(){};
     pe(win, 'pointerdown', dragScreen.x, dragScreen.y);
     pe(win, 'pointermove', dragScreen.x + 3, dragScreen.y - 2);
-    await frames(win, 3);
+    await steps(win, PL, 3);
     var dragNow = PL.bodies().find(function(b){ return b.id === dragLink.id; });
     var freeSpeeds = PL.bodies().filter(function(b){ return b.plugin && b.plugin.ropeId === slack.id && b.id !== dragLink.id; }).map(function(b){ return Math.hypot(b.velocity.x, b.velocity.y); }).sort(function(a,b){ return a-b; });
     var medianSpeed = freeSpeeds[Math.floor(freeSpeeds.length / 2)] || 0;
@@ -201,7 +222,7 @@
     var dragRest = dragJoints.reduce(function(sum,j){ return sum+j.length; },0);
     var dragA = PL.core.anchorWorld(dragJoints[0].bodyA, dragJoints[0].pointA), dragB = PL.core.anchorWorld(dragJoints[dragJoints.length-1].bodyB, dragJoints[dragJoints.length-1].pointB);
     var dragSpan = Math.hypot(dragB.x-dragA.x, dragB.y-dragA.y);
-    record('M44 live 拖拽不冻结其他松弛链节', dragNow.isStatic && medianSpeed > 0.02 && PL._slack().length === 0, { grabbedStatic: dragNow.isStatic, medianSpeed: +medianSpeed.toFixed(3), staticOverlays: PL._slack().length, span: +dragSpan.toFixed(2), rest: +dragRest.toFixed(2), speeds: freeSpeeds.map(function(v){return +v.toFixed(3);}) });
+    record('M44 live 拖拽不冻结其他松弛链节', dragNow.isStatic && medianSpeed > 0.02 && PL._slack().length === 0, { pick: dragPick ? dragPick.off : null, grabbedStatic: dragNow.isStatic, medianSpeed: +medianSpeed.toFixed(3), staticOverlays: PL._slack().length, span: +dragSpan.toFixed(2), rest: +dragRest.toFixed(2), speeds: freeSpeeds.map(function(v){return +v.toFixed(3);}) });
     pe(win, 'pointerup', dragScreen.x + 3, dragScreen.y - 2);
     win.Element.prototype.setPointerCapture = shimDrag;
     PL.pause();
@@ -271,11 +292,13 @@
     record('M42 地面真宽且固定不随相机', wideOk && gx1 === gx0, { width: Math.round(gw.bounds.max.x - gw.bounds.min.x), groundDx: Math.round(gx1 - gx0) });
     // 6c3) M42 休眠体拖拽释放唤醒（修悬停半空+全场假卡死）
     PL.loadPreset('demo'); PL.play();
-    await frames(win, 100); // 等滑块入睡（demo enableSleeping）
     var slp = PL.bodies().find(function(b){ return b.label === '滑块'; });
+    // M51 等到真入睡（Matter 需连续 60 步静止，demo 滑块第 60 步入睡）：旧写法等 100 帧，高刷屏下只有 58 步 → 前置条件偶发不成立
+    var sleepSteps = await steps(win, PL, 300, function(){ return slp.isSleeping; });
     var wasSleeping = slp.isSleeping;
     win.document.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); // 清掉前案残留选中/手柄/模态
     win.document.dispatchEvent(new win.KeyboardEvent('keyup', { key: ' ', code: 'Space', bubbles: true })); // 清前案空格残留（空格+左键=平移分支会吞掉拖拽）
+    PL.play(); // M51 旧 keyup 会无条件切换播放、把仿真悄悄暂停；现只认 keydown 记下的空格。这里仍显式保证在跑，才能验"释放后真的动起来"
     var ptr0 = PL._debug().ptr;
     for (var pid = 1; pid <= 16; pid++) cv2.dispatchEvent(new win.PointerEvent('pointerup', { pointerId: pid, pointerType: 'touch', clientX: 0, clientY: 0, bubbles: true, cancelable: true, isPrimary: pid === 1 })); // 冲刷前案残留多点触控表（>2 会直接 return）
     await frames(win, 1);
@@ -286,8 +309,11 @@
     var grabbed = !!PL._debug().drag;
     pe2('pointermove', sps.x, sps.y - 120); await frames(win, 1);
     pe2('pointermove', sps.x, sps.y - 120); await frames(win, 1);
-    pe2('pointerup', sps.x, sps.y - 120); await frames(win, 10);
+    pe2('pointerup', sps.x, sps.y - 120);
+    var relY = PL.byId(slp.id).position.y;
+    await steps(win, PL, 10); // M51 按步数；仿真在跑，醒了就必须真的动（原 bug 是"悬停半空"）
     var slp2 = PL.byId(slp.id);
+    var m42 = { nowSleeping: slp2.isSleeping, dy: slp2.position.y - relY, vy: slp2.velocity.y, running: PL._debug().running }; // 先取值：下面 M43 期间仿真仍在跑
     win.Element.prototype.setPointerCapture = shim3;
     // 6c4) M43 小地图缩放/复位/滚轮
     var mz0 = PL._debug().mmZoom;
@@ -298,7 +324,19 @@
     doc.getElementById('mm-reset').click(); await frames(win, 2);
     var mz3 = PL._debug().mmZoom;
     record('M43 小地图按钮/滚轮缩放与复位', mz0 === 1 && mz1 > 1 && mz2 > mz1 && mz3 === 1, { z0: mz0, zIn: +mz1.toFixed(2), zWheel: +mz2.toFixed(2), zReset: mz3 });
-    record('M42 拖拽释放唤醒休眠体', wasSleeping && grabbed && !slp2.isSleeping, { wasSleeping: wasSleeping, grabbed: grabbed, hovAt: hovAt, toolAt: toolAt, ptrBefore: ptr0, ptrAfter: PL._debug().ptr, sps: [Math.round(sps.x), Math.round(sps.y)], nowSleeping: slp2.isSleeping, vy: +slp2.velocity.y.toFixed(2), paused: PL._debug().paused });
+    record('M42 拖拽释放唤醒休眠体', wasSleeping && grabbed && !m42.nowSleeping && Math.abs(m42.dy) > 1, { sleepSteps: sleepSteps, wasSleeping: wasSleeping, grabbed: grabbed, hovAt: hovAt, toolAt: toolAt, ptrBefore: ptr0, ptrAfter: PL._debug().ptr, sps: [Math.round(sps.x), Math.round(sps.y)], nowSleeping: m42.nowSleeping, dy: +m42.dy.toFixed(1), vy: +m42.vy.toFixed(2), running: m42.running });
+
+    // M51 空格口径：输入框里的空格不得切换播放（旧 keyup 无条件 togglePlay，聊天框每打一个空格仿真就停/走一次）；画布上短按空格仍切换
+    PL.play();
+    function spaceKey(t, type){ t.dispatchEvent(new win.KeyboardEvent(type, { key: ' ', code: 'Space', bubbles: true, cancelable: true })); }
+    var spIn = doc.getElementById('agent-input') || doc.getElementById('ai-model');
+    spaceKey(spIn, 'keydown'); spaceKey(spIn, 'keyup');
+    var runAfterInput = PL._debug().running;
+    spaceKey(doc.body, 'keydown'); spaceKey(doc.body, 'keyup');
+    var runAfterCanvas = PL._debug().running;
+    spaceKey(doc.body, 'keydown'); spaceKey(doc.body, 'keyup'); // 再按一次恢复播放
+    record('M51 输入框打空格不切换播放、画布空格仍切换', runAfterInput === true && runAfterCanvas === false && PL._debug().running === true,
+      { input: spIn.id, afterInput: runAfterInput, afterCanvasSpace: runAfterCanvas, restored: PL._debug().running });
 
     // 6e) A1 曲面工具真的能建出曲面（历史 bug：curve 未进创建分支，finishCreate 里是死代码）
     PL.loadPreset('freefall'); PL.pause();
@@ -353,13 +391,14 @@
     var twins = doc.querySelectorAll('style[data-theme-twin]').length;
     record('C 注入样式也有亮色孪生表', twins >= 1, { twins: twins });
 
-    // 6g2) M50 暗色分支回归（§48.6-2）：切暗后页面/画布都暗、孪生表不生效；切回亮色数值还原。noStore 不写 localStorage（§50.8）
-    function canvasLumAt(){ var q = doc.getElementById('canvas').getContext('2d').getImageData(4, 4, 1, 1).data; return (0.2126*q[0] + 0.7152*q[1] + 0.0722*q[2]) / 255; }
+    // 6g2) M50 暗色分支回归（§48.6-2）：切暗后页面/画布都暗、孪生表不生效；切回亮色（画布亮度 >0.85）。noStore 不写 localStorage（§50.8）
+    // 画布取 9 点中位数：单像素可能正好压在网格线上（跟随相机会挪网格），亮度差几个百分点就误判
+    function canvasLumAt(){ var c = doc.getElementById('canvas').getContext('2d'), v = []; for (var i = 0; i < 9; i++) { var q = c.getImageData(4 + i * 23, 4 + i * 7, 1, 1).data; v.push((0.2126*q[0] + 0.7152*q[1] + 0.0722*q[2]) / 255); } v.sort(function(a, b){ return a - b; }); return v[4]; }
     win.LabTheme.set('dark', { noStore: true }); await frames(win, 3);
     var dkAttr = doc.documentElement.dataset.theme, dkBody = lum(win.getComputedStyle(doc.body).backgroundColor), dkCanvas = canvasLumAt();
     win.LabTheme.set('light', { noStore: true }); await frames(win, 3);
     var ltBody = lum(win.getComputedStyle(doc.body).backgroundColor), ltCanvas = canvasLumAt();
-    record('M50 暗色分支完好且可切回亮色', dkAttr === 'dark' && dkBody < 0.2 && dkCanvas < 0.2 && doc.documentElement.dataset.theme === 'light' && Math.abs(ltBody - lum(bodyBg)) < 0.02 && Math.abs(ltCanvas - canvasLum) < 0.02,
+    record('M50 暗色分支完好且可切回亮色', dkAttr === 'dark' && dkBody < 0.2 && dkCanvas < 0.2 && doc.documentElement.dataset.theme === 'light' && Math.abs(ltBody - lum(bodyBg)) < 0.02 && ltCanvas > 0.85,
       { dark: { theme: dkAttr, body: +dkBody.toFixed(3), canvas: +dkCanvas.toFixed(3) }, back: { body: +ltBody.toFixed(3), canvas: +ltCanvas.toFixed(3) } });
 
     // 6h) M48 地面铺满：地面线上下像素必须不同（demo 预设地面在视口内，freefall 地面在屏外不可测）

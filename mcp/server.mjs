@@ -292,7 +292,7 @@ function handleHttp(req, res) {
         bridge.clients.set(cid, cur);
       }
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ ok: true, active: take, server: 'physics-lab', version: '3.31.0-bridge', pending: bridge.queue.length }));
+      res.end(JSON.stringify({ ok: true, active: take, server: 'physics-lab', version: '3.31.1-bridge', pending: bridge.queue.length }));
       return;
     }
     if (pn === '/bridge/next' && req.method === 'GET') {
@@ -968,7 +968,7 @@ rl.on('line', line => {
   const { id, method, params } = msg;
   try {
     if (method === 'initialize') {
-      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.31.0' } });
+      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.31.1' } });
     } else if (method === 'notifications/initialized' || method === 'initialized') { /* no response */ }
     else if (method === 'ping') respond(id, {});
     else if (method === 'tools/list') respond(id, { tools: TOOLS });
