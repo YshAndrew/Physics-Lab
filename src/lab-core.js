@@ -373,6 +373,129 @@
     }
   }
 
+  /* 单步连续碰撞兜底：在 Engine.update 前记位置，约束解算后按实际位移扫掠。
+   * 普通接触仍由 Matter 处理。按步末朝向平移凸多边形，不求旋转扫掠；
+   * 每体每步只处理最早一次漏碰，余下时间不再积分。 */
+  function captureMotion(Matter, engine) {
+    const prev = new Map();
+    for (const b of Matter.Composite.allBodies(engine.world)) {
+      if (!b.isStatic && !b.isSensor && (b.collisionFilter.mask || b.collisionFilter.group > 0)) {
+        prev.set(b, { x: b.position.x, y: b.position.y, spin: b.angularVelocity });
+      }
+    }
+    return prev;
+  }
+
+  // Swept SAT：所有分离轴上重叠时间段的交集，最迟进入的轴即碰撞法线。
+  function sweepHit(a, b, dx, dy) {
+    let enter = -Infinity, exit = Infinity, nx = 0, ny = 0, depth = 0;
+    for (const axes of [a.axes, b.axes]) {
+      for (const { x, y } of axes) {
+        let lo = Infinity, hi = -Infinity, left = Infinity, right = -Infinity;
+        for (const p of a.vertices) {
+          const q = p.x * x + p.y * y;
+          lo = Math.min(lo, q); hi = Math.max(hi, q);
+        }
+        for (const p of b.vertices) {
+          const q = p.x * x + p.y * y;
+          left = Math.min(left, q); right = Math.max(right, q);
+        }
+        const v = dx * x + dy * y;
+        if (Math.abs(v) < 1e-9) {
+          if (hi <= left || lo >= right) return null;
+          continue;
+        }
+        const near = v > 0 ? hi - left : right - lo;
+        const far = v > 0 ? lo - right : left - hi;
+        const t = 1 - near / Math.abs(v);
+        if (t > enter) {
+          enter = t; depth = near;
+          nx = v > 0 ? -x : x; ny = v > 0 ? -y : y;
+        }
+        exit = Math.min(exit, 1 - far / Math.abs(v));
+        if (enter >= exit || exit <= 0 || enter > 1) return null;
+      }
+    }
+    // 忽略步初已深嵌的重叠及正常接触微穿透。容许上一步的 slop，
+    // 否则贴墙时施加极大恒力会在第二步穿墙。
+    const speed = -(dx * nx + dy * ny);
+    if (depth <= 0.5 || depth - speed > 0.5) return null;
+    return { t: Math.max(0, enter), nx, ny, a, b };
+  }
+
+  function resolveImpact(Matter, a, b, nx, ny) {
+    const va = a.velocity, vb = b.velocity;
+    const vn = (va.x - vb.x) * nx + (va.y - vb.y) * ny;
+    if (vn >= 0) return; // 原生求解已反弹时不重复施加冲量
+    const j = -(1 + Math.max(a.restitution, b.restitution)) * vn / (a.inverseMass + b.inverseMass);
+    if (a.isSleeping) Matter.Sleeping.set(a, false);
+    Matter.Body.setVelocity(a, { x: va.x + nx * j * a.inverseMass, y: va.y + ny * j * a.inverseMass });
+    if (!b.isStatic) {
+      if (b.isSleeping) Matter.Sleeping.set(b, false);
+      Matter.Body.setVelocity(b, { x: vb.x - nx * j * b.inverseMass, y: vb.y - ny * j * b.inverseMass });
+    }
+  }
+
+  function preventTunneling(Matter, engine, prev) {
+    if (!prev || !prev.size) return 0;
+    const bodies = Matter.Composite.allBodies(engine.world);
+    const ground = bodies.find(b => b.label === 'ground' && b.isStatic && !b.isSensor && !b.angle);
+    const candidates = [], contacts = [], corrected = new Set();
+    for (const b of bodies) {
+      const start = prev.get(b);
+      if (b.isSensor || (!b.isStatic && !start)) continue;
+      const dx = start ? b.position.x - start.x : 0, dy = start ? b.position.y - start.y : 0;
+      const bounds = b.bounds;
+      candidates.push({ b, dx, dy,
+        x0: bounds.min.x - Math.max(dx, 0), x1: bounds.max.x - Math.min(dx, 0),
+        y0: bounds.min.y - Math.max(dy, 0), y1: bounds.max.y - Math.min(dy, 0) });
+    }
+    // 按扫掠区间筛选，动态体间用相对位移。同一对只处理一次。
+    candidates.sort((a, b) => a.x0 - b.x0);
+    for (let i = 0; i < candidates.length; i++) {
+      const p = candidates[i];
+      for (let k = i + 1; k < candidates.length; k++) {
+        const q = candidates[k];
+        if (q.x0 > p.x1) break;
+        if (q.y0 > p.y1 || p.y0 > q.y1 || (p.b.isStatic && q.b.isStatic)) continue;
+        const a = p.b.isStatic ? q : p, b = p.b.isStatic ? p : q;
+        const dx = a.dx - b.dx, dy = a.dy - b.dy;
+        if (Math.abs(dx) + Math.abs(dy) < 0.5 || !Matter.Detector.canCollide(a.b.collisionFilter, b.b.collisionFilter)) continue;
+        const hit = sweepHit(a.b, b.b, dx, dy);
+        if (hit) contacts.push(hit);
+      }
+    }
+    contacts.sort((a, b) => a.t - b.t);
+    for (const { a, b, nx, ny, t } of contacts) {
+      if (corrected.has(a) || corrected.has(b)) continue;
+      resolveImpact(Matter, a, b, nx, ny);
+      for (const body of [a, b]) {
+        if (body.isStatic) continue;
+        const start = prev.get(body);
+        // 错侧接触有时还会注入巨大角速度，下一步直接转进墙内；保留原有自转。
+        if (Math.abs(body.angularVelocity) > Math.abs(start.spin)) Matter.Body.setAngularVelocity(body, start.spin);
+        body.positionImpulse.x = body.positionImpulse.y = 0; // 清掉 Matter 错侧推出的暖启动残量
+        Matter.Body.setPosition(body, { x: start.x + t * (body.position.x - start.x), y: start.y + t * (body.position.y - start.y) });
+        corrected.add(body);
+      }
+    }
+    // 已在地面以下（旧档、约束拉入等）没有进入时刻，按真实最低顶点兜底。
+    // Matter 的 bounds 含速度扩展，不能用于计算穿深。
+    if (ground) for (const body of prev.keys()) {
+      if (body.isStatic || body.isSensor || body.position.x < ground.bounds.min.x || body.position.x > ground.bounds.max.x) continue;
+      if (body.bounds.max.y <= ground.bounds.min.y + 0.5 || !Matter.Detector.canCollide(body.collisionFilter, ground.collisionFilter)) continue;
+      let bottom = -Infinity;
+      for (const p of body.vertices) bottom = Math.max(bottom, p.y);
+      const over = bottom - ground.bounds.min.y;
+      if (over > 0.5) {
+        resolveImpact(Matter, body, ground, 0, -1);
+        Matter.Body.translate(body, { x: 0, y: -over });
+        corrected.add(body);
+      }
+    }
+    return corrected.size;
+  }
+
   /* ---------------- 运动学（SI） ---------------- */
   function kinematics(body) {
     const vx = body.velocity.x * VEL_TO_MS, vy = body.velocity.y * VEL_TO_MS;
@@ -458,29 +581,48 @@
     return () => { const i = ROPE_PRESETS.findIndex(p => p.id === def.id); if (i >= 0) ROPE_PRESETS.splice(i, 1); };
   }
   let _ropeGroupSeq = 1;
-  function rotInv(p, body) {
-    const dx = p.x - body.position.x, dy = p.y - body.position.y;
-    const c = Math.cos(-body.angle), s = Math.sin(-body.angle);
-    return { x: dx * c - dy * s, y: dx * s + dy * c };
+  function nextRopeId(engine) {
+    const ids = new Set(Matter_allBodies(engine).map(b => b.plugin && b.plugin.ropeId));
+    let id; do { id = 'rope_' + (_ropeSeq++); } while (ids.has(id));
+    return id;
+  }
+  // 虚拟链节不与普通物体碰撞，但仍受场景地面约束；投影后也要清除入地速度。
+  function clampRopeFloor(Matter, engine, links) {
+    const bodies = Matter.Composite.allBodies(engine.world);
+    const ground = bodies.find(b => b.label === 'ground' && b.isStatic && !b.isSensor);
+    if (!ground) return;
+    const { min, max } = ground.bounds;
+    for (const b of links || bodies) {
+      if (!b.plugin || !b.plugin.ropeId || b.position.x < min.x || b.position.x > max.x) continue;
+      const y = min.y - (b.circleRadius || 0);
+      if (b.position.y < y) continue;
+      if (b.position.y > y) Matter.Body.setPosition(b, { x: b.position.x, y });
+      if (b.velocity.y > 0) Matter.Body.setVelocity(b, { x: b.velocity.x, y: 0 });
+    }
   }
   // 绳 = 链节链。mode: virtual(不碰撞,默认) / solid(链节间互不碰撞但可绕物体/滑轮)
   // 实体化关键：同绳链节共享负 collisionFilter.group → 彼此永不碰撞；与外部物体按 category/mask 正常碰撞
   function makeRope(Matter, engine, bodyA, start, end, bodyB, opts) {
-    const meta = Object.assign({ ropeId: 'rope_' + (_ropeSeq++) }, ROPE_DEFAULTS, opts || {});
+    if (bodyA?.label === 'ground') start = { ...start, y: Math.min(start.y, bodyA.bounds.min.y) };
+    if (bodyB?.label === 'ground') end = { ...end, y: Math.min(end.y, bodyB.bounds.min.y) };
+    const meta = Object.assign({}, ROPE_DEFAULTS, opts || {});
+    if (!meta.ropeId) meta.ropeId = nextRopeId(engine);
     meta.mode = meta.mode === 'solid' ? 'solid' : 'virtual';
     meta.segLen = clamp(num(meta.segLen, 0.16), 0.04, 1);
     meta.radius = clamp(num(meta.radius, 4), 1.5, 12);
-    meta.density = clamp(num(meta.density, 0.2), 0.01, 5);
+    meta.density = clamp(num(meta.density, 0.2), 0.005, 5);
     meta.stiffness = clamp(num(meta.stiffness, 1), 0.02, 1);
     meta.damping = clamp(num(meta.damping, 0.1), 0, 1);
     const chainLen = Math.hypot(end.x - start.x, end.y - start.y);
     const segPx = Math.max(6, meta.segLen * PX_PER_M);
-    const linkCount = Math.max(2, Math.min(80, Math.round(chainLen / segPx)));
+    const restPx = meta.length > 0 ? clamp(num(meta.length, 0), 0.1, 40) * PX_PER_M : chainLen;
+    const linkCount = Math.max(2, Math.min(80, Math.round(restPx / segPx)));
     const dx = (end.x - start.x) / linkCount, dy = (end.y - start.y) / linkCount;
-    const segActual = Math.hypot(dx, dy);
+    const segActual = restPx / linkCount;
     const gid = -(_ropeGroupSeq++);
-    const localA = bodyA ? rotInv(start, bodyA) : null;
-    const localB = bodyB && bodyB !== bodyA ? rotInv(end, bodyB) : null;
+    // Matter 在每步按角度增量旋转 pointA/B，创建时须给世界轴偏移。
+    const localA = bodyA ? { x: start.x - bodyA.position.x, y: start.y - bodyA.position.y } : null;
+    const localB = bodyB && bodyB !== bodyA ? { x: end.x - bodyB.position.x, y: end.y - bodyB.position.y } : null;
     const links = [];
     let prev = bodyA;
     const mkJoint = (a, b, pa, pb) => {
@@ -491,7 +633,8 @@
       Matter.Composite.add(engine.world, j);
       return j;
     };
-    for (let i = 1; i < linkCount; i++) {
+    // 自由端本身也是链节，不能少算最后一段；剪断后重建的游离首端同理。
+    for (let i = bodyA ? 1 : 0; i <= linkCount - (localB ? 1 : 0); i++) {
       const link = Matter.Bodies.circle(start.x + dx * i, start.y + dy * i, meta.radius, { friction: 0.1, restitution: 0.05, label: 'rope_link' });
       Matter.Body.setMass(link, Math.max(0.001, meta.density * meta.segLen)); // 质量由线密度×段长导出；理想轻绳下限0.001
       link.collisionFilter = meta.mode === 'solid'
@@ -500,12 +643,13 @@
       link.plugin = { ropeId: meta.ropeId, rope: Object.assign({}, meta), showForces: false }; // 链节不画受力箭头，防刷屏；绳级张力带保留
       Matter.Composite.add(engine.world, link);
       links.push(link);
-      mkJoint(prev, link, i === 1 ? localA : null, null);
+      if (prev) mkJoint(prev, link, i === 1 ? localA : null, null);
       prev = link;
     }
     const hasB = !!localB;
     if (hasB) mkJoint(prev, bodyB, null, localB);
-    meta.length = segActual * (linkCount - 1 + (hasB ? 1 : 0)) / PX_PER_M;
+    meta.length = restPx / PX_PER_M;
+    clampRopeFloor(Matter, engine, links);
     links.forEach(l => { l.plugin.rope = Object.assign({}, meta); });
     return { ropeId: meta.ropeId, links, meta };
   }
@@ -521,7 +665,7 @@
     const meta = Object.assign({}, links[0].plugin.rope);
     // length = 实测跨距（含弹性伸长）；restLength = 自然长
     const span = joints.reduce((s, j) => {
-      const pa = anchorWorld(j.bodyA, j.pointA), pb = anchorWorld(j.bodyB, j.pointB);
+      const pa = anchorWorld(j.bodyA, j.pointA, j.angleA), pb = anchorWorld(j.bodyB, j.pointB, j.angleB);
       return s + Math.hypot(pb.x - pa.x, pb.y - pa.y);
     }, 0) / PX_PER_M;
     return { ropeId, meta, linkCount: links.length, length: span, restLength: meta.length };
@@ -533,7 +677,7 @@
       if (tune.stiffness != null) { const sv = clamp(num(tune.stiffness, 1), 0.02, 1); const ideal = sv >= 0.9; j.stiffness = ideal ? 0 : sv; j.plugin.ideal = ideal; }
       if (tune.damping != null) j.damping = clamp(num(tune.damping, j.damping), 0, 1);
     });
-    links.forEach(l => { Object.assign(l.plugin.rope, { stiffness: joints[0] ? joints[0].stiffness : l.plugin.rope.stiffness, damping: joints[0] ? joints[0].damping : l.plugin.rope.damping }); });
+    links.forEach(l => { Object.assign(l.plugin.rope, { stiffness: tune.stiffness == null ? l.plugin.rope.stiffness : clamp(num(tune.stiffness, 1), 0.02, 1), damping: joints[0] ? joints[0].damping : l.plugin.rope.damping }); });
     return ropeInfo(engine, ropeId);
   }
   /* ---------------- M9/M11 理想滑轮：绳不可伸长、两侧张力相等、只改方向（沿绳切向广义约束） ---------------- */
@@ -594,27 +738,25 @@
   }
   // 绳张力估算：joint 张力 ≈ 下游链 Σ m(g−a) 沿 joint 方向投影（静/准静态精确，动态近似；忽略接触项）
   function ropeTensions(engine, ropeId) {
-    const { links, joints } = ropeParts(engine, ropeId);
+    const { joints } = ropeParts(engine, ropeId);
     if (!joints.length) return null;
     const g = engine.gravity.y * G0;
-    const isLink = b => b && b.plugin && b.plugin.ropeId === ropeId;
-    const idx = new Map(links.map((l, i) => [l, i]));
-    const lastJ = joints[joints.length - 1];
-    const terminal = lastJ.bodyB && !isLink(lastJ.bodyB) ? lastJ.bodyB : null; // 末端悬挂物计入所有上游 joint 的下游
-    const out = joints.map(j => {
-      let down = [];
-      if (isLink(j.bodyB)) { down = links.slice(idx.get(j.bodyB)); if (terminal) down = down.concat([terminal]); }
-      else if (j.bodyB) down = [j.bodyB];
-      let fx = 0, fy = 0;
-      down.forEach(b => {
-        const a = (b.plugin && b.plugin._accel) || { x: 0, y: 0 };
-        fx += b.mass * (0 - a.x); fy += b.mass * (g - a.y);
-      });
-      const p1 = anchorWorld(j.bodyA, j.pointA), p2 = anchorWorld(j.bodyB, j.pointB);
+    // 从自由端累加到固定端；反向创建也须计入悬挂物，返回顺序仍与 joints 一致。
+    const reverse = !joints[0].bodyA.isStatic && joints[joints.length - 1].bodyB.isStatic;
+    const order = reverse ? joints : joints.slice().reverse();
+    let fx = 0, fy = 0;
+    const out = order.map(j => {
+      const b = reverse ? j.bodyA : j.bodyB;
+      if (!b.isStatic) {
+        const a = b.plugin?._accel || { x: 0, y: 0 };
+        fx -= b.mass * a.x; fy += b.mass * (g - a.y);
+      }
+      const p1 = anchorWorld(j.bodyA, j.pointA, j.angleA), p2 = anchorWorld(j.bodyB, j.pointB, j.angleB);
       const len = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
-      const T = Math.max(0, (fx * (p2.x - p1.x) + fy * (p2.y - p1.y)) / len);
+      const T = Math.max(0, (reverse ? -1 : 1) * (fx * (p2.x - p1.x) + fy * (p2.y - p1.y)) / len);
       return { T, p1, p2 };
     });
+    if (!reverse) out.reverse();
     return {
       ropeId, tensions: out,
       maxT: out.reduce((m, t) => Math.max(m, t.T), 0),
@@ -628,13 +770,18 @@
     const j = joints[mi];
     if (!j) return null;
     Matter.Composite.remove(engine.world, j);
-    const newId = 'rope_' + (_ropeSeq++);
+    const newId = nextRopeId(engine);
     const newGroup = -(_ropeGroupSeq++);
     if (clearBreak) links.forEach(l => { if (l.plugin && l.plugin.rope) l.plugin.rope.break = 0; });
-    links.slice(mi).forEach(l => {
+    const upLength = joints.slice(0, mi).reduce((s, joint) => s + joint.length, 0) / PX_PER_M;
+    const downLength = joints.slice(mi + 1).reduce((s, joint) => s + joint.length, 0) / PX_PER_M;
+    const split = links.indexOf(j.bodyB);
+    const cut = split < 0 ? links.length : split;
+    links.slice(0, cut).forEach(l => { l.plugin.rope.length = upLength; });
+    links.slice(cut).forEach(l => {
       if (!l.plugin) return;
       l.plugin.ropeId = newId;
-      l.plugin.rope = Object.assign({}, l.plugin.rope, { ropeId: newId, break: 0 });
+      l.plugin.rope = Object.assign({}, l.plugin.rope, { ropeId: newId, length: downLength, break: 0 });
       if (l.plugin.rope.mode === 'solid') l.collisionFilter = { group: newGroup, category: 1, mask: 0xFFFFFFFF };
     });
     joints.slice(mi + 1).forEach(jj => { jj.plugin = Object.assign({}, jj.plugin, { ropeId: newId }); });
@@ -674,14 +821,20 @@
     const bodyA = first.bodyA && !isLink(first.bodyA) ? first.bodyA : null;
     const hasB = last.bodyB && !isLink(last.bodyB);
     const bodyB = hasB ? last.bodyB : null;
-    const start = bodyA ? anchorWorld(bodyA, first.pointA) : { x: links[0].position.x, y: links[0].position.y };
-    const oldEnd = hasB ? anchorWorld(bodyB, last.pointB) : { x: links[links.length - 1].position.x, y: links[links.length - 1].position.y };
+    const start = bodyA ? anchorWorld(bodyA, first.pointA, first.angleA) : { x: links[0].position.x, y: links[0].position.y };
+    const oldEnd = hasB ? anchorWorld(bodyB, last.pointB, last.angleB) : { x: links[links.length - 1].position.x, y: links[links.length - 1].position.y };
     const oldLen = Math.hypot(oldEnd.x - start.x, oldEnd.y - start.y) || 1;
     const newLenPx = clamp(num(meta.length, oldLen / PX_PER_M), 0.1, 40) * PX_PER_M;
     const end = hasB ? oldEnd : { x: start.x + (oldEnd.x - start.x) / oldLen * newLenPx, y: start.y + (oldEnd.y - start.y) / oldLen * newLenPx };
     links.forEach(b => Matter.Composite.remove(engine.world, b));
     joints.forEach(c => Matter.Composite.remove(engine.world, c));
     return makeRope(Matter, engine, bodyA, start, end, bodyB, meta);
+  }
+  // 暂停时手动旋转后 Matter 尚未更新 pointA/B，存档按当前姿态写入。
+  function storedOffset(body, point, angle) {
+    if (!body || !point) return point ? { ...point } : { x: 0, y: 0 };
+    const p = anchorWorld(body, point, angle);
+    return { x: p.x - body.position.x, y: p.y - body.position.y };
   }
 
   /* ---------------- 序列化 ---------------- */
@@ -730,8 +883,8 @@
         label: c.label,
         bodyA: c.bodyA ? idx.get(c.bodyA) : null,
         bodyB: c.bodyB ? idx.get(c.bodyB) : null,
-        pointA: c.pointA ? { x: c.pointA.x, y: c.pointA.y } : { x: 0, y: 0 },
-        pointB: c.pointB ? { x: c.pointB.x, y: c.pointB.y } : { x: 0, y: 0 },
+        pointA: storedOffset(c.bodyA, c.pointA, c.angleA),
+        pointB: storedOffset(c.bodyB, c.pointB, c.angleB),
         length: c.length, stiffness: c.stiffness, damping: c.damping,
         k: c.plugin && c.plugin.k ? c.plugin.k : 0,
         c: c.plugin && c.plugin.c ? c.plugin.c : 0,
@@ -787,23 +940,28 @@
         b.collisionFilter = bd.rope.mode === 'solid'
           ? { group: ropeGid.get(bd.ropeId), category: 1, mask: 0xFFFFFFFF }
           : { group: 0, category: 1, mask: 0 };
-        Matter.Body.setMass(b, Math.max(0.005, num(bd.rope.density, 0.2) * num(bd.rope.segLen, 0.16)));
+        Matter.Body.setMass(b, Math.max(0.001, num(bd.rope.density, 0.2) * num(bd.rope.segLen, 0.16)));
       }
       return b;
     });
     Matter.Composite.add(engine.world, bodies);
+    if (ropeGid.size) clampRopeFloor(Matter, engine, bodies);
     (data.constraints || []).forEach(cd => {
       const bA = cd.bodyA != null ? bodies[cd.bodyA] : null;
       const bB = cd.bodyB != null ? bodies[cd.bodyB] : null;
       if (!bA || !bB) return;
+      // 理想绳的 Matter 刚度为 0（自定义求解），旧档也可能存用户设定的高刚度。
+      const ideal = cd.label === 'rope_joint' && (cd.stiffness === 0 || num(cd.stiffness, 0.9) >= 0.9);
       const c = Matter.Constraint.create({
-        bodyA: bA, bodyB: bB, pointA: cd.pointA, pointB: cd.pointB,
+        bodyA: bA, bodyB: bB, pointA: cd.pointA && { ...cd.pointA }, pointB: cd.pointB && { ...cd.pointB },
         length: Math.max(1, num(cd.length, 50)),
-        stiffness: (cd.label === 'rope_joint' && clamp(num(cd.stiffness, 0.9), 0.0001, 1) >= 0.9) ? 0 : clamp(num(cd.stiffness, 0.9), 0.0001, 1),
+        stiffness: ideal ? 0 : clamp(num(cd.stiffness, 0.9), 0.0001, 1),
         damping: clamp(num(cd.damping, 0.05), 0, 1),
         label: cd.label || 'rod',
       });
-      c.plugin = { k: num(cd.k, 0), c: num(cd.c, 0), ropeId: cd.ropeId || null, ideal: cd.label === 'rope_joint' && clamp(num(cd.stiffness, 0.9), 0.0001, 1) >= 0.9 };
+      if (bA.label === 'ground') c.pointA.y = Math.min(c.pointA.y, bA.bounds.min.y - bA.position.y);
+      if (bB.label === 'ground') c.pointB.y = Math.min(c.pointB.y, bB.bounds.min.y - bB.position.y);
+      c.plugin = { k: num(cd.k, 0), c: num(cd.c, 0), ropeId: cd.ropeId || null, ideal };
       if (c.plugin.ideal) c.stiffness = 0; // 同 create 回落陷阱
       Matter.Composite.add(engine.world, c);
     });
@@ -1227,16 +1385,21 @@
     const other = c.bodyA === body ? c.bodyB : c.bodyA;
     const pt = c.bodyA === body ? c.pointB : c.pointA;
     if (!other) return { x: pt ? pt.x : 0, y: pt ? pt.y : 0 }; // 世界固定点
-    return anchorWorld(other, pt);
+    return anchorWorld(other, pt, c.bodyA === body ? c.angleB : c.angleA);
   }
-  function ropeRestAnchor(engine, c) {
+  function ropeRestAnchor(engine, c, body) {
     const rid = c.plugin && c.plugin.ropeId;
     const { joints } = ropeParts(engine, rid);
     if (!joints.length) return null;
     const rest = joints.reduce((s2, j) => s2 + j.length, 0);
+    // 从 A 端拖拽时参考 B 端，不能把原始 A 自己作为圆心。
+    if (body === joints[0].bodyA) {
+      const last = joints[joints.length - 1];
+      return { rest, other: last.bodyB, ra: anchorWorld(last.bodyB, last.pointB, last.angleB) };
+    }
     const root = joints[0].bodyA;
-    const ra = root ? anchorWorld(root, joints[0].pointA) : { x: joints[0].pointA.x, y: joints[0].pointA.y };
-    return { rest, ra };
+    const ra = root ? anchorWorld(root, joints[0].pointA, joints[0].angleA) : { x: joints[0].pointA.x, y: joints[0].pointA.y };
+    return { rest, ra, other: root };
   }
   /* 理想绳不可伸长：Matter 链式 stiff=1 在轻链节+重端块下病态（实测伸长 107%），
    * 故每步后做 Gauss-Seidel 位置投影（质量加权）+ 分离径向速度清理。仅 stiffness≥0.9 的 rope_joint。 */
@@ -1246,7 +1409,7 @@
       for (const c of joints) {
         const a = c.bodyA, b = c.bodyB;
         if (!a || !b) continue;
-        const pa = anchorWorld(a, c.pointA), pb = anchorWorld(b, c.pointB);
+        const pa = anchorWorld(a, c.pointA, c.angleA), pb = anchorWorld(b, c.pointB, c.angleB);
         const dx = pb.x - pa.x, dy = pb.y - pa.y, d = Math.hypot(dx, dy) || 1e-9;
         if (d <= c.length) continue; // 松弛段完全自由，不恢复旧方向、不补速度
         const wa = a.isStatic ? 0 : a.inverseMass, wb = b.isStatic ? 0 : b.inverseMass, sum = wa + wb;
@@ -1260,7 +1423,7 @@
     for (const c of joints) {
       const a = c.bodyA, b = c.bodyB;
       if (!a || !b) continue;
-      const pa = anchorWorld(a, c.pointA), pb = anchorWorld(b, c.pointB);
+      const pa = anchorWorld(a, c.pointA, c.angleA), pb = anchorWorld(b, c.pointB, c.angleB);
       const dx = pb.x - pa.x, dy = pb.y - pa.y, d = Math.hypot(dx, dy) || 1e-9;
       if (d < c.length - 0.5) continue;
       const wa = a.isStatic ? 0 : a.inverseMass, wb = b.isStatic ? 0 : b.inverseMass, sum = wa + wb;
@@ -1273,6 +1436,27 @@
       }
     }
   }
+  // 两个可动端的张紧虚拟轻绳：只限制相对分离，按逆质量分摊，保留共同平移。
+  function projectTautPair(M, js, a, b, pa, pb, span, rest) {
+    const ux = (pb.x - pa.x) / span, uy = (pb.y - pa.y) / span;
+    const wa = a.inverseMass / (a.inverseMass + b.inverseMass), wb = 1 - wa;
+    const excess = Math.max(0, span - rest);
+    const separating = Math.max(0, (b.velocity.x - a.velocity.x) * ux + (b.velocity.y - a.velocity.y) * uy);
+    for (const [body, share] of [[a, wa], [b, -wb]]) {
+      if (body.isSleeping && (excess || separating)) M.Sleeping.set(body, false);
+      if (excess) M.Body.translate(body, { x: ux * share * excess, y: uy * share * excess });
+      if (separating) M.Body.setVelocity(body, { x: body.velocity.x + ux * share * separating, y: body.velocity.y + uy * share * separating });
+    }
+    let distance = 0;
+    for (const joint of js) {
+      const link = joint.bodyB;
+      if (link === b) break;
+      distance += joint.length;
+      const t = distance / rest, along = excess * wa + t * Math.min(span, rest);
+      M.Body.setPosition(link, { x: pa.x + along * ux, y: pa.y + along * uy });
+      M.Body.setVelocity(link, { x: a.velocity.x * (1-t) + b.velocity.x * t, y: a.velocity.y * (1-t) + b.velocity.y * t });
+    }
+  }
   function enforceRopes(Matter, engine, iterations, opts) {
     const compressSlack = !!(opts && opts.compressSlack); // 暂停拖拽随动时松弛绳压缩贴合；live 保持自然弯折
     const ropes = new Map();
@@ -1283,24 +1467,36 @@
         ropes.get(id).push(c);
       }
     });
-    for (const [id, js] of ropes) {
+    for (const [id, chain] of ropes) {
+      // 固定端在 B 时反向放样，否则 A 端向外运动会不断拉长末段。只反转求解视图。
+      const reverse = !chain[0].bodyA.isStatic && chain[chain.length - 1].bodyB.isStatic;
+      const js = reverse ? chain.slice().reverse().map(c => ({
+        bodyA: c.bodyB, bodyB: c.bodyA, pointA: c.pointB, pointB: c.pointA,
+        angleA: c.angleB, angleB: c.angleA, length: c.length,
+      })) : chain;
       const restTotal = js.reduce((s2, j) => s2 + j.length, 0);
       const rootBody = js[0].bodyA, endBody = js[js.length - 1].bodyB;
-      const ra0 = anchorWorld(rootBody, js[0].pointA), rb0 = anchorWorld(endBody, js[js.length - 1].pointB);
+      const ra0 = anchorWorld(rootBody, js[0].pointA, js[0].angleA), rb0 = anchorWorld(endBody, js[js.length - 1].pointB, js[js.length - 1].angleB);
       const endpointSpan = Math.hypot(rb0.x - ra0.x, rb0.y - ra0.y);
       // M44（D 交付）：live 且整绳未张紧 → 柔性距离上限；张紧/暂停拖拽随动仍走原精确放样路径。
       if (!compressSlack && endpointSpan < restTotal - 0.5) {
         enforceSlackRope(Matter, js, Math.max(32, (iterations || 2) * 8));
         continue;
       }
+      if (!rootBody.isStatic && !endBody.isStatic && endpointSpan > 0 && restTotal > 0 &&
+          endpointSpan >= restTotal - 0.5 && rootBody.plugin?.ropeId !== id && endBody.plugin?.ropeId !== id &&
+          js.slice(0, -1).every(c => !c.bodyB.isStatic && c.bodyB.plugin?.rope?.mode === 'virtual')) {
+        projectTautPair(Matter, js, rootBody, endBody, ra0, rb0, endpointSpan, restTotal);
+        continue;
+      }
       for (let it = 0; it < (iterations || 2); it++) {
-        let prevA = anchorWorld(js[0].bodyA, js[0].pointA);
+        let prevA = anchorWorld(js[0].bodyA, js[0].pointA, js[0].angleA);
         let dir = { x: 0, y: 1 };
         let compress = 0, cu = null;
         if (compressSlack) {
           const ej = js[js.length - 1], eb = ej.bodyB;
           if (eb) { // 拖拽随动上下文端点可能临时 static，亦需压缩贴合
-            const ea = anchorWorld(eb, ej.pointB), d0 = Math.hypot(ea.x - prevA.x, ea.y - prevA.y);
+            const ea = anchorWorld(eb, ej.pointB, ej.angleB), d0 = Math.hypot(ea.x - prevA.x, ea.y - prevA.y);
             if (d0 < restTotal - 0.5 && d0 > 1e-6) { compress = d0 / restTotal; cu = { x: (ea.x - prevA.x) / d0, y: (ea.y - prevA.y) / d0 }; }
           }
         }
@@ -1317,25 +1513,26 @@
             const vx = np.x - b.position.x, vy = np.y - b.position.y;
             Matter.Body.setPosition(b, np);
             Matter.Body.setVelocity(b, { x: vx, y: vy }); // 速度同步，防下一步积分漂走
-            prevA = anchorWorld(b, c.pointB);
+            prevA = anchorWorld(b, c.pointB, c.angleB);
           } else if (b && !b.isStatic) {
             // 端点：绳只能拉 → 锚点超自然长截断（全权，链节视为无质量；须用锚点而非质心）
-            const pb = anchorWorld(b, c.pointB);
+            const pb = anchorWorld(b, c.pointB, c.angleB);
             const dx = pb.x - prevA.x, dy = pb.y - prevA.y, d = Math.hypot(dx, dy) || 1e-9;
             if (d > c.length) {
               const k2 = c.length / d;
               Matter.Body.setPosition(b, { x: b.position.x + (prevA.x + dx * k2 - pb.x), y: b.position.y + (prevA.y + dy * k2 - pb.y) });
             }
-            prevA = anchorWorld(b, c.pointB);
+            prevA = anchorWorld(b, c.pointB, c.angleB);
           } else {
-            prevA = anchorWorld(b, c.pointB);
+            prevA = anchorWorld(b, c.pointB, c.angleB);
           }
         }
         const r0 = js[0].bodyA;
         if (r0 && !r0.isStatic && !(r0.plugin && r0.plugin.ropeId === id)) {
-          const a1 = anchorWorld(js[0].bodyB, js[0].pointB);
-          const dx = r0.position.x - a1.x, dy = r0.position.y - a1.y, d = Math.hypot(dx, dy) || 1e-9;
-          if (d > js[0].length) { const k2 = js[0].length / d; Matter.Body.setPosition(r0, { x: a1.x + dx * k2, y: a1.y + dy * k2 }); }
+          const a1 = anchorWorld(js[0].bodyB, js[0].pointB, js[0].angleB);
+          const a0 = anchorWorld(r0, js[0].pointA, js[0].angleA);
+          const dx = a0.x - a1.x, dy = a0.y - a1.y, d = Math.hypot(dx, dy) || 1e-9;
+          if (d > js[0].length) { const k2 = js[0].length / d; Matter.Body.setPosition(r0, { x: r0.position.x + dx * (k2 - 1), y: r0.position.y + dy * (k2 - 1) }); }
         }
       }
       for (const c of js) {
@@ -1343,22 +1540,23 @@
         for (const pr of pairs) {
           const mv = pr[0], other = pr[2];
           if (!mv || mv.isStatic || (mv.plugin && mv.plugin.ropeId === id)) continue;
-          const pa = anchorWorld(mv, pr[1]), pb = anchorWorld(other, pr[3]);
+          const pa = anchorWorld(mv, pr[1], mv === c.bodyA ? c.angleA : c.angleB), pb = anchorWorld(other, pr[3], other === c.bodyA ? c.angleA : c.angleB);
           const dx = pb.x - pa.x, dy = pb.y - pa.y, d = Math.hypot(dx, dy) || 1e-9;
           if (d >= c.length - 0.5) {
             const ux = dx / d, uy = dy / d, rad = mv.velocity.x * ux + mv.velocity.y * uy;
-            if (rad > 0) Matter.Body.setVelocity(mv, { x: mv.velocity.x - ux * rad, y: mv.velocity.y - uy * rad });
+            if (rad < 0) Matter.Body.setVelocity(mv, { x: mv.velocity.x - ux * rad, y: mv.velocity.y - uy * rad });
           }
         }
       }
     }
+    clampRopeFloor(Matter, engine);
   }
   function projectDrag(Matter, engine, body, target) {
     let p = { x: target.x, y: target.y };
     for (const c of attachedConstraints(engine, body)) {
       if (!(c.stiffness >= 0.9 || (c.plugin && c.plugin.ideal))) continue; // 弹簧/软绳不限制；理想绳(stiffness0+ideal)受约束
       // 约束作用于锚点而非质心：先换算锚点偏移，投影后再换回质心
-      const att = anchorWorld(body, c.bodyB === body ? c.pointB : c.pointA);
+      const att = anchorWorld(body, c.bodyB === body ? c.pointB : c.pointA, c.bodyB === body ? c.angleB : c.angleA);
       const off = { x: att.x - body.position.x, y: att.y - body.position.y };
       const q = { x: p.x + off.x, y: p.y + off.y };
       if (c.label === 'rod') {
@@ -1367,7 +1565,7 @@
         const k = c.length / d;
         p = { x: a.x + dx * k - off.x, y: a.y + dy * k - off.y };
       } else if (c.label === 'rope_joint') {
-        const ra = ropeRestAnchor(engine, c);
+        const ra = ropeRestAnchor(engine, c, body);
         if (!ra) continue;
         const dx = q.x - ra.ra.x, dy = q.y - ra.ra.y, d = Math.hypot(dx, dy) || 1e-9;
         if (d > ra.rest) { const k = ra.rest / d; p = { x: ra.ra.x + dx * k - off.x, y: ra.ra.y + dy * k - off.y }; }
@@ -1379,18 +1577,19 @@
     let out = { x: v.x, y: v.y };
     for (const c of attachedConstraints(engine, body)) {
       if (!(c.stiffness >= 0.9 || (c.plugin && c.plugin.ideal))) continue;
-      const att = anchorWorld(body, c.bodyB === body ? c.pointB : c.pointA);
+      const att = anchorWorld(body, c.bodyB === body ? c.pointB : c.pointA, c.bodyB === body ? c.angleB : c.angleA);
       if (c.label === 'rod') {
         const a = constraintAnchor(c, body);
         const dx = att.x - a.x, dy = att.y - a.y, d = Math.hypot(dx, dy) || 1e-9;
         const ux = dx / d, uy = dy / d, rad = out.x * ux + out.y * uy;
         out = { x: out.x - ux * rad, y: out.y - uy * rad }; // 杆：径向分量全去（切向自由）
       } else if (c.label === 'rope_joint') {
-        const ra = ropeRestAnchor(engine, c);
+        const ra = ropeRestAnchor(engine, c, body);
         if (!ra) continue;
         const dx = att.x - ra.ra.x, dy = att.y - ra.ra.y, d = Math.hypot(dx, dy) || 1e-9;
         if (d >= ra.rest - 0.5) {
-          const ux = dx / d, uy = dy / d, rad = out.x * ux + out.y * uy;
+          const v = ra.other?.velocity || { x: 0, y: 0 };
+          const ux = dx / d, uy = dy / d, rad = (out.x - v.x) * ux + (out.y - v.y) * uy;
           if (rad > 0) out = { x: out.x - ux * rad, y: out.y - uy * rad }; // 绳：只去 outward
         }
       }
@@ -1402,7 +1601,7 @@
    * 开发者可注册自定义预设/模板/力类型，并订阅生命周期事件。
    * 注册即生效：应用层预设/模板弹窗每次打开重建列表。 */
   // coach:msg（M50）：AI 面板/导师面板每条对话消息 {source:'ai-panel'|'agent-lab', role, passive}，供 quest 等按事件判定而非数 DOM
-  const EVENTS = ['preset:load', 'template:load', 'scene:load', 'scene:export', 'select', 'step', 'force:change', 'register', 'coach:msg'];
+  const EVENTS = ['preset:load', 'template:load', 'scene:load', 'scene:export', 'scene:save', 'select', 'step', 'force:change', 'register', 'coach:msg'];
   const _listeners = {};
   function on(evt, fn) {
     if (EVENTS.indexOf(evt) < 0) throw new Error('未知事件: ' + evt + '（可用: ' + EVENTS.join(',') + '）');
@@ -1521,9 +1720,11 @@
   };
   function scanStep(Matter, engine) {
     applyCustomForces(Matter, engine, { dragOn: false });
+    const prev = captureMotion(Matter, engine);
     Matter.Engine.update(engine, 1000 / 60);
     enforceRopes(Matter, engine);
     solvePulleys(Matter, engine, 1 / 60);
+    preventTunneling(Matter, engine, prev);
     trackAccel(Matter, engine, 1 / 60);
     checkRopeBreak(Matter, engine);
   }
@@ -1743,6 +1944,7 @@
     FORCE_SCALE_CFG, createForceScale,
     projectDrag, projectVelocity, enforceRopes,
     contactForces, analyzeForces, applyCustomForces, kinematics, trackAccel,
+    captureMotion, preventTunneling,
     localVertices, cloneBody, makeRope, serializeScene, deserializeScene,
     UndoStack, PRESETS, TEMPLATES, decomposeAlong, balanceOf, matchForces,
     bindMatter, SCHEMA_VERSION,

@@ -7,7 +7,7 @@ var VOICE_STORE = "physics-lab-voice";
 var AL = {
   open: false, pendingAsk: null, epoch: 0, thinking: false, animating: false,
   lessonRunning: false, apiRunning: false, currentLesson: null, lastSummary: null,
-  apiMessages: [], apiAbort: null, vector: null, quick: [],
+  apiMessages: [], apiSummary: "", apiAbort: null, vector: null, quick: [],
   initialised: false
 };
 var VO = { on: false, rate: 1.05, voiceURI: "", speakingCount: 0, ttsAvailable: false, srAvailable: false };
@@ -957,10 +957,11 @@ function localReply(text) {
   setQuick(defaultQuick());
 }
 function resetChat() {
-  cancelAll(); AL.apiMessages = []; AL.lastSummary = null; AL.currentLesson = null;
+  cancelAll(); AL.apiMessages = []; AL.apiSummary = ""; AL.lastSummary = null; AL.currentLesson = null;
   stopSpeaking(); if (asrListening) abortVoiceInput();
   if (threadEl) threadEl.innerHTML = ""; clearAllOverlays(); removeTyping();
-  updateBadge(); addMsg("teacher", greetingText(), { speak: false, open: false }); // M49 首屏不自动开导师面板：默认自由探索、工具齐全，导师显式点击进入 setQuick(defaultQuick()); refreshComposer();
+  updateBadge(); addMsg("teacher", greetingText(), { speak: false, open: false });
+  setQuick(defaultQuick()); refreshComposer();
 }
 function canvasBrief() {
   try {
@@ -1048,21 +1049,40 @@ async function executeApiTool(name, args, epoch) {
   }
   return { error: "未知工具: " + name };
 }
+// §47.6：按用户轮次裁剪，不拆散 tool_calls 和对应结果；旧轮只保留问答摘录。
+function commitApiTurn(turn) {
+  var history = AL.apiMessages.concat(turn);
+  var starts = [];
+  history.forEach(function (m, i) { if (m.role === "user") starts.push(i); });
+  if (starts.length > 2) {
+    var cut = starts[starts.length - 2];
+    function excerpt(m) { return String(m.content || "").replace(/\s+/g, " ").trim().slice(0, 100); }
+    var line = "问：" + excerpt(history[0]) + "；答：" + excerpt(history[cut - 1]);
+    AL.apiSummary = AL.apiSummary.split("\n").concat(line).filter(Boolean).slice(-4).join("\n");
+    history = history.slice(cut);
+  }
+  AL.apiMessages = history;
+}
 async function runApiAgent(text) {
   cancelAll(); var epoch = AL.epoch; openPanel();
   AL.apiRunning = true; AL.thinking = true; AL.apiAbort = new AbortController();
   refreshComposer(); setQuick([stopThinkingChip()]); setStatus("老师正在思考…"); showTyping();
-  var c = cfg(); AL.apiMessages.push({ role: "user", content: text });
+  // 当前轮仅在拿到最终回答后提交，取消、异常或超限均不污染下一次请求。
+  var c = cfg(), turn = [{ role: "user", content: text }];
+  var prior = AL.apiMessages.slice();
+  if (AL.apiSummary && prior.length) {
+    prior[0] = Object.assign({}, prior[0], { content: "[更早的课堂摘录，仅供参考，场景以当前画布为准]\n" + AL.apiSummary + "\n[提问] " + prior[0].content });
+  }
   try {
     for (var iter = 0; iter < 8; iter++) {
       if (epoch !== AL.epoch) return;
       var sys = { role: "system", content: SYSTEM_PROMPT + "\n\n[当前画布] " + canvasBrief() };
-      var body = { model: c.model || "deepseek-chat", messages: [sys].concat(AL.apiMessages), tools: TOOL_DEFS, tool_choice: "auto", temperature: 0.4, stream: false };
+      var body = { model: c.model || "deepseek-chat", messages: [sys].concat(prior, turn), tools: TOOL_DEFS, tool_choice: "auto", temperature: 0.4, stream: false };
       var resp = await fetch((c.base || "https://api.deepseek.com").replace(/\/$/, "") + "/chat/completions", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + c.key }, body: JSON.stringify(body), signal: AL.apiAbort.signal });
       if (!resp.ok) { var errText = ""; try { errText = (await resp.text()).slice(0, 160); } catch (e2) {} throw new Error("HTTP " + resp.status + (errText ? " " + errText : "")); }
       var data = await resp.json(); if (epoch !== AL.epoch) return;
       var msg = data.choices && data.choices[0] && data.choices[0].message; if (!msg) throw new Error("空响应");
-      removeTyping(); AL.apiMessages.push(msg);
+      removeTyping(); turn.push(msg);
       if (msg.content && String(msg.content).trim()) addMsg("teacher", String(msg.content).trim());
       if (msg.tool_calls && msg.tool_calls.length) {
         for (var ti = 0; ti < msg.tool_calls.length; ti++) {
@@ -1071,13 +1091,15 @@ async function runApiAgent(text) {
           setStatus("正在操作画布：" + toolLabel(tc.function.name) + "…");
           var result = await executeApiTool(tc.function.name, args, epoch);
           if (epoch !== AL.epoch) return;
-          AL.apiMessages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(result) });
+          turn.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(result) });
         }
         setStatus("老师正在思考…"); setQuick([stopThinkingChip()]); showTyping();
         continue;
       }
-      break;
+      if (epoch === AL.epoch) commitApiTurn(turn);
+      return;
     }
+    addMsg("sys", "本轮工具调用已达上限，请缩小问题范围后重试。");
   } catch (e) {
     if (epoch !== AL.epoch) return;
     removeTyping(); addMsg("sys", "API 调用失败：" + ((e && e.message) || e) + "。先用本地模式回应。");

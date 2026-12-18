@@ -15,7 +15,34 @@
     for (let i = 1; i < points.length; i++) len += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
     return len;
   }
-  function drapePoints(a, b, rest, count) {
+  function drapePoints(a, b, rest, count, floorY) {
+    if (!Number.isFinite(floorY)) return freeDrape(a, b, rest, count);
+    // 只在触地时分配多余弧长：接地段铺成缓折，禁止直接截短或修改物理链节。
+    const start = { x: a.x, y: Math.min(a.y, floorY) };
+    const end = { x: b.x, y: Math.min(b.y, floorY) };
+    const geo = freeDrape(start, end, rest, count);
+    const depth = geo.points.map(p => Math.max(0, p.y - floorY));
+    const maxDepth = depth.reduce((m, d) => Math.max(m, d), 0);
+    if (!maxDepth) return geo;
+    function fold(amplitude) {
+      return geo.points.map((p, i) => {
+        if (!i) return start;
+        if (i === geo.points.length - 1) return end;
+        if (!depth[i]) return p;
+        const phase = 4 * Math.PI * i / (geo.points.length - 1);
+        const offset = amplitude * depth[i] / maxDepth;
+        return { x: p.x + offset * Math.cos(phase), y: floorY - Math.min(8, offset * 0.3) * (1 + Math.sin(phase)) };
+      });
+    }
+    let lo = 0, hi = rest;
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      if (pathLength(fold(mid)) < rest) lo = mid; else hi = mid;
+    }
+    const points = fold((lo + hi) / 2);
+    return { ...geo, points, length: pathLength(points) };
+  }
+  function freeDrape(a, b, rest, count) {
     if (!a || !b || !(rest > 0) || !isFinite(rest)) throw new Error('drapePoints 需要两个端点和正自然长');
     const N = Math.max(16, Math.round(count || 40));
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);

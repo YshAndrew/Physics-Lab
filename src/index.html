@@ -15,8 +15,8 @@
 <script src="vendor/matter.min.js"></script>
 <script src="theme.js?v=2"></script><!-- C 亮色主题：必须早于首帧渲染安装画布配色映射 -->
 <script src="report-html.js"></script>
-<script src="rope-render.js"></script>
-<script src="lab-core.js?v=3.31.0"></script>
+<script src="rope-render.js?v=3.31.2"></script>
+<script src="lab-core.js?v=3.31.2"></script>
 <script src="ai-coach.js?v=1"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
@@ -717,24 +717,24 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
         <div class="prop-row"><span class="label-sm">链节数</span><span id="rope-count" class="value-mono">—</span></div>
         <div>
           <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">自然长 (m)</span><input type="number" id="rope-length" step="0.1" min="0.2" max="30" aria-label="绳自然长"></div>
-          <input type="range" id="rope-length-range" min="0.2" max="10" step="0.1" value="2" aria-label="绳自然长滑块">
+          <input type="range" id="rope-length-range" min="0.2" max="30" step="0.1" value="2" aria-label="绳自然长滑块">
           <div class="prop-row"><span class="label-sm">当前拉伸长 (m)</span><span id="rope-current" class="value-mono">—</span></div>
         </div>
         <div>
           <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">段长 (m)·精度</span><input type="number" id="rope-seg" step="0.02" min="0.04" max="1" aria-label="段长"></div>
-          <input type="range" id="rope-seg-range" min="0.04" max="0.5" step="0.02" value="0.16" aria-label="段长滑块">
+          <input type="range" id="rope-seg-range" min="0.04" max="1" step="0.02" value="0.16" aria-label="段长滑块">
         </div>
         <div>
           <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">弹性(刚度)</span><input type="number" id="rope-stiff" step="0.05" min="0.02" max="1" aria-label="绳刚度"></div>
           <input type="range" id="rope-stiff-range" min="0.02" max="1" step="0.02" value="1" aria-label="绳刚度滑块">
         </div>
         <div>
-          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">线密度 (kg/m)</span><input type="number" id="rope-density" step="0.01" min="0.005" max="5" aria-label="线密度"></div>
-          <input type="range" id="rope-density-range" min="0.005" max="2" step="0.005" value="0.02" aria-label="线密度滑块">
+          <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">线密度 (kg/m)</span><input type="number" id="rope-density" step="0.005" min="0.005" max="5" aria-label="线密度"></div>
+          <input type="range" id="rope-density-range" min="0.005" max="5" step="0.005" value="0.02" aria-label="线密度滑块">
         </div>
         <div>
           <div class="prop-row" style="margin-bottom:6px;"><span class="label-sm">粗细 (px)</span><input type="number" id="rope-radius" step="0.5" min="1.5" max="12" aria-label="绳粗细"></div>
-          <input type="range" id="rope-radius-range" min="1.5" max="10" step="0.5" value="4" aria-label="粗细滑块">
+          <input type="range" id="rope-radius-range" min="1.5" max="12" step="0.5" value="4" aria-label="粗细滑块">
         </div>
         <div class="prop-row"><span class="label-sm">阻尼</span><input type="number" id="rope-damping" step="0.05" min="0" max="1" aria-label="绳阻尼"></div>
         <div class="prop-row"><span class="label-sm">材质</span><select id="rope-preset" aria-label="绳材质预设"></select></div>
@@ -1270,8 +1270,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.31.1';
+const APP_VERSION = '3.31.2';
 const APP_CHANGELOG = {
+  '3.31.2': {
+    label: 'v3.31.2 · 高速防穿透、绳索与小地图修复',
+    detail: '高速物体与摇杆连续顶墙增加碰撞检测；虚拟绳、暂停垂绳限制在地面上方；修复绳长、绳端拾取、存读及剪断。小地图不再跳入地下。修复保存反馈、导师重置与中断对话。',
+  },
   '3.31.1': {
     label: 'v3.31.1 · M51 输入框空格不再暂停仿真 / 回归页按物理步数等待',
     detail: '• 修：在 AI 老师聊天框、设置等输入框里打空格（含拼音输入法空格选词）会让仿真暂停/继续——现在只有画布上短按空格才切换播放\n• 回归页按物理步数而非屏幕帧数等待：高刷屏下 100 帧只走约 58 步，曾导致两条拖拽断言时好时坏、一条落地断言没测到落地就通过\n• 回归：Node 33 套件全绿 + selftest 48/48',
@@ -1579,7 +1583,7 @@ function clampCamMode() {
   if (S.viewMode !== 'infinite') return;
   const g = window.Matter.Composite.allBodies(S.engine.world).find(b => b.label === 'ground');
   if (!g) return;
-  S.camera.y = LC.clampInfiniteCam(S.camera, S.camera.zoom, g.position.y, S.width, S.height, 160).y;
+  S.camera.y = LC.clampInfiniteCam(S.camera, S.camera.zoom, g.bounds.min.y, S.width, S.height, Math.min(160, S.height * 0.4)).y;
 }
 function ensureGroundWide() {
   // M42 旧存档/旧预设的窄地面加宽到真无限（保留角度/位置，走本地尺寸重建）
@@ -1713,6 +1717,18 @@ function setFrictionless(on) {
 
 /* ---------------- 拾取 ---------------- */
 function bodyAt(wx, wy) {
+  const p = { x: wx, y: wy };
+  const contains = b => Matter.Bounds.contains(b.bounds, p) && Matter.Vertices.contains(b.vertices, p);
+  // 链节叠在同绳端物体内时优先端物体，避免误拖整绳。
+  function preferEndpoint(link) {
+    const id = link.plugin?.ropeId;
+    if (!id) return link;
+    const joints = LC.ropeParts(S.engine, id).joints;
+    for (const end of [joints[0]?.bodyA, joints.at(-1)?.bodyB]) {
+      if (end && !end.plugin?.ropeId && end.label !== 'ground' && contains(end)) return end;
+    }
+    return link;
+  }
   // 松弛链节显示在纯渲染曲线上，拾取必须使用同一映射而非物理旧位置。
   // M42 半径内可能罩住相邻节（渲染点距<半径）：取全集最近邻，避免点弧线选错节。
   let sb = null, sd = 1e9;
@@ -1722,12 +1738,12 @@ function bodyAt(wx, wy) {
       if (d <= (b.circleRadius || 4) + 5 / S.camera.zoom && d < sd) { sd = d; sb = b; }
     }
   }
-  if (sb) return sb;
+  if (sb) return preferEndpoint(sb);
   const bodies = window.Matter.Composite.allBodies(S.engine.world);
-  const p = { x: wx, y: wy };
   for (let i = bodies.length - 1; i >= 0; i--) {
     const b = bodies[i];
-    if (window.Matter.Bounds.contains(b.bounds, p) && window.Matter.Vertices.contains(b.vertices, p)) return b;
+    if (S.slackRendered.has(b.plugin?.ropeId)) continue; // 暂停时不拾取隐藏的物理旧位置
+    if (contains(b)) return preferEndpoint(b);
   }
   return null;
 }
@@ -1977,6 +1993,7 @@ function startDrag(body, wp) {
   const base = (S.selection.indexOf(body) >= 0 && S.selection.length > 1) ? S.selection.slice() : [body];
   const group = [];
   base.forEach(b => { // 曲面任一段被拖 → 整组平移，避免拆弧
+    if (b.label === 'ground') return;
     const cid = b.plugin && b.plugin.curveId;
     const members = cid ? LC.curveParts(S.engine, cid) : [b];
     members.forEach(m => { if (group.indexOf(m) < 0) group.push(m); });
@@ -2004,7 +2021,7 @@ function startDrag(body, wp) {
 /* ---------------- M33 画布变换手柄（缩放/旋转/移动） ---------------- */
 function gizmoHandles() {
   const b = S.selected;
-  if (!b || S.selection.length !== 1) return [];
+  if (!b || b.label === 'ground' || S.selection.length !== 1) return [];
   if (b.plugin && (b.plugin.ropeId || b.plugin.curveId)) return []; // 绳/曲面走面板参数
   const z = S.camera.zoom, cam = S.camera;
   const toS = q => ({ x: q.x * z + cam.x, y: q.y * z + cam.y });
@@ -2040,7 +2057,7 @@ function applyGizmo(wp) {
   if (g.mode === 'rotate') {
     const a = Math.atan2(wp.y - g.cy, wp.x - g.cx);
     M.Body.setAngle(b, g.startAngle + (a - g.startPointerAng));
-    resetInterp(b);
+    clampBodyAboveGround(b); resetInterp(b);
     return;
   }
   const dx = wp.x - g.cx, dy = wp.y - g.cy;
@@ -2123,14 +2140,13 @@ function applyDrag() {
   let dx = d.target.x - d.start.x, dy = d.target.y - d.start.y;
   // 拖拽期间临时 setStatic，须看 wasStatic；杆/张紧绳上拖拽不穿模
   if (d.group.length === 1 && !d.group[0].wasStatic) { const pj = LC.projectDrag(window.Matter, S.engine, d.group[0].b, { x: d.target.x, y: d.target.y }); dx = pj.x - d.start.x; dy = pj.y - d.start.y; }
-  d.group.forEach(m => window.Matter.Body.setPosition(m.b, { x: m.start.x + dx, y: m.start.y + dy }));
-  // M48 拖拽也不进地下（与创建同口径）；ground 自身除外
+  // 多选/曲面共用同一位移，逐块夹取会压扁弧面。
   const gb = groundBody();
-  if (gb) d.group.forEach(m => {
-    if (m.b === gb) return;
-    const over = m.b.bounds.max.y - gb.bounds.min.y;
-    if (over > 0.5) window.Matter.Body.setPosition(m.b, { x: m.b.position.x, y: m.b.position.y - over });
-  });
+  if (gb) for (const m of d.group) {
+    const bottom = Math.max(...m.b.vertices.map(v => v.y)) - m.b.position.y;
+    dy = Math.min(dy, gb.bounds.min.y - bottom - m.start.y);
+  }
+  d.group.forEach(m => window.Matter.Body.setPosition(m.b, { x: m.start.x + dx, y: m.start.y + dy }));
   d.group.forEach(m => { if (m.meta) { // 重建/序列化中心同步（按夹取后实际位置，含三点弧圆心）
     const ddx = m.b.position.x - m.start.x, ddy = m.b.position.y - m.start.y;
     m.meta.cx = m.metaStart.cx + ddx; m.meta.cy = m.metaStart.cy + ddy;
@@ -2162,7 +2178,12 @@ function finishCreate(wp) {
   const c = S.create; S.create = null;
   if (!c) return;
   const M = window.Matter;
-  const start = c.start, end = wp;
+  const start = { ...c.start }, end = { ...wp };
+  if (['spring', 'rod', 'ropechain'].includes(c.type)) {
+    const floorY = groundBody()?.bounds.min.y ?? Infinity;
+    start.y = Math.min(start.y, floorY);
+    end.y = Math.min(end.y, floorY);
+  }
   const cx = (start.x + end.x) / 2, cy = (start.y + end.y) / 2;
   let w = Math.abs(end.x - start.x), h = Math.abs(end.y - start.y);
   const isClick = w < 10 && h < 10;
@@ -2201,7 +2222,7 @@ function finishCreate(wp) {
     selectBody(res.segs[0]); pushHistory(); updateCounts();
     toast((g.kind === 'hill' ? '凸弧' : '圆弧槽') + '已创建：r=' + (g.r / LC.PX_PER_M).toFixed(2) + ' m，选中可改半径/跨度/凹凸', 'success');
   } else if (c.type === 'spring' || c.type === 'rod') {
-    const bodyB = bodyAt(end.x, end.y);
+    const bodyB = bodyAt(wp.x, wp.y);
     if (c.bodyA && bodyB && c.bodyA !== bodyB) {
       const dist = Math.hypot(end.x - start.x, end.y - start.y);
       const isSpring = c.type === 'spring';
@@ -2221,7 +2242,8 @@ function finishCreate(wp) {
     } else toast('约束需连接两个不同物体', 'warn');
   } else if (c.type === 'ropechain') {
     if (c.bodyA) {
-      const bodyB = bodyAt(end.x, end.y);
+      if (Math.hypot(end.x - start.x, end.y - start.y) < 1) { toast('请拖出一段绳长', 'warn'); return; }
+      const bodyB = bodyAt(wp.x, wp.y);
       LC.makeRope(M, S.engine, c.bodyA, start, end, bodyB && bodyB !== c.bodyA ? bodyB : null, S.ropeDefaults);
       pushHistory(); updateCounts();
       toast('绳索已连接：默认理想轻质不可拉伸；选中可改自然长/劲度/线密度/实体化', 'success');
@@ -2230,41 +2252,38 @@ function finishCreate(wp) {
 }
 
 /* ---------------- 删除 / 复制 ---------------- */
-function removeBody(body) {
-  if (S.drag && S.drag.body === body) cancelDrag();
-  const M = window.Matter;
-  const curveId = body.plugin && body.plugin.curveId;
-  if (curveId) { LC.deleteCurve(M, S.engine, curveId); pushHistory(); updateCounts(); return; } // 整组曲面一起删
-  const ropeId = body.plugin && body.plugin.ropeId;
-  if (ropeId) {
-    // 整组绳索一起删除，避免链节散落
-    const bodies = M.Composite.allBodies(S.engine.world).filter(b => b.plugin && b.plugin.ropeId === ropeId);
-    const cons = M.Composite.allConstraints(S.engine.world).filter(c => (c.plugin && c.plugin.ropeId === ropeId) || c.bodyA === body || c.bodyB === body);
-    bodies.forEach(b => M.Composite.remove(S.engine.world, b));
-    cons.forEach(c => M.Composite.remove(S.engine.world, c));
-    if (bodies.indexOf(body) < 0) M.Composite.remove(S.engine.world, body);
-  } else {
-    M.Composite.allConstraints(S.engine.world).forEach(c => {
-      if (c.bodyA === body || c.bodyB === body) M.Composite.remove(S.engine.world, c);
-    });
-    M.Composite.remove(S.engine.world, body);
+function removeBodies(list) {
+  const M = window.Matter, world = S.engine.world;
+  const removed = new Set(), ropes = new Set(), curves = new Set();
+  for (const b of list) {
+    if (b.label === 'ground') continue;
+    if (b.plugin?.ropeId) ropes.add(b.plugin.ropeId);
+    else if (b.plugin?.curveId) curves.add(b.plugin.curveId);
+    else removed.add(b);
   }
-  const si = S.selection.indexOf(body);
-  if (si >= 0) S.selection.splice(si, 1);
-  if (S.selected === body) {
-    if (S.selection.length) { S.selected = S.selection[0]; updatePropertyPanel(); updateForceAnalysis(); }
-    else deselectBody();
+  for (const id of ropes) {
+    for (const link of LC.ropeParts(S.engine, id).links) removed.add(link);
+    S.slackRender.delete(id); S.slackRendered.delete(id);
   }
-  S.trails.delete(body.id);
+  for (const id of curves) for (const seg of LC.curveParts(S.engine, id)) removed.add(seg);
+  if (!removed.size) return;
+  if (S.drag?.group.some(m => removed.has(m.b))) cancelDrag();
+  // 同时移除其他链节上的外接约束，整个删除动作只入栈一次。
+  const cons = M.Composite.allConstraints(world).filter(c => removed.has(c.bodyA) || removed.has(c.bodyB));
+  M.Composite.remove(world, cons);
+  M.Composite.remove(world, [...removed]);
+  for (const b of removed) S.trails.delete(b.id);
+  if (cons.includes(S.selectedConstraint)) deselectBody();
+  else if (S.selection.some(b => removed.has(b))) setSelection(S.selection.filter(b => !removed.has(b)));
   pushHistory(); updateCounts();
 }
-function removeSelection() {
-  const list = S.selection.length ? S.selection.slice() : (S.selected ? [S.selected] : []);
-  list.forEach(b => removeBody(b));
-}
+function removeBody(body) { removeBodies([body]); }
+function removeSelection() { removeBodies(S.selection); }
 function duplicateBody(body) {
+  if (body.plugin?.ropeId || body.label === 'ground') return null;
   const nb = LC.cloneBody(window.Matter, body, 30);
   if (nb) {
+    clampBodyAboveGround(nb);
     window.Matter.Composite.add(S.engine.world, nb);
     pushHistory(); updateCounts();
   }
@@ -2384,8 +2403,8 @@ function removeConstraint(con) {
   const M = window.Matter;
   const group = ropeGroup(con);
   const id = con.plugin && con.plugin.ropeId;
+  if (id) { removeBodies(LC.ropeParts(S.engine, id).links); return; }
   group.forEach(c => M.Composite.remove(S.engine.world, c));
-  if (id) M.Composite.allBodies(S.engine.world).filter(b => b.plugin && b.plugin.ropeId === id).forEach(b => M.Composite.remove(S.engine.world, b));
   if (S.selectedConstraint === con || group.indexOf(S.selectedConstraint) >= 0) deselectBody();
   pushHistory(); updateCounts();
 }
@@ -2420,7 +2439,8 @@ function resizeBody(body, dims, ropts) {
     if (c.bodyB === body) c.bodyB = nb;
   });
   M.Body.setVelocity(nb, vel); M.Body.setAngularVelocity(nb, av);
-  if (nb.plugin) { nb.plugin._px = pos.x; nb.plugin._py = pos.y; nb.plugin._pa = ang; }
+  clampBodyAboveGround(nb); resetInterp(nb);
+  S.selection = S.selection.map(b => b === body ? nb : b);
   S.trails.delete(body.id);
   if (S.selected === body) S.selected = nb;
   if (S.hover === body) S.hover = nb;
@@ -2491,7 +2511,8 @@ function scheduleAutosave() {
 function saveLocal() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot()));
-  } catch (e) { console.warn('自动保存失败', e); }
+    return true;
+  } catch (e) { console.warn('场景保存失败', e); return false; }
 }
 function resetForceScale() { if (S._fScale) S._fScale.reset(); if (S._fScaleFbd) S._fScaleFbd.reset(); }
 function loadPreset(id, silent) {
@@ -3078,7 +3099,11 @@ function setupUI() {
   syncSwitch('sw-guides-off', S.guidesOff);
   if (!onboarded && !S.guidesOff) setTimeout(() => $('onboard-modal').classList.add('show'), 600);
 
-  $('btn-save').addEventListener('click', () => { saveLocal(); toast('场景已保存到浏览器', 'success'); });
+  $('btn-save').addEventListener('click', () => {
+    if (!saveLocal()) { toast('浏览器保存失败，请导出 JSON 备份场景', 'warn'); return; }
+    LC.emit('scene:save', {});
+    toast('场景已保存到浏览器', 'success');
+  });
   $('btn-export').addEventListener('click', exportScene);
   $('btn-import').addEventListener('click', () => $('import-file').click());
   $('import-file').addEventListener('change', importScene);
@@ -3112,14 +3137,16 @@ function setupUI() {
 
   // 小地图点击跳转
   $('minimap').addEventListener('click', e => {
-    if (performance.now() - mmPinchAt < 300) return; // M43 捏合后不触发跳转
+    if (S.viewMode === 'boxed' || performance.now() - mmPinchAt < 300) return;
     const mm = $('minimap').getBoundingClientRect();
     const info = S._mmInfo;
     if (!info) return;
     const wx = (e.clientX - mm.left - info.offX) / info.scale + info.minX;
     const wy = (e.clientY - mm.top - info.offY) / info.scale + info.minY;
+    setFollow(false);
     S.camera.x = S.width / 2 - wx * S.camera.zoom;
     S.camera.y = S.height / 2 - wy * S.camera.zoom;
+    clampCamMode();
   });
   const mmZoomBy = f => { S.mmZoom = LC.clamp(S.mmZoom * f, 0.4, 6); };
   $('mm-in').addEventListener('click', e => { e.stopPropagation(); mmZoomBy(1.3); });
@@ -3175,8 +3202,13 @@ function setupPropertyPanel() {
   bindProp('prop-mass', 'prop-mass-range', b => b.mass, (b, v) => M.Body.setMass(b, v), 0.1, 200);
   bindProp('prop-friction', 'prop-friction-range', b => b.friction, (b, v) => { b.friction = v; }, 0, 2);
   bindProp('prop-restitution', 'prop-restitution-range', b => b.restitution, (b, v) => { b.restitution = v; }, 0, 1);
-  bindProp('prop-vx', null, b => b.velocity.x * LC.VEL_TO_MS, (b, v) => M.Body.setVelocity(b, { x: v / LC.VEL_TO_MS, y: b.velocity.y }), -30, 30);
-  bindProp('prop-vy', null, b => b.velocity.y * LC.VEL_TO_MS, (b, v) => M.Body.setVelocity(b, { x: b.velocity.x, y: v / LC.VEL_TO_MS }), -30, 30);
+  function setInitialVelocity(body, velocity) {
+    if (body.isStatic) return;
+    M.Sleeping.set(body, false);
+    M.Body.setVelocity(body, LC.projectVelocity(M, S.engine, body, velocity));
+  }
+  bindProp('prop-vx', null, b => b.velocity.x * LC.VEL_TO_MS, (b, v) => setInitialVelocity(b, { x: v / LC.VEL_TO_MS, y: b.velocity.y }), -30, 30);
+  bindProp('prop-vy', null, b => b.velocity.y * LC.VEL_TO_MS, (b, v) => setInitialVelocity(b, { x: b.velocity.x, y: v / LC.VEL_TO_MS }), -30, 30);
   bindProp('prop-fx', 'prop-fx-range', b => (b.plugin && b.plugin.fx) || 0, (b, v) => { (b.plugin || (b.plugin = {})).fx = v; }, -500, 500);
   bindProp('prop-fy', 'prop-fy-range', b => (b.plugin && b.plugin.fy) || 0, (b, v) => { (b.plugin || (b.plugin = {})).fy = v; }, -500, 500);
 
@@ -3194,7 +3226,8 @@ function setupPropertyPanel() {
       knob.style.left = (50 + dx / r.width * 100) + '%';
       knob.style.top = (50 + dy / r.height * 100) + '%';
       const vx = dx / R * MAX, vy = dy / R * MAX;
-      if (b() && !b().isStatic) { const pv = LC.projectVelocity(M, S.engine, b(), { x: vx / LC.VEL_TO_MS, y: vy / LC.VEL_TO_MS }); M.Body.setVelocity(b(), pv); } // 杆/张紧绳约束投影
+      const target = b();
+      if (target) setInitialVelocity(target, { x: vx / LC.VEL_TO_MS, y: vy / LC.VEL_TO_MS });
       val.innerHTML = 'vx ' + vx.toFixed(1) + '<br>vy ' + vy.toFixed(1);
     };
     joy.addEventListener('pointerdown', e => { dragging = true; joy.setPointerCapture(e.pointerId); joy.style.cursor = 'grabbing'; setFromPointer(e); e.preventDefault(); e.stopPropagation(); });
@@ -3215,14 +3248,14 @@ function setupPropertyPanel() {
   // resetInterp 为全局函数：画布手柄与属性面板共用，避免手柄路径作用域外引用。
   function bindNum(id, fn, push) {
     $(id).addEventListener('change', () => {
-      if (!b()) return;
+      if (!b() || b().label === 'ground' || b().plugin?.ropeId || b().plugin?.curveId) return;
       fn(b(), LC.num($(id).value, 0));
       if (push !== false) { pushHistory(); updatePropertyPanel(); }
     });
   }
   bindNum('prop-x', (bb, v) => { M.Body.setPosition(bb, { x: v * PXM, y: bb.position.y }); resetInterp(bb); });
-  bindNum('prop-y', (bb, v) => { M.Body.setPosition(bb, { x: bb.position.x, y: v * PXM }); resetInterp(bb); });
-  bindNum('prop-angle', (bb, v) => { M.Body.setAngle(bb, v * Math.PI / 180); resetInterp(bb); });
+  bindNum('prop-y', (bb, v) => { M.Body.setPosition(bb, { x: bb.position.x, y: v * PXM }); clampBodyAboveGround(bb); resetInterp(bb); });
+  bindNum('prop-angle', (bb, v) => { M.Body.setAngle(bb, v * Math.PI / 180); clampBodyAboveGround(bb); resetInterp(bb); });
   bindNum('prop-w', (bb, v) => resizeBody(bb, { w: Math.max(4, v * PXM) }), false);
   bindNum('prop-h', (bb, v) => resizeBody(bb, { h: Math.max(4, v * PXM) }), false);
   bindNum('prop-r', (bb, v) => resizeBody(bb, { r: Math.max(2, v * PXM) }), false);
@@ -3265,7 +3298,7 @@ function setupPropertyPanel() {
   bindProp('curve-span', 'curve-span-range', () => curveMeta().spanDeg, (b, v) => curveRebuild({ spanDeg: v }), 30, 300);
   $('curve-kind').addEventListener('change', e => curveRebuild({ kind: e.target.value }));
   bindProp('curve-mu', 'curve-mu-range', () => curveMeta().friction, (b, v) => curveRebuild({ friction: v }), 0, 1.5);
-  $('btn-curve-delete').addEventListener('click', () => { const id = curveIdOf(); if (id) { LC.deleteCurve(window.Matter, S.engine, id); deselectBody(); pushHistory(); updateCounts(); } });
+  $('btn-curve-delete').addEventListener('click', () => { if (curveIdOf()) removeBody(S.selected); });
   bindProp('rope-length', 'rope-length-range', () => { const i = LC.ropeInfo(S.engine, ropeIdOf()); return i ? i.restLength : 2; }, (b, v) => ropeRebuild({ length: v }), 0.2, 30);
   bindProp('rope-seg', 'rope-seg-range', () => ropeMeta().segLen, (b, v) => ropeRebuild({ segLen: v }), 0.04, 1);
   bindProp('rope-stiff', 'rope-stiff-range', () => ropeMeta().stiffness, (b, v) => ropeTune({ stiffness: v }), 0.02, 1);
@@ -3328,12 +3361,12 @@ function updatePropertyPanel() {
       $('rope-id').textContent = rid;
       $('rope-count').textContent = info.linkCount + ' 节 / ' + info.length.toFixed(2) + ' m';
       const setR = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
-      setR('rope-length', +info.restLength.toFixed(2)); setR('rope-length-range', LC.clamp(info.restLength, 0.2, 10));
+      setR('rope-length', +info.restLength.toFixed(2)); setR('rope-length-range', LC.clamp(info.restLength, 0.2, 30));
       $('rope-current').textContent = info.length.toFixed(2) + (info.length > info.restLength + 0.02 ? '（张紧）' : '');
       setR('rope-seg', info.meta.segLen); setR('rope-seg-range', info.meta.segLen);
       setR('rope-stiff', info.meta.stiffness); setR('rope-stiff-range', info.meta.stiffness);
-      setR('rope-density', info.meta.density); setR('rope-density-range', LC.clamp(info.meta.density, 0.01, 2));
-      setR('rope-radius', info.meta.radius); setR('rope-radius-range', LC.clamp(info.meta.radius, 1.5, 10));
+      setR('rope-density', info.meta.density); setR('rope-density-range', LC.clamp(info.meta.density, 0.005, 5));
+      setR('rope-radius', info.meta.radius); setR('rope-radius-range', LC.clamp(info.meta.radius, 1.5, 12));
       setR('rope-damping', info.meta.damping);
       if (document.activeElement !== $('rope-mode')) $('rope-mode').value = info.meta.mode;
       if (document.activeElement !== $('rope-break')) $('rope-break').value = info.meta.break || 0;
@@ -3342,7 +3375,10 @@ function updatePropertyPanel() {
       $('rope-tension').setAttribute('aria-checked', S.showTension);
     }
   }
-  $('prop-type').textContent = b.label || 'body';
+  if (!rid) $('prop-type').textContent = b.label || 'body';
+  const fixedGround = b.label === 'ground';
+  for (const key of ['prop-x', 'prop-y', 'prop-angle', 'prop-w', 'prop-h', 'prop-r', 'btn-duplicate']) $(key).disabled = fixedGround || !!rid || !!cid;
+  $('btn-delete-prop').disabled = fixedGround;
   const set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
   // 静态物体：隐藏无关数值（质量/初速度/恒力），只留摩擦/恢复/位置/尺寸
   $('prop-mass').disabled = b.isStatic;
@@ -4051,9 +4087,16 @@ function screenshot() {
 /* ---------------- 键盘 ---------------- */
 function setupKeyboard() {
   let nudgeTimer = null;
+  function cancelSpace() {
+    if (!S.spaceHeld) return;
+    S.spaceHeld = S.spacePanned = false;
+    $('canvas-wrap').style.cursor = '';
+  }
+  window.addEventListener('blur', cancelSpace);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cancelSpace(); });
   document.addEventListener('keydown', e => {
     const tag = (e.target.tagName || '').toUpperCase();
-    const inInput = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+    const inInput = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target.isContentEditable;
     if (e.key === 'Escape') {
       $('help-modal').classList.remove('show'); hideContextMenu();
       $('preset-modal').classList.remove('show');
@@ -4071,6 +4114,7 @@ function setupKeyboard() {
     if (inInput) return;
 
     if (e.code === 'Space' && !e.repeat) {
+      if (e.defaultPrevented || e.isComposing || tag === 'BUTTON' || tag === 'A') return;
       e.preventDefault();
       S.spaceHeld = true; S.spacePanned = false;
       $('canvas-wrap').style.cursor = 'grab';
@@ -4117,6 +4161,7 @@ function setupKeyboard() {
     if (e.code === 'Space') {
       // M51 只认上面 keydown 记下的空格：输入框里的空格（含拼音输入法空格选词）keydown 在 inInput 处已返回，
       // 旧代码 keyup 无条件切换 → 在 AI 老师聊天框/设置里每打一个空格，仿真就暂停或继续一次
+      if (!S.spaceHeld) return;
       const held = S.spaceHeld;
       S.spaceHeld = false;
       $('canvas-wrap').style.cursor = '';
@@ -4125,12 +4170,13 @@ function setupKeyboard() {
     }
   });
   function nudge(dx, dy, big) {
-    if (!S.selected) return;
+    if (!S.selected || S.selected.label === 'ground' || S.selected.plugin?.ropeId || S.selected.plugin?.curveId) return;
     const step = big ? 10 : 2;
     window.Matter.Body.setPosition(S.selected, {
       x: S.selected.position.x + dx * step,
       y: S.selected.position.y + dy * step,
     });
+    clampBodyAboveGround(S.selected); resetInterp(S.selected);
     clearTimeout(nudgeTimer);
     nudgeTimer = setTimeout(pushHistory, 600);
   }
@@ -4408,10 +4454,10 @@ function drawConstraints(ctx) {
     const dragging = S.drag && S.drag.body && S.drag.body.plugin && S.drag.body.plugin.ropeId === rid;
     const active = !S.running && !dragging && RopeRender.shouldSlack(!!(prev && prev.active), span, rest); // M44 live 画真实动态链节，静态垂坠仅暂停展示
     if (!active) { S.slackRender.delete(rid); continue; }
-    const geo = RopeRender.drapePoints(a, b, rest), posMap = new Map();
-    const terminal = !(last.bodyB.plugin && last.bodyB.plugin.ropeId === rid);
-    const denom = links.length + (terminal ? 1 : 0);
-    links.forEach((link, i) => posMap.set(link, RopeRender.pointAt(geo.points, (i + 1) / denom)));
+    const floorY = groundBody()?.bounds.min.y ?? Infinity;
+    const geo = RopeRender.drapePoints(a, b, rest, 40, floorY), posMap = new Map();
+    const firstIndex = first.bodyA.plugin?.ropeId === rid ? 0 : 1;
+    links.forEach((link, i) => posMap.set(link, RopeRender.pointAt(geo.points, (i + firstIndex) / js.length)));
     S.slackRender.set(rid, { active: true, points: geo.points, posMap, length: geo.length, rest, span, coiled: geo.coiled });
     slackRendered.add(rid);
     ctx.save(); ctx.strokeStyle = 'hsla(45,85%,62%,0.82)'; ctx.lineWidth = lw * 1.8;
@@ -4643,7 +4689,11 @@ function drawCurvePts(ctx) {
   ctx.restore();
 }
 function drawPreview(ctx) {
-  const c = S.create, start = c.start, end = c.end;
+  const c = S.create, start = { ...c.start }, end = { ...c.end };
+  if (c.bodyA) {
+    const floorY = groundBody()?.bounds.min.y ?? Infinity;
+    start.y = Math.min(start.y, floorY); end.y = Math.min(end.y, floorY);
+  }
   ctx.save();
   ctx.setLineDash([5 / S.camera.zoom, 5 / S.camera.zoom]);
   ctx.strokeStyle = 'hsl(205,90%,65%)';
@@ -5002,7 +5052,7 @@ function drawGroundSlab(ctx) {
 /* M48 地下禁建：返回需要上移的量（>0 表示原本在地下） */
 function groundOver(yMax) { const g = groundBody(); return g ? Math.max(0, yMax - g.bounds.min.y) : 0; }
 function clampBodyAboveGround(body) {
-  const over = groundOver(body.bounds.max.y);
+  const over = groundOver(Math.max(...body.vertices.map(p => p.y))); // bounds 含高速运动扩展量
   if (over > 0.5) { window.Matter.Body.setPosition(body, { x: body.position.x, y: body.position.y - over }); return over; }
   return 0;
 }
@@ -5163,7 +5213,7 @@ function sweepRunSimulation() {
   sweepResetSimulation();
   const id = ++P.simSeq, cur = LC.relationCurve(P.rel, P.params);
   P.simRunning = true; $('sweep-sim-status').textContent = '后台扫描准备中…'; sweepUpdateSimUI();
-  const worker = new Worker('sim-scan-worker.js'); P.simWorker = worker;
+  const worker = new Worker('sim-scan-worker.js?v=3.31.2'); P.simWorker = worker;
   worker.onmessage = e => {
     const d = e.data || {}; if (d.id !== id || id !== P.simSeq) return;
     if (d.type === 'progress') { $('sweep-sim-status').textContent = '后台扫描中 ' + d.done + '/' + d.total + '（可取消）'; return; }
@@ -5308,10 +5358,12 @@ function stepPhysics() {
     b.plugin._px = b.position.x; b.plugin._py = b.position.y; b.plugin._pa = b.angle;
   }
   LC.applyCustomForces(window.Matter, S.engine, { dragOn: S.airDrag.on, dragPerMass: S.airDrag.k, dragModel: S.airDrag.model });
+  const motion = LC.captureMotion(window.Matter, S.engine);
   window.Matter.Engine.update(S.engine, FIXED_DT);
   LC.enforceRopes(window.Matter, S.engine); // 理想绳不可伸长（M31）
   LC.solvePulleys(window.Matter, S.engine, FIXED_DT / 1000);
   if (S.viewMode === 'boxed' && S.boxedRect) LC.boxedBounds(window.Matter, S.engine, S.boxedRect, 0.6); // M38 受限视野边界反弹
+  LC.preventTunneling(window.Matter, S.engine, motion);
   LC.trackAccel(window.Matter, S.engine, FIXED_DT / 1000);
   const broken = LC.checkRopeBreak(window.Matter, S.engine);
   if (broken.length) { toast('绳断裂！张力超过阈值'); scheduleAutosave(); }
@@ -5678,7 +5730,7 @@ window.PhysicsLab = {
     const r = LC.makeRope(window.Matter, S.engine, a, start, end, b, Object.assign({}, S.ropeDefaults, opts || {}));
     pushHistory(); updateCounts(); return r;
   },
-  setRope: (id, patch) => { const r = LC.rebuildRope(window.Matter, S.engine, id, patch); if (r) { pushHistory(); updateCounts(); } return r; },
+  setRope: (id, patch) => { const r = LC.rebuildRope(window.Matter, S.engine, id, patch); if (r) { if (S.selected?.plugin?.ropeId === id) setSelection(r.links); pushHistory(); updateCounts(); } return r; },
   tuneRope: (id, patch) => LC.setRopeTuning(window.Matter, S.engine, id, patch),
   on: LC.on, off: LC.off, emit: LC.emit, EVENTS: LC.EVENTS,
   registerPreset: LC.registerPreset, registerTemplate: LC.registerTemplate, registerForceType: LC.registerForceType, registerRelation: LC.registerRelation, registerRopePreset: LC.registerRopePreset,
@@ -5693,14 +5745,14 @@ window.PhysicsLab = {
   byId: bodyById,
   select: (idOrBody) => { const b = typeof idOrBody === 'object' ? idOrBody : bodyById(idOrBody); if (b) selectBody(b); return b; },
   applyForce: (idOrLabel, fx, fy) => { const b = bodyById(idOrLabel); if (!b) return false; (b.plugin || (b.plugin = {})).fx = fx; b.plugin.fy = fy; LC.emit('force:change', { body: b }); return true; },
-  setVelocity: (idOrLabel, vx, vy) => { const b = bodyById(idOrLabel); if (!b) return false; window.Matter.Body.setVelocity(b, { x: vx / LC.VEL_TO_MS, y: vy / LC.VEL_TO_MS }); return true; },
+  setVelocity: (idOrLabel, vx, vy) => { const b = bodyById(idOrLabel); if (!b || b.isStatic) return false; window.Matter.Sleeping.set(b, false); window.Matter.Body.setVelocity(b, { x: vx / LC.VEL_TO_MS, y: vy / LC.VEL_TO_MS }); return true; },
   step: () => stepPhysics(),
   play: () => { if (!S.running) togglePlay(); },
-  pause: () => { if (S.running) togglePlay(); },
+  pause: () => { S._wasRunning = false; if (S.running) togglePlay(); },
   setAirDrag: (on, k, model) => { S.airDrag.on = !!on; if (k != null) S.airDrag.k = k; if (model) S.airDrag.model = model === 'quadratic' ? 'quadratic' : 'linear'; syncDragUI(); return { airDrag: { ...S.airDrag } }; },
   setFrictionless: (on) => { setFrictionless(!!on); return S.frictionless; },
   toast: (msg, kind) => toast(msg, kind),
-  setPaused: (paused) => { const want = !paused; if (S.running !== want) togglePlay(); return !S.running; },
+  setPaused: (paused) => { if (paused) S._wasRunning = false; const want = !paused; if (S.running !== want) togglePlay(); return !S.running; },
   // 镜头平滑聚焦（MCP 桥/插件用）：物体或世界坐标；follow:true 时锁定跟随
   focus: (idOrLabel, opts) => {
     opts = opts || {};
@@ -5738,7 +5790,7 @@ else boot();
 })();
 </script>
 <script src="mcp-bridge.js?v=9"></script>
-<script src="agent-lab.js?v=6"></script>
-<script src="quest.js?v=5"></script>
+<script src="agent-lab.js?v=7"></script>
+<script src="quest.js?v=6"></script>
 </body>
 </html>

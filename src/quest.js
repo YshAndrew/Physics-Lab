@@ -112,34 +112,41 @@
     else { confetti.style.display = 'none'; parts = []; }
   }
   function hook() {
-    if (st.hooks) return; st.hooks = true;
+    if (st.hooks) return;
     var P = PL(); if (!P || !P.on) return;
-    P.on('preset:load', function () { mark(3); });
-    P.on('template:load', function () { mark(3); });
+    st.hooks = true;
+    // 整体换场景不算手动放物体；新场景可能比旧场景多或少。
+    function rebase() { if (st.on && !st.done[0]) st.base = contentCount(); }
+    P.on('scene:load', rebase);
+    P.on('preset:load', function () { rebase(); mark(3); });
+    P.on('template:load', function () { rebase(); mark(3); });
+    // 属性栏显示主选体的受力，不能用选择数量推断主选体是否可动。
     P.on('select', function (e) { if (e && e.body && !e.body.isStatic) mark(2); });
+    P.on('scene:save', function () { mark(5); });
     P.on('scene:export', function () { mark(5); });
     // M50：AI 关改听 coach:msg（ai-coach 面板与 agent-lab 导师两条入口同源），改消息 DOM 不再静默失效；
     // 被动问候（open:false）不算"问过"
     P.on('coach:msg', function (e) { if (e && !e.passive && (e.role === 'user' || e.role === 'teacher')) mark(4); });
-    document.addEventListener('click', function (e) {
-      var t = e.target;
-      if (t && t.closest && t.closest('#btn-save')) mark(5);
-    }, true);
   }
   function tick() {
     if (!st.on) return;
     var hide = st.off || guidesOff();
     hud.style.display = hide ? 'none' : 'flex';
-    if (hide) { card.style.display = 'none'; return; }
-    if (!st.done[0] && contentCount() > st.base) mark(0);
+    if (hide) { card.style.display = 'none'; st.playMs = 0; }
+    if (!st.done[0]) {
+      var count = contentCount();
+      if (!hide && count > st.base) mark(0);
+      st.base = count; // 删除后再放一个也应计入；隐藏期间的新增不补记
+    }
+    if (hide) return;
     var P = PL();
     if (!st.done[1] && P && P._debug().running) { st.playMs += 250; if (st.playMs >= 400) mark(1); } else if (!P || !P._debug().running) st.playMs = 0;
-    if (!st.done[2] && P && P._debug().sel >= 1) mark(2);
     render();
   }
   function start(force) {
     if (!PL()) { setTimeout(function () { start(force); }, 400); return; }
     if (st.off && !force) return;
+    if (st.off) { st.off = false; ls(KEY_OFF, ''); }
     if (!hud) build();
     st.on = true; st.base = contentCount(); st.playMs = 0;
     hook(); // M50 AI 关靠事件判定：开局即订阅，不等首个 tick

@@ -1,9 +1,9 @@
 # Physics-Lab 开发指导
 
 > 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
-> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（33 套件，`npm test`）+ `src/selftest.html`（浏览器 48 断言）。最新交接见 §52。
+> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（37 套件，`npm test`）+ `src/selftest.html`（浏览器 54 断言）。最新交接见 §53。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
-> 当前冻结基线：v3.31.1。`sim-scan-worker.js` 后台扫描复用同一 core；`report-html.js`/`rope-render.js` 为零依赖辅助模块。改 `lab-core.js` 后必须 bump `index.html` 的 `?v=` 与 `APP_VERSION`。
+> 当前冻结基线：v3.31.2。`sim-scan-worker.js` 后台扫描复用同一 core；`report-html.js`/`rope-render.js` 为零依赖辅助模块。改 `lab-core.js` 后必须 bump `index.html` 的 `?v=` 与 `APP_VERSION`。
 > 仍留 D：约束-接触同环、动滑轮完整动力学、重绳/capstan/缠绕定量求解、任意曲线/曲面能量定量化。松弛垂坠仅显示层，不宣称解决重绳。
 
 ## 0. 共享底层契约（先读，所有模块都依赖）
@@ -12,7 +12,7 @@
 
 导出 API：
 - 常数：`G0=9.81`、`PX_PER_M≈101.94`（1m 的像素）、`VEL_TO_MS≈0.5886`、`IMPULSE_TO_N≈35.316`、`FORCE_TO_MATTER=1/9810`、`SPRING_K_TO_MATTER=1e-6`、`SCHEMA_VERSION=2`。
-- 绳/约束：`makeRope / rebuildRope / setRopeTuning / cutRope / ropeInfo / ropeTensions / enforceRopes(Matter,engine,iter?,opts?) / projectDrag / projectVelocity / makePulley / solvePulleys`（语义与坑见 §37；**任何步进循环必须接 enforceRopes+solvePulleys**）。
+- 绳/约束：`makeRope / rebuildRope / setRopeTuning / cutRope / ropeInfo / ropeTensions / enforceRopes(Matter,engine,iter?,opts?) / projectDrag / projectVelocity / makePulley / solvePulleys`（语义与坑见 §37；**任何步进循环必须接 enforceRopes+solvePulleys**）。 物理步进顺序见 §53（含高速防穿透）。
 - `serializeScene(engine, extra)` → `{version:2, bodies, constraints, extra}`；`deserializeScene(Matter, engine, data)`。
 - `analyzeForces(engine, body, {g, accel, dragOn, dragK, dragModel})` → 力数组 `[{type,label,fx,fy,px,py,mag}]`（真实牛顿）。type: gravity/normal/friction/tension/spring/airResistance/applied。
 - `applyCustomForces(Matter, engine, {dragOn, dragPerMass, dragK, dragModel})`：每步施加恒力(plugin.fx/fy)、胡克弹簧、空气阻力。**必须在 Engine.update 前调用**。
@@ -1011,3 +1011,11 @@ theme-light.css 的选择器带 `html[data-theme="light"]` 前缀（scopeSel）�
 - 合成拖拽前用 `PL._slackHit(x, y)` 确认点位解析到目标物体；绳/曲面/重叠物体处的"物体中心"不一定命中物体本身。
 - 键盘处理成对设计：keyup 的副作用只能作用于本处理器 keydown 记录过的按键。
 - 画布像素断言别用单点：网格线会随相机移动，取多点中位数。
+
+## 53. M52 高速防穿透与绳索修复（v3.31.2）
+
+- 60 Hz 步进顺序：`applyCustomForces` → `const prev = captureMotion(Matter, engine)` → `Engine.update` → `enforceRopes` → `solvePulleys` → 可选 `boxedBounds` → `preventTunneling(Matter, engine, prev)` → `trackAccel` → `checkRopeBreak`。页面、MCP 和扫描共用核心；不要只在摇杆上限速。
+- 防穿透使用步末姿态的凸体相对平移扫掠，尊重碰撞过滤，单体单步仅补最早漏碰；不做高速旋转扫掠、多次碰撞剩余时间积分或约束接触同环。地面高度取 `ground.bounds.min.y`，物体最低点用实际顶点，不能拿带速度扩展的 bounds 当穿深。
+- 虚拟绳仍不碰普通障碍，但物理链节和暂停垂绳均受地面限制。剪断后首端可能就是链节，绘制和拾取按关节数插值。同绳端物体与链节重叠时优先端物体。张紧双动端虚拟轻绳按相对分离速度、逆质量投影，张力仍是估算，不是重绳或绕绳定量解。
+- 自测页加载脚本前隔离每个 iframe 的 localStorage/sessionStorage；请通过 HTTP 打开。新增小地图、失焦、摇杆持续顶墙、高速穿地、重叠拾取、整绳删除用例。手动保存成功发 `scene:save`，自动保存不发。
+- 导师 API 只提交完整轮次，保留最近两轮和更早四轮摘录。后台显式暂停取消回前台自动恢复；完整讲解暂停所有权、三点弧接触精度和讲解评测仍需单独验证。

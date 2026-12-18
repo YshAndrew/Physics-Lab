@@ -40,14 +40,40 @@
     jsonEl.textContent = JSON.stringify(results, null, 1);
     window.__SELFTEST__ = results;
   }
-  var RUN_TOKEN = String(Date.now()); // 每次跑都新，避免同 r 复跑吃旧 index
-  function frame(w, h){
-    return new Promise(function(res){
-      var f = document.createElement('iframe');
-      f.width = w; f.height = h; f.src = 'index.html?st=' + encodeURIComponent(RUN_TOKEN); // M48 破缓存：防止启发式缓存喂旧 index
-      f.onload = function(){ setTimeout(function(){ res(f); }, 1700); };
-      document.body.appendChild(f);
-    });
+  // 每个 iframe 独享内存存储。先安装再解析应用，失败时绝不回退到正式页。
+  function memoryStorage(){
+    var data = new Map();
+    return {
+      get length(){ return data.size; },
+      key: function(i){ return Array.from(data.keys())[i] ?? null; },
+      getItem: function(k){ return data.get(String(k)) ?? null; },
+      setItem: function(k, v){ data.set(String(k), String(v)); },
+      removeItem: function(k){ data.delete(String(k)); },
+      clear: function(){ data.clear(); }
+    };
+  }
+  var appHtml;
+  async function frame(w, h){
+    if (!appHtml) {
+      var response = await fetch('index.html?st=' + Date.now(), { cache: 'no-store' });
+      if (!response.ok) throw new Error('index.html HTTP ' + response.status);
+      appHtml = await response.text();
+    }
+    var f = document.createElement('iframe');
+    f.width = w; f.height = h;
+    document.body.appendChild(f);
+    var win = f.contentWindow, doc = f.contentDocument;
+    doc.open();
+    var store = memoryStorage();
+    store.setItem('physics-lab-onboarded', '1');
+    Object.defineProperties(win, { localStorage: { value: store }, sessionStorage: { value: memoryStorage() } });
+    if (win.localStorage !== store) throw new Error('自测存储隔离失败');
+    var loaded = new Promise(function(resolve){ win.addEventListener('load', resolve, { once: true }); });
+    doc.write(appHtml);
+    doc.close();
+    await loaded;
+    await new Promise(function(resolve){ setTimeout(resolve, 1700); });
+    return f;
   }
   function frames(win, n){
     return new Promise(function(res){
@@ -92,8 +118,10 @@
     LC.PRESETS.forEach(function(p){
       var e = M.Engine.create(); p.build(M, e);
       for (var i = 0; i < 180; i++){
-        M.Composite.allBodies(e.world).forEach(function(b){ if (!b.isStatic) b.frictionAir = 0; });
+        const prev = LC.captureMotion(M, e);
+        LC.applyCustomForces(M, e, { dragOn: false });
         M.Engine.update(e, 1000 / 60); LC.enforceRopes(M, e); LC.solvePulleys(M, e, 1 / 60);
+        LC.preventTunneling(M, e, prev);
       }
       if (M.Composite.allBodies(e.world).some(function(b){ return !isFinite(b.position.x) || !isFinite(b.position.y); })) bad.push(p.id);
     });
@@ -384,16 +412,21 @@
     var themeAttr = doc.documentElement.dataset.theme;
     var bodyBg = win.getComputedStyle(doc.body).backgroundColor;
     function lum(rgb){ var m = /rgba?\(([^)]+)\)/.exec(rgb); if(!m) return 0; var p = m[1].split(',').map(Number); return (0.2126*p[0] + 0.7152*p[1] + 0.0722*p[2]) / 255; }
-    var px = doc.getElementById('canvas').getContext('2d').getImageData(4, 4, 1, 1).data;
-    var canvasLum = (0.2126*px[0] + 0.7152*px[1] + 0.0722*px[2]) / 255;
+    // §52.5 网格和纹理可能移动；主题、地面、小地图统一按亮度取九点中位像素。
+    function lum2(p) { return (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / 255; }
+    function medianPixel(ctx, x, y, dx, dy){
+      var samples = [];
+      for (var i = 0; i < 9; i++) samples.push(ctx.getImageData(x + i * dx, y + i * dy, 1, 1).data);
+      return samples.sort(function(a,b){ return lum2(a) - lum2(b); })[4];
+    }
+    function canvasLumAt(){ return lum2(medianPixel(doc.getElementById('canvas').getContext('2d'), 4, 4, 23, 7)); }
+    var canvasLum = canvasLumAt();
     record('C 默认亮色主题（页面+画布）', themeAttr === 'light' && lum(bodyBg) > 0.85 && canvasLum > 0.85,
       { theme: themeAttr, bodyBg: bodyBg, bodyLum: +lum(bodyBg).toFixed(3), canvasLum: +canvasLum.toFixed(3) });
     var twins = doc.querySelectorAll('style[data-theme-twin]').length;
     record('C 注入样式也有亮色孪生表', twins >= 1, { twins: twins });
 
     // 6g2) M50 暗色分支回归（§48.6-2）：切暗后页面/画布都暗、孪生表不生效；切回亮色（画布亮度 >0.85）。noStore 不写 localStorage（§50.8）
-    // 画布取 9 点中位数：单像素可能正好压在网格线上（跟随相机会挪网格），亮度差几个百分点就误判
-    function canvasLumAt(){ var c = doc.getElementById('canvas').getContext('2d'), v = []; for (var i = 0; i < 9; i++) { var q = c.getImageData(4 + i * 23, 4 + i * 7, 1, 1).data; v.push((0.2126*q[0] + 0.7152*q[1] + 0.0722*q[2]) / 255); } v.sort(function(a, b){ return a - b; }); return v[4]; }
     win.LabTheme.set('dark', { noStore: true }); await frames(win, 3);
     var dkAttr = doc.documentElement.dataset.theme, dkBody = lum(win.getComputedStyle(doc.body).backgroundColor), dkCanvas = canvasLumAt();
     win.LabTheme.set('light', { noStore: true }); await frames(win, 3);
@@ -408,9 +441,8 @@
     var dpr2 = cv.width / cv.getBoundingClientRect().width;
     var sx2 = Math.floor(cv.width / 2);
     var yB = Math.floor((gys + 30) * dpr2), yT = Math.floor((gys - 30) * dpr2);
-    var pBot = cx2.getImageData(sx2, Math.min(cv.height - 2, Math.max(1, yB)), 1, 1).data;
-    var pTop = cx2.getImageData(sx2, Math.min(cv.height - 2, Math.max(1, yT)), 1, 1).data;
-    function lum2(p) { return (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / 255; }
+    var pBot = medianPixel(cx2, sx2 - 48, Math.min(cv.height - 2, Math.max(1, yB)), 12, 0);
+    var pTop = medianPixel(cx2, sx2 - 48, Math.min(cv.height - 2, Math.max(1, yT)), 12, 0);
     record('M48 地面顶面以下铺满土层', gys > 40 && gys < rc0().height - 40 && pBot[3] > 0 && pTop[3] > 0 && lum2(pBot) > 0.8 && lum2(pBot) < 0.96 && Math.abs(lum2(pBot) - lum2(pTop)) > 0.01,
       { gys: Math.round(gys), bottom: [pBot[0], pBot[1], pBot[2]], top: [pTop[0], pTop[1], pTop[2]] });
     function rc0() { return cv.getBoundingClientRect(); }
@@ -439,9 +471,9 @@
       { segs: sg3.length, kind: mt3 && mt3.kind, span: mt3 && +mt3.spanDeg.toFixed(1) });
 
     // 6k) M48 新手任务 HUD 与「关闭所有引导」联动
-    // M49：回归会写 quest-off/progress/guides-off，同 origin 会污染主站首屏 → 先存后还
-    var qSave = {};
-    ['physics-lab-quest-progress','physics-lab-quest-off','physics-lab-quest-done','physics-lab-guides-off'].forEach(function(k){ qSave[k] = win.localStorage.getItem(k); });
+    // 空存储开启引导；若前面测试曾关闭，先通过真实开关恢复。
+    var guides = doc.getElementById('sw-guides-off');
+    if (guides.getAttribute('aria-checked') === 'true') guides.click();
     win.LabQuest.reset(); win.LabQuest.start(true);
     await new Promise(function (r) { setTimeout(r, 350); });
     var hudOn = doc.getElementById('quest-hud').style.display;
@@ -462,7 +494,6 @@
     var cardOpen = doc.getElementById('quest-card').style.display;
     doc.getElementById('quest-exit').click();
     record('M48 任务卡可开可退出', cardOpen === 'block' && win.LabQuest.state().off === true, { card: cardOpen, off: win.LabQuest.state().off });
-    Object.keys(qSave).forEach(function(k){ if (qSave[k] === null) win.localStorage.removeItem(k); else win.localStorage.setItem(k, qSave[k]); }); // M49 还原
     win.Element.prototype.setPointerCapture = shimM;
     doc.getElementById('cm-drag').click();
     doc.querySelector('.tool-btn[data-tool="select"]').click();
@@ -522,9 +553,38 @@
     // 6q) M49 无限模式小地图以地面为底（底行=土层色，非纸底）
     var mmc = doc.getElementById('minimap-canvas');
     var mctx = mmc.getContext('2d');
-    function mpx(y){ var d = mctx.getImageData(mmc.width >> 1, y, 1, 1).data; return [d[0], d[1], d[2]]; }
+    function mpx(y){ var d = medianPixel(mctx, (mmc.width >> 1) - 12, y, 3, 0); return [d[0], d[1], d[2]]; }
     var mb = mpx(mmc.height - 3), mt = mpx(3);
     record('M49 小地图地面以下不显示', Math.abs(mb[0]-mt[0]) + Math.abs(mb[1]-mt[1]) + Math.abs(mb[2]-mt[2]) > 24, { bottom: mb, top: mt });
+    // M52 真实控件路径：小地图跳转、按键丢失、连续写入摇杆与绳端拾取。
+    var mm52 = doc.getElementById('minimap'), rect52 = mm52.getBoundingClientRect();
+    mm52.dispatchEvent(new win.MouseEvent('click', { bubbles:true, clientX:rect52.left + rect52.width/2, clientY:rect52.bottom-1 }));
+    var floorScreen = PL.worldToScreen(0, gT49).y;
+    record('M52 小地图点击土层仍限制视角', floorScreen >= win.innerHeight - 161, { floorScreen:floorScreen });
+    PL.pause(); spaceKey(doc.body, 'keydown'); win.dispatchEvent(new win.Event('blur')); spaceKey(doc.body, 'keyup');
+    record('M52 空格失焦不再切换播放', !PL._debug().running, PL._debug().running);
+    PL.loadPreset('freefall'); PL.pause();
+    var world52 = PL.engine().world;
+    var ball52 = PL.bodies().find(b => !b.isStatic), floor52 = PL.bodies().find(b => b.label === 'ground').bounds.min.y;
+    var x52 = ball52.position.x, y52 = ball52.position.y;
+    var wall52 = M.Bodies.rectangle(x52+45, y52, 3, 300, { isStatic:true });
+    M.Composite.add(world52, wall52); PL.select(ball52); M.Sleeping.set(ball52,true);
+    var joy52 = doc.getElementById('vel-joy'), jr52 = joy52.getBoundingClientRect();
+    function aim52(type){ joy52.dispatchEvent(new win.PointerEvent(type,{bubbles:true,pointerId:7,clientX:jr52.left+jr52.width/2+36,clientY:jr52.top+jr52.height/2})); }
+    aim52('pointerdown'); var awake52 = !ball52.isSleeping && ball52.velocity.x > 40;
+    var worst52 = -Infinity;
+    for (var i52=0; i52<12; i52++){ aim52('pointermove'); PL.step(); worst52 = Math.max(worst52, ...ball52.vertices.map(p=>p.x)); }
+    aim52('pointerup');
+    record('M52 连续摇杆顶薄墙不穿透',awake52 && worst52 <= wall52.bounds.min.x + 0.6,{ awake:awake52, over:worst52-wall52.bounds.min.x });
+    M.Composite.remove(world52,wall52); PL.setVelocity(ball52.id,0,2000); PL.step();
+    record('M52 高速球不穿地',Math.max(...ball52.vertices.map(p=>p.y)) <= floor52+0.5,ball52.position.y);
+    M.Body.setPosition(ball52,{x:x52,y:y52});
+    var peg52=M.Bodies.circle(x52-150,y52,6,{isStatic:true}); M.Composite.add(world52,peg52);
+    var rope52=PL.makeRope(peg52.id,peg52.position,ball52.position,ball52.id);
+    M.Body.setPosition(rope52.links[0],ball52.position);
+    record('M52 重叠链节优先选端点物体',PL._slackHit(x52,y52)===ball52.id,PL._slackHit(x52,y52));
+    PL.select(rope52.links[0]); doc.getElementById('btn-delete-rope').click();
+    record('M52 整绳删除清除选区和约束',!PL.ropeInfo(rope52.ropeId) && PL._debug().sel===0 && !M.Composite.allConstraints(world52).some(c=>c.plugin?.ropeId===rope52.ropeId),PL._debug().sel);
     win.Element.prototype.setPointerCapture = shimM;
 
     f.remove();
