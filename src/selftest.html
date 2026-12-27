@@ -585,6 +585,70 @@
     record('M52 重叠链节优先选端点物体',PL._slackHit(x52,y52)===ball52.id,PL._slackHit(x52,y52));
     PL.select(rope52.links[0]); doc.getElementById('btn-delete-rope').click();
     record('M52 整绳删除清除选区和约束',!PL.ropeInfo(rope52.ropeId) && PL._debug().sel===0 && !M.Composite.allConstraints(world52).some(c=>c.plugin?.ropeId===rope52.ropeId),PL._debug().sel);
+
+    // v3.32 绳索大 bug 与世界锚弹簧/批改的页面管线回归（同步 PL.step，不依赖屏幕刷新率）
+    try {
+      PL.pause(); PL.setViewMode('infinite');
+      PL.deserialize({ version:2, gravity:9.81, bodies:[
+        { kind:'circle', label:'绳锚', x:0, y:-80, r:8, isStatic:true, friction:0.1 },
+        { kind:'circle', label:'摆球', x:150, y:-80, r:15, isStatic:false, friction:0, restitution:0, density:0.0014 }
+      ], constraints:[], pulleys:[], extra:{ running:false, frictionless:false, timeScale:1 } });
+      PL.pause();
+      var anchorV = PL.bodies().find(b=>b.label==='绳锚'), bobV = PL.bodies().find(b=>b.label==='摆球');
+      M.Body.setMass(bobV, 1);
+      PL.makeRope(anchorV.id, anchorV.position, bobV.position, bobV.id, { segLen:0.15 });
+      var minXV = Infinity, maxChordV = 0;
+      for (var kV=0; kV<240; kV++){ PL.step(); minXV=Math.min(minXV, bobV.position.x-anchorV.position.x); maxChordV=Math.max(maxChordV, Math.hypot(bobV.position.x-anchorV.position.x, bobV.position.y-anchorV.position.y)); }
+      PL.pause();
+      record('V32 理想绳单摆回摆且不伸长', minXV < -100 && maxChordV < 152, { minX:+minXV.toFixed(1), maxChord:+maxChordV.toFixed(2) });
+    } catch(e){ record('V32 理想绳单摆回摆且不伸长', false, String(e && e.message || e)); }
+
+    try {
+      PL.pause();
+      var engS = PL.engine();
+      M.Composite.clear(engS.world, false);
+      var grS = M.Bodies.rectangle(0, 400, 100000, 40, { isStatic:true, friction:0.5, label:'ground' });
+      var bA = M.Bodies.rectangle(-150, 200, 40, 40), bB = M.Bodies.rectangle(50, 200, 40, 40);
+      M.Composite.add(engS.world, [grS, bA, bB]);
+      var rS = LC.makeRope(M, engS, bA, bA.position, bB.position, bB, { mode:'solid', stiffness:1, segLen:0.12 });
+      var restS = rS.meta.length * LC.PX_PER_M;
+      for (var iS=0; iS<360; iS++) PL.step();
+      PL.pause();
+      var spanS = Math.hypot(bB.position.x-bA.position.x, bB.position.y-bA.position.y);
+      record('V32 实体理想绳地面两箱不发散', spanS < restS*1.1, { span:+spanS.toFixed(1), rest:+restS.toFixed(1) });
+    } catch(e){ record('V32 实体理想绳地面两箱不发散', false, String(e && e.message || e)); }
+
+    try {
+      PL.deserialize({ version:2, gravity:9.81, bodies:[
+        { kind:'circle', label:'挂球', x:50, y:120, r:18, isStatic:false, friction:0.1 }
+      ], constraints:[
+        { label:'spring', bodyA:null, bodyB:0, pointA:{x:50,y:0}, pointB:{x:0,y:-18}, length:90, stiffness:0.0001, k:40, c:0, damping:0 }
+      ], pulleys:[], extra:{ running:false, frictionless:false } });
+      PL.pause();
+      var sbV = PL.bodies().find(b=>b.label==='挂球');
+      for (var jS=0; jS<40; jS++) PL.step();
+      var sfsV = LC.analyzeForces(PL.engine(), sbV, { g:9.81, accel:sbV.plugin && sbV.plugin._accel, dragOn:false });
+      var backC = (PL.serialize().constraints || []).find(c=>c.label==='spring');
+      var okW = sfsV.some(f=>f.type==='spring' && f.mag>1) && !!backC && backC.bodyA===null;
+      record('V32 世界锚弹簧步进受力与存档保留', okW, { springCount:sfsV.filter(f=>f.type==='spring').length, savedNullA: backC ? backC.bodyA===null : false });
+    } catch(e){ record('V32 世界锚弹簧步进受力与存档保留', false, String(e && e.message || e)); }
+
+    try {
+      var engM = PL.engine();
+      M.Composite.clear(engM.world, false);
+      var grM = M.Bodies.rectangle(0, 400, 100000, 40, { isStatic:true, label:'ground', friction:0.5 });
+      var bxM = M.Bodies.rectangle(0, 355, 40, 40, { friction:0.2 }); M.Body.setMass(bxM, 2);
+      M.Composite.add(engM.world, [grM, bxM]);
+      PL.pause(); for (var qM=0; qM<30; qM++) PL.step(); PL.pause();
+      PL.select(bxM);
+      var trM = LC.analyzeForces(engM, bxM, { g:9.81, accel:bxM.plugin && bxM.plugin._accel, dragOn:false }).filter(f=>f.mag>0.5);
+      bxM.plugin.manualForces = trM.map(f=> f.type==='normal' ? { label:f.label, fx:f.fx*0.3, fy:f.fy*0.3 } : { label:f.label, fx:f.fx, fy:f.fy });
+      var fmEl = doc.getElementById('force-mode'); fmEl.value='manual'; fmEl.dispatchEvent(new win.Event('change'));
+      doc.getElementById('btn-manual-check').click();
+      var fbM = doc.getElementById('manual-feedback').textContent || '';
+      record('V32 受力批改大小错给具体修正', fbM.indexOf('需修正')>=0 && fbM.indexOf('大小应为')>=0 && fbM.indexOf('缺少')===-1, fbM);
+    } catch(e){ record('V32 受力批改大小错给具体修正', false, String(e && e.message || e)); }
+
     win.Element.prototype.setPointerCapture = shimM;
 
     f.remove();

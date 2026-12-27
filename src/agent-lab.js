@@ -844,7 +844,8 @@ function localSceneExplanation() {
   if (!bodies.length) bodies = p.bodies().filter(function (b) { return !b.isSensor && b.label !== "地面" && b.label !== "ground"; });
   if (!bodies.length) return "当前画布上没有可分析的物体。点「🎬 传送带互动课」可以加载一个动态场景。";
   var b = bodies[0], k = compactKin(b), g = p.engine().gravity.y * LC0.G0;
-  var fs = LC0.analyzeForces(p.engine(), b, { g: g, accel: b.plugin && b.plugin._accel, dragOn: false, dragK: 0, dragModel: "linear" }).filter(function (f) { return f.mag > 0.3; });
+  var ad = ((p.getScene && p.getScene().extra) || {}).airDrag || { on: false, k: 0.5, model: "linear" };
+  var fs = LC0.analyzeForces(p.engine(), b, { g: g, accel: b.plugin && b.plugin._accel, dragOn: !!ad.on, dragK: (ad.k || 0) * (ad.perMass === false ? 1 : b.mass), dragModel: ad.model || "linear" }).filter(function (f) { return f.mag > 0.3; });
   var lines = ["我先就当前画布做个离线观察：", "物体 **" + b.label + "**：速度 " + k.speed.toFixed(2) + " m/s，加速度 " + k.aMag.toFixed(2) + " m/s²。", "受力：" + (fs.length ? fs.map(function (f) { return f.label + "=" + f.mag.toFixed(1) + " N"; }).join("、") : "暂无") + "。", "更完整的自由问答需要 API Key；点「🎬 传送带互动课」可以直接体验逐步动态讲解。"];
   return lines.join("\n");
 }
@@ -974,7 +975,7 @@ var TOOL_DEFS = [
   { type: "function", function: { name: "run_conveyor_phase", description: "在画布上动态演示传送带：phase=1 工件以 2.5 m/s² 加速 1.6 s 到 P₁；phase=2 与传送带一起以 8 m/s² 减速 0.2 s 到 B（若未在 P₁ 会自动准备）。画面实时运动并显示数据 HUD。", parameters: { type: "object", properties: { phase: { type: "integer", enum: [1, 2] }, speed: { type: "number", description: "播放倍速 0.1~4，默认 1" } }, required: ["phase"] } } },
   { type: "function", function: { name: "run_force_sweep", description: "重置为带卡住的最小拉力演示：工件静止在 A，紫色力矢量 F 的方向从沿斜面扫到接近垂直斜面，实时显示不同 β 所需的拉力大小，最后停在最小值 β≈40.9°、F≈113.4 N。", parameters: { type: "object", properties: { speed: { type: "number" } } } } },
   { type: "function", function: { name: "show", description: "在画布上显示/替换标注气泡和高亮，并可移动镜头。", parameters: { type: "object", properties: { clear: { type: "boolean" }, replace: { type: "boolean" }, annotations: { type: "array", items: { type: "object", properties: { bodyId: { type: "string" }, x: { type: "number" }, y: { type: "number" }, text: { type: "string" }, color: { type: "string" } }, required: ["text"] } }, highlights: { type: "array", items: { type: "object", properties: { bodyId: { type: "string" }, label: { type: "string" }, color: { type: "string" } }, required: ["bodyId"] } }, focus: { type: "object", properties: { bodyId: { type: "string" }, x: { type: "number" }, y: { type: "number" }, zoom: { type: "number" } } } } } } },
-  { type: "function", function: { name: "simulate", description: "对当前场景某物体施加恒力并推进仿真 ms 毫秒（画布可见播放），返回该物体最终运动学与位置。用于非传送带的其它场景。", parameters: { type: "object", properties: { bodyId: { type: "string" }, fx: { type: "number", description: "水平恒力 N，向右为正" }, fy: { type: "number", description: "竖直恒力 N，向上为正（世界坐标）" }, ms: { type: "number" }, speed: { type: "number" }, clearForce: { type: "boolean" } }, required: ["ms"] } } },
+  { type: "function", function: { name: "simulate", description: "对当前场景某物体施加恒力并推进仿真 ms 毫秒（画布可见播放），返回该物体最终运动学与位置。用于非传送带的其它场景。", parameters: { type: "object", properties: { bodyId: { type: "string" }, fx: { type: "number", description: "水平恒力 N，向右为正" }, fy: { type: "number", description: "竖直恒力 N，向上为正（例如想向上拉物体传正数）" }, ms: { type: "number", description: "仿真毫秒数，1~60000" }, speed: { type: "number" }, clearForce: { type: "boolean" } }, required: ["ms"] } } },
   { type: "function", function: { name: "load_preset", description: "加载内置物理教学预设场景（如 ramp、projectile、pendulum、atwood-g 等）。", parameters: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } } },
   { type: "function", function: { name: "load_template", description: "按参数加载题目模板（tpl-ramp、tpl-projectile、tpl-pendulum、tpl-curve）。", parameters: { type: "object", properties: { id: { type: "string" }, params: { type: "object" } }, required: ["id"] } } },
   { type: "function", function: { name: "get_state", description: "读取当前画布物体、速度、加速度与课程状态。", parameters: { type: "object", properties: {} } } },
@@ -1035,8 +1036,9 @@ async function executeApiTool(name, args, epoch) {
   if (name === "simulate") {
     var b = findBody(args.bodyId || ""); if (!b) return { error: "未找到物体: " + args.bodyId };
     p.setPaused(true);
-    if (args.fx != null || args.fy != null) p.applyForce(b.id, Number(args.fx) || 0, Number(args.fy) || 0);
-    var n = Math.max(1, Math.round((Number(args.ms) || 1000) / STEP)), speed = clamp(Number(args.speed) || 1, 0.1, 4);
+    // facade.applyForce 使用 Matter 世界坐标（y 向下），本工具 schema 的 fy 约定向上为正，故取反转换
+    if (args.fx != null || args.fy != null) p.applyForce(b.id, Number(args.fx) || 0, -(Number(args.fy) || 0));
+    var msRaw = Number(args.ms) || 1000, n = clamp(Math.round(msRaw / STEP), 1, 3600), speed = clamp(Number(args.speed) || 1, 0.1, 4);
     var wasAnim = AL.animating; AL.animating = true; refreshComposer(); setQuick([stopChip()]); setStatus("正在演示仿真…");
     try {
       var res = await animateTicks(n, speed, function (done) { var kk = compactKin(b); hud = { title: "仿真 · " + (args.label || b.label || "物体"), lines: ["t = " + (done / 60).toFixed(2) + " s", "v = " + kk.speed.toFixed(2) + " m/s", "a = " + kk.aMag.toFixed(2) + " m/s²"] }; }, epoch);

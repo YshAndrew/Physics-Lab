@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.32.0 (2026-12-27)
+
+- **理想虚拟绳修复“单摆只落一半、摆不回来”**：两端为外部刚体的理想虚拟绳改为直接对两端锚点解算单边不可伸长约束（PBD 位置投影 + 步前位置回算速度），不再由内部轻链节位置放样拖垮端点动力学，也不再拿相邻链节方向清理端点绝对速度。固定点单摆 10s 轨迹与同参数 Matter `rod` 摆幅、周期及每秒位置一致（x 范围 -145.1~150px，旧版卡在 +2.5~150px）。
+- **实体绳修复持续拉伸/发散大 bug**：`mode:"solid"` 改用 Matter 原生非零刚度链式约束，退出步后运动学强搬；链节采用专用碰撞类别 `0x40000000` 并按状态引用保护端锚体 `mask`，杜绝链节撞自己两端箱体形成“碰撞排斥—强拉穿透”棘轮能量泵（旧版地面两箱 200px 绳 10s 被撑到 729px 且继续涨；现 10s 稳定在约 197~200px）。切回 `virtual` 自动恢复原 `mask`。`clampRopeFloor` 只作用于虚拟链节，实体链节交给接触与 CCD。
+- **绳组连通与张力统一**：新增按关节连通图排序的有序链（`orderedRopeChain`），剪断/断裂/读档后段长、关节归属、拖拽投影与 `ropeTensions` 横截面累加均按有序链计算；`setRopeTuning` 根据 virtual/solid 模式正确切换 ideal 标志。
+- **世界锚定约束（`bodyA` 或 `bodyB` 为 `null`）全链路支持**：`anchorWorld` 空体安全返回世界点；修复弹簧 `applyCustomForces` 步进崩溃与阻尼速度计算、`analyzeForces` 漏算固定锚弹簧力、画布 `drawConstraints` 跳过绘制、`deserializeScene` 丢弃 null 端约束的问题。
+- **序列化索引与摩擦存档修复**：`deserializeScene` 用原始下标映射 `srcMap` 解析约束和滑轮，引用了被过滤非法坐标体的约束直接跳过而不误接成世界锚；`serializeScene` 过滤引用悬空约束/滑轮并新增 `ideal` 标记。光滑屏蔽时 `bodies[].friction` 写当前真实值（0），未屏蔽原摩擦另存可选 `frictionBase/frictionStaticBase`，读档后再关闭光滑可正确恢复原摩擦。
+- **静态摩擦参数回写与预设几何修正**：底层 `createRampBody` 与 `ground()` 创建后回写 `friction`/`frictionStatic`，不再残留 `setStatic` 强写的 `1`；`ramp-pulley`、`ramp-pulley-eq` 预设把滑轮沿斜面外移抬高、悬挂块移至无重叠位置并增大自由行程（旧布置悬挂块出生时嵌入斜面侧壁约 8.4px，滑块上滑约 40 步撞滑轮）。
+- **MCP 状态一致与预算门禁**：headless 步进传入 `frictionless` 并复用引擎 `setFrictionless`（关闭时 `delete _fric`）；`frictionless` 与 `airDrag` 作为有状态环境开关跨预设/模板在 headless 和页面桥同口径保持（`load_scene` 按 `scene.extra` 恢复）；空气阻力 `perMass` 默认 `true` 与网页一致，`set_air_drag` 支持显式 `perMass`，`step/query_forces/mcp-bridge` 共用同一 `dragK` 口径；`step/run/advance` 单次限制 1~3600 步或 1~60000 ms，超限明确报错而非卡死。
+- **AI 与教学批改**：`agent-lab` `simulate` 工具 `fy` 明确“向上为正”并在传给 facade `applyForce` 时换算为 Matter y 向下负值，步数加 1~3600 上限；本地离线场景讲解读取真实空气阻力配置而不再写死 `dragOn:false`；`matchForces` 修复 `dirHit` 死分支，一对一消耗真值并返回 `wrong`（`kind: magnitude|direction|both`），不再把大小画错同时报成“缺 N + 多 N”，面板与本地 AI 纠错给出具体数值/角度建议。
+- **引擎单例与管线唯一化**：UMD 与 `physics-engine.mjs` 通过 `Symbol.for('physics-lab-engine@1.0.1')` 共享同版本实例，修复先 `<script>` 后 `import()` 导致 `_pulleys`/绳序列号分裂成双实例的问题；`lab-core` 扫描 `scanStep` 改为调用 `PE.stepSimulation`。清理 `physics-engine.js` / `lab-core.js` 头部分节乱码注释。
+- **自动化测试与 CI**：新增 `scripts/run-node-tests.mjs` 自动发现全部 `tests/*.test.mjs`（当前 **39 套件**，新增 `tests/contracts-3-32.test.mjs` 10 组）；新增零 npm 依赖浏览器 CDP 脚本 `scripts/run-browser-tests.mjs`（`npm run test:browser`，selftest 从 54 增至 **58 条**）；GitHub Actions 增加 PR 触发与浏览器回归门禁（PR 不部署 Pages）。
+
 ## 3.31.2 (2026-12-18)
 
 - 补偿高速物体穿越薄墙、地面、斜面与相向运动物体；摇杆和数字输入唤醒物体并投影约束。小地图跳转遵守地面和受限视野。

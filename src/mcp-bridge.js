@@ -502,7 +502,11 @@
       case 'load_preset': {
         if (!L.PRESETS.some(function (x) { return x.id === a.id; })) throw new Error('未知预设: ' + a.id);
         clearOverlays(); resetExplain();
+        var beforeExP = (p.getScene() && p.getScene().extra) || {};
         p.loadPreset(a.id);
+        // MCP 环境开关跨预设持续生效（与 headless 一致）
+        if (beforeExP.frictionless != null) p.setFrictionless(!!beforeExP.frictionless);
+        if (beforeExP.airDrag && beforeExP.airDrag.on) p.setAirDrag(true, beforeExP.airDrag.k, beforeExP.airDrag.model, beforeExP.airDrag.perMass);
         p.setPaused(true);
         return p.getScene();
       }
@@ -515,7 +519,10 @@
           params[x.key] = L.clamp(L.num(v, x.def), x.min != null ? x.min : -Infinity, x.max != null ? x.max : Infinity);
         });
         clearOverlays(); resetExplain();
+        var beforeExT = (p.getScene() && p.getScene().extra) || {};
         p.loadTemplate(a.id, params);
+        if (beforeExT.frictionless != null) p.setFrictionless(!!beforeExT.frictionless);
+        if (beforeExT.airDrag && beforeExT.airDrag.on) p.setAirDrag(true, beforeExT.airDrag.k, beforeExT.airDrag.model, beforeExT.airDrag.perMass);
         p.setPaused(true);
         return { scene: p.getScene(), problem: t.problem(params), steps: t.steps(params) };
       }
@@ -531,14 +538,14 @@
         var b = findBodyStrict(a.bodyId);
         var ex = extraOf(); var ad = ex.airDrag || { on: false, k: 0.5, model: 'linear' };
         var eng = p.engine();
-        return L.analyzeForces(eng, b, { g: eng.gravity.y * L.G0, accel: b.plugin && b.plugin._accel, dragOn: !!ad.on, dragK: ad.k * b.mass, dragModel: ad.model });
+        return L.analyzeForces(eng, b, { g: eng.gravity.y * L.G0, accel: b.plugin && b.plugin._accel, dragOn: !!ad.on, dragK: ad.k * (ad.perMass === false ? 1 : b.mass), dragModel: ad.model });
       }
       case 'get_kinematics': return L.kinematics(findBodyStrict(a.bodyId));
       case 'apply_force': { var b2 = findBodyStrict(a.bodyId); p.applyForce(b2.id, a.fx || 0, a.fy || 0); return p.getScene(); }
       case 'set_velocity': { var b3 = findBodyStrict(a.bodyId); p.setVelocity(b3.id, a.vx || 0, a.vy || 0); return p.getScene(); }
       case 'step': await animateSteps(a.n || 60, a.speed); return p.getScene();
       case 'run': await animateSteps(Math.max(1, Math.round((a.ms || 1000) / (1000 / 60))), a.speed); return p.getScene();
-      case 'set_air_drag': { var r = p.setAirDrag(!!a.on, a.k != null ? a.k : 0.5, a.model === 'quadratic' ? 'quadratic' : 'linear'); return { airDrag: (r && r.airDrag) || p.getScene().extra.airDrag }; }
+      case 'set_air_drag': { var r = p.setAirDrag(!!a.on, a.k != null ? a.k : 0.5, a.model === 'quadratic' ? 'quadratic' : 'linear', a.perMass); return { airDrag: (r && r.airDrag) || p.getScene().extra.airDrag }; }
       case 'set_frictionless': { var f = p.setFrictionless(!!a.on); return { frictionless: f != null ? !!f : !!a.on }; }
       case 'relation_curve': {
         var c = L.relationCurve(a.id, a.params || {}, a.n || 120);

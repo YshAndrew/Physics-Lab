@@ -71,6 +71,11 @@ build_scene {bodies:[{type:"box",label:"板A",w:4,h:0.3,mass:2},
 
 **简化层小贴士**：`apply {ops:[…]}` 可一次给多个物体设恒力/初速度（不用多次调用）；`load` / `load_scene` 会恢复场景自带的 `gravity`（自定义 g 如 `build_scene {gravity:10}` 不再被重置为 9.81）；`inspect` 的 `vx/ax` 与 x 同向（向右为正），`vy/ay` 已翻成 y 向上为正（向下为负）；`teach` 的 `action.force` 的 `fx/fy` 同样 y 向上为正（服务端换算成 Matter y 向下后交给 teach_step）。
 
+**环境开关与预算（v3.32.0 起，headless 与页面桥同口径）**：
+- `set_air_drag` 的 `perMass` 默认 `true`（与网页一致：`F_drag = -k·m·v`，二次模型 `-k·m·|v|·v`；传 `perMass:false` 则 `F=-k·v`），`inspect` / `query_forces` 与步进施力公式完全一致。`apply {ideal:{airDrag:{on,k,model,perMass}}}` 同样支持。
+- `set_frictionless` 与 `set_air_drag` 是**有状态环境开关**：跨 `load_preset` / `load_template` 持续生效并作用于新场景所有刚体（`get_scene` 中 `friction` 为当前真实摩擦，关闭后恢复 `frictionBase`/原值）；`load_scene` 按场景自带 `scene.extra` 覆盖这两项环境状态。
+- `step` / `run` / `advance` 单次预算上限：**1~3600 物理步**或 **1~60000 ms**，超出范围返回明确 `isError` 错误而非同步卡死，长过程请分批推进。
+
 ## 完整工具清单（40 个 = 简化层 11 + 原有 29，均可用）
 
 - 场景：`list_presets / load_preset / list_templates / load_template / get_scene / export_scene / load_scene`

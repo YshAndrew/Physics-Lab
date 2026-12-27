@@ -1,12 +1,11 @@
 /* ============================================================
- * Physics Lab ? lab-core.js??? / ????
- * ?????????? physics-engine/physics-engine.js?
- *   ??? / ?? / ?? / ???? / ???? / CCD / ??? /
- *   ?? / ?? / ??? / ?????? / PhysicsWorld?
- * ?????????? PRESETS????? TEMPLATES??????
- *   ?????????????????????????????
- * ???: ? <script src="physics-engine/physics-engine.js">?? lab-core.js ? window.LabCore
- * Node:   require('./lab-core.js') ???? ./physics-engine/physics-engine.js
+ * Physics Lab · lab-core.js 教学与扩展层
+ * 委托 physics-engine/physics-engine.js 完成核心物理
+ * （单位 / 几何 / 受力 / 绳滑轮 / 曲面 / CCD / 序列化 / PhysicsWorld）。
+ * 本层保留教学 PRESETS、参数化 TEMPLATES、关系曲线、仿真扫描、
+ * 受力匹配、撤销栈、事件总线与扩展注册接口。
+ * 浏览器: 先加载 <script src="physics-engine/physics-engine.js">，再加载本文件得到 window.LabCore。
+ * Node:   require('./lab-core.js') 自动 require ./physics-engine/physics-engine.js。
  * ============================================================ */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./physics-engine/physics-engine.js'));
@@ -14,9 +13,9 @@
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this), function (PE) {
   'use strict';
 
-  if (!PE) throw new Error('lab-core: ?? PhysicsEngine????? physics-engine/physics-engine.js');
+  if (!PE) throw new Error('lab-core: 缺少 PhysicsEngine，请先加载 physics-engine/physics-engine.js');
 
-  /* ---------------- ?????physics-engine? ---------------- */
+  /* ---------------- 透传 physics-engine 核心 API ---------------- */
   const {
     G0, PX_PER_M, VEL_TO_MS, IMPULSE_TO_N, FORCE_TO_MATTER, SPRING_K_TO_MATTER,
     clamp, num, polygonCentroid, rampVertices, createRampBody, anchorWorld,
@@ -62,9 +61,12 @@
 
   /* ---------------- 教学场景预设 ---------------- */
   function ground(Matter, w) {
-    return Matter.Bodies.rectangle(0, 400, w || 1000000, 40, { // M42 无限地面：真宽固定静态体（1e6 px≈10km，broadphase 实测 60fps）
-      isStatic: true, friction: 0.5, restitution: 0, label: 'ground',
+    const g = Matter.Bodies.rectangle(0, 400, w || 1000000, 40, { // M42 无限地面：真宽固定静态体（1e6 px≈10km）
+      isStatic: true, friction: 0.5, frictionStatic: 0.5, restitution: 0, label: 'ground',
     });
+    // Matter setStatic 会把 friction 强写为 1，创建后显式回写设计值
+    g.friction = 0.5; g.frictionStatic = 0.5;
+    return g;
   }
   function ball(Matter, x, y, r, opts) {
     return Matter.Bodies.circle(x, y, r, Object.assign({
@@ -228,8 +230,9 @@
         const ramp = createRampBody(Matter, 0, 200, w, h, true, { friction: 0, frictionStatic: 0 });
         const bx = -60 + Math.sin(th) * 14, by = 200 + Math.tan(th) * -60 - Math.cos(th) * 14;
         const block = setMass(Matter, box(Matter, bx, by, 60, 24, { friction: 0, frictionStatic: 0, angle: th, label: 'm=1kg' }), 1);
-        const pul = Matter.Bodies.circle(bx - Math.cos(th) * 160, by - Math.sin(th) * 160, 24, { isStatic: true, label: 'pulley', friction: 0.02 });
-        const m2 = setMass(Matter, box(Matter, pul.position.x, 170, 40, 40, { friction: 0.1, label: 'm=2kg' }), 2);
+        // 滑轮沿斜面方向外移抬高：悬挂块不接触斜面侧面，斜面块上滑在测量窗口内不撞滑轮
+        const pul = Matter.Bodies.circle(bx - Math.cos(th) * 240, by - Math.sin(th) * 240, 24, { isStatic: true, label: 'pulley', friction: 0.02 });
+        const m2 = setMass(Matter, box(Matter, pul.position.x, 120, 40, 40, { friction: 0.1, label: 'm=2kg' }), 2);
         Matter.Composite.add(engine.world, [g, ramp, block, pul, m2]);
         makePulley(Matter, engine, pul, block, m2, { tA: { x: -Math.cos(th), y: -Math.sin(th) }, tB: { x: 0, y: -1 } });
       },
@@ -253,8 +256,8 @@
         const ramp = createRampBody(Matter, 0, 200, w, h, true, { friction: 0, frictionStatic: 0 });
         const bx = -60 + Math.sin(th) * 12.5, by = 200 + Math.tan(th) * -60 - Math.cos(th) * 12.5;
         const block = setMass(Matter, box(Matter, bx, by, 60, 24, { friction: 0, frictionStatic: 0, angle: th, label: 'm=2kg' }), 2);
-        const pul = Matter.Bodies.circle(bx - Math.cos(th) * 160, by - Math.sin(th) * 160, 24, { isStatic: true, label: 'pulley', friction: 0.02 });
-        const m2 = setMass(Matter, box(Matter, pul.position.x, 170, 40, 40, { friction: 0.1, label: 'm=1kg' }), 1);
+        const pul = Matter.Bodies.circle(bx - Math.cos(th) * 240, by - Math.sin(th) * 240, 24, { isStatic: true, label: 'pulley', friction: 0.02 });
+        const m2 = setMass(Matter, box(Matter, pul.position.x, 120, 40, 40, { friction: 0.1, label: 'm=1kg' }), 1);
         Matter.Composite.add(engine.world, [g, ramp, block, pul, m2]);
         makePulley(Matter, engine, pul, block, m2, { tA: { x: -Math.cos(th), y: -Math.sin(th) }, tB: { x: 0, y: -1 } });
       },
@@ -275,32 +278,53 @@
     const mag = Math.hypot(sx, sy);
     return { sumFx: sx, sumFy: sy, mag, balanced: mag <= (tol == null ? 0.5 : tol) };
   }
-  // 学生手动受力 vs 真实受力：按方向+大小匹配，返回 缺/多/错
+  // 学生手动受力 vs 真实受力：一对一匹配，区分 正确 ok / 缺力 missing / 多余 extra / 画错 wrong（大小或方向不符）
   function matchForces(student, truth, angTol, magTol) {
     angTol = angTol == null ? 20 : angTol; magTol = magTol == null ? 0.2 : magTol;
-    const used = new Set(); const wrong = []; const ok = [];
-    (student || []).forEach(s => {
+    student = Array.isArray(student) ? student : [];
+    truth = Array.isArray(truth) ? truth : [];
+    const used = new Set(), usedS = new Set(), ok = [], wrong = [], extra = [];
+    const angleBetween = (a, b) => {
+      const sa = Math.hypot(a.fx, a.fy), sb = Math.hypot(b.fx, b.fy);
+      if (sa < 1e-6 || sb < 1e-6) return 180;
+      return Math.acos(clamp((a.fx * b.fx + a.fy * b.fy) / (sa * sb), -1, 1)) * 180 / Math.PI;
+    };
+    student.forEach((s, si) => {
       const sm = Math.hypot(s.fx, s.fy);
       let best = -1, bestScore = Infinity;
-      (truth || []).forEach((t, i) => {
+      truth.forEach((t, i) => {
         if (used.has(i)) return;
         const tm = Math.hypot(t.fx, t.fy);
         if (sm < 1e-6 || tm < 1e-6) return;
-        const cos = (s.fx * t.fx + s.fy * t.fy) / (sm * tm);
-        const ang = Math.acos(clamp(cos, -1, 1)) * 180 / Math.PI;
-        const rel = Math.abs(sm - tm) / tm;
+        const ang = angleBetween(s, t), rel = Math.abs(sm - tm) / tm;
         if (ang <= angTol && rel <= magTol) { const score = ang + rel * 100; if (score < bestScore) { bestScore = score; best = i; } }
       });
-      if (best >= 0) { used.add(best); ok.push({ student: s, truth: truth[best] }); }
-      else {
-        // 方向对但大小错 → wrong；否则 extra
-        const dirHit = (truth || []).some((t, i) => !used.has(i) && Math.hypot(t.fx, t.fy) > 1e-6 &&
-          Math.acos(clamp((s.fx * t.fx + s.fy * t.fy) / (sm * Math.hypot(t.fx, t.fy) || 1), -1, 1)) * 180 / Math.PI <= angTol);
-        if (dirHit) wrong.push(s); else wrong.push(s);
-      }
+      if (best >= 0) { used.add(best); usedS.add(si); ok.push({ student: s, truth: truth[best] }); }
     });
-    const missing = (truth || []).filter((t, i) => !used.has(i) && Math.hypot(t.fx, t.fy) > 0.5);
-    return { ok, missing, extra: wrong, correct: missing.length === 0 && wrong.length === 0 };
+    // 未精确匹配的力：若对应某个未用真值（方向接近或标签一致且不过于反向），归入 wrong 并消耗该真值，避免同时报“缺 N”和“多 N”。
+    student.forEach((s, si) => {
+      if (usedS.has(si)) return;
+      const sm = Math.hypot(s.fx, s.fy);
+      let best = -1, bestScore = Infinity;
+      truth.forEach((t, i) => {
+        if (used.has(i)) return;
+        const tm = Math.hypot(t.fx, t.fy);
+        if (sm < 1e-6 || tm < 1e-6) return;
+        const ang = angleBetween(s, t), rel = Math.abs(sm - tm) / tm;
+        const sameLabel = s.label && t.label && s.label === t.label;
+        if (ang > Math.max(30, angTol * 1.5) && !(sameLabel && ang <= 90)) return;
+        const score = ang + rel * 30 - (sameLabel ? 15 : 0);
+        if (score < bestScore) { bestScore = score; best = i; }
+      });
+      if (best < 0) { extra.push(s); return; }
+      used.add(best);
+      const t = truth[best], tm = Math.hypot(t.fx, t.fy);
+      const ang = angleBetween(s, t), rel = tm > 1e-6 ? Math.abs(sm - tm) / tm : 0;
+      const kind = ang > angTol && rel > magTol ? 'both' : (ang > angTol ? 'direction' : 'magnitude');
+      wrong.push({ student: s, truth: t, label: s.label || t.label, angleDeg: ang, relError: rel, kind });
+    });
+    const missing = truth.filter((t, i) => !used.has(i) && Math.hypot(t.fx, t.fy) > 0.5);
+    return { ok, missing, extra, wrong, correct: missing.length === 0 && extra.length === 0 && wrong.length === 0 };
   }
 
   /* ---------------- M2: 参数化题目模板 ---------------- */
@@ -569,14 +593,8 @@
     'proj-Hθ': { label: '斜抛：最大高度', domain: { min: 15, max: 85 }, defaultSamples: 9 },
   };
   function scanStep(Matter, engine) {
-    applyCustomForces(Matter, engine, { dragOn: false });
-    const prev = captureMotion(Matter, engine);
-    Matter.Engine.update(engine, 1000 / 60);
-    enforceRopes(Matter, engine);
-    solvePulleys(Matter, engine, 1 / 60);
-    preventTunneling(Matter, engine, prev);
-    trackAccel(Matter, engine, 1 / 60);
-    checkRopeBreak(Matter, engine);
+    // 与页面、MCP、PhysicsWorld 共用唯一物理步进管线（扫描工况固定关空气阻力）
+    PE.stepSimulation(Matter, engine, { dt: 1000 / 60, airDrag: { on: false }, snapshot: false });
   }
   function scanNewton2(Matter, relationId, x, params) {
     const engine = Matter.Engine.create(); engine.gravity.y = 0;
@@ -756,7 +774,7 @@
   }
 
   return {
-    // ?????????? LabCore ?????
+    // LabCore 教学/扩展层公共导出（核心物理委托上方 PE）
     G0, PX_PER_M, VEL_TO_MS, IMPULSE_TO_N, FORCE_TO_MATTER, SPRING_K_TO_MATTER,
     clampInfiniteCam, screenWallSpecs, boxedBounds,
     clamp, num, polygonCentroid, rampVertices, createRampBody, anchorWorld,

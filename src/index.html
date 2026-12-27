@@ -16,8 +16,8 @@
 <script src="theme.js?v=2"></script><!-- C 亮色主题：必须早于首帧渲染安装画布配色映射 -->
 <script src="report-html.js"></script>
 <script src="rope-render.js?v=3.31.2"></script>
-<script src="physics-engine/physics-engine.js?v=1.0.0"></script>
-<script src="lab-core.js?v=3.31.3"></script>
+<script src="physics-engine/physics-engine.js?v=1.0.1"></script>
+<script src="lab-core.js?v=3.32.0"></script>
 <script src="ai-coach.js?v=1"></script>
 <style>
 /* ============ 设计系统（自写 CSS，零外部依赖） ============ */
@@ -1271,8 +1271,12 @@ body.projection #data-panel .drow { font-size: 14px; padding: 5px 0; }
 (function () {
 'use strict';
 
-const APP_VERSION = '3.31.2';
+const APP_VERSION = '3.32.0';
 const APP_CHANGELOG = {
+  '3.32.0': {
+    label: 'v3.32.0 · 绳索动力学与物理契约修复',
+    detail: '• 修理想绳单摆“只落一半、回不来”：虚拟理想绳两端锚点改为单边不可伸长约束，与原生杆单摆轨迹一致\n• 修实体绳自撞能量泵：solid 绳改用原生链式约束与专用碰撞类别，链节不再排斥自身两端锚体，切回虚拟自动恢复 mask\n• 修世界锚定弹簧（bodyA/bodyB=null）步进崩溃、箭头缺失与读档丢失；修复非法坐标过滤后约束/滑轮下标错位\n• 修斜面/地面静态 friction 被强写为 1，并优化斜面滑轮预设几何间距\n• 修 MCP frictionless 跨场景状态脱节、空气阻力 perMass 施力与读数不一致；修 AI simulate 的 fy 方向写反；受力批改区分大小错/方向偏/多余并给出具体修正',
+  },
   '3.31.2': {
     label: 'v3.31.2 · 高速防穿透、绳索与小地图修复',
     detail: '高速物体与摇杆连续顶墙增加碰撞检测；虚拟绳、暂停垂绳限制在地面上方；修复绳长、绳端拾取、存读及剪断。小地图不再跳入地下。修复保存反馈、导师重置与中断对话。',
@@ -1376,7 +1380,7 @@ const S = {
   showForces: true, showGrid: true, showTrails: false, showVectors: false,
   showLabels: false, throwRelease: true, guidesOff: false,
   // 空气阻力独立于"受力显示过滤"：默认关（理想化题目），可调系数与模型
-  airDrag: { on: false, k: 0.5, model: 'linear' },
+  airDrag: { on: false, k: 0.5, model: 'linear', perMass: true },
   frictionless: false, // 光滑理想化：所有接触摩擦置 0
   follow: false, // 镜头跟随锁定选中物体
   forceFilters: { gravity: true, normal: true, friction: true, tension: true, spring: true, airResistance: true, applied: true },
@@ -1479,8 +1483,8 @@ function init() {
   } catch (e) { console.warn('恢复场景失败，使用演示场景', e); }
   if (!restored) loadPreset('demo', true);
   else {
-    if (restoredData.extra && restoredData.extra.airDrag) { S.airDrag = { on: !!restoredData.extra.airDrag.on, k: LC.num(restoredData.extra.airDrag.k, 0.5), model: restoredData.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear' }; }
-    S.frictionless = !!(restoredData.extra && restoredData.extra.frictionless); $('sw-frictionless').setAttribute('aria-checked', S.frictionless);
+    if (restoredData.extra && restoredData.extra.airDrag) { S.airDrag = { on: !!restoredData.extra.airDrag.on, k: LC.num(restoredData.extra.airDrag.k, 0.5), model: restoredData.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear', perMass: restoredData.extra.airDrag.perMass !== false }; }
+    setFrictionless(!!(restoredData.extra && restoredData.extra.frictionless));
     syncDragUI();
     S.sessionInitial = snapshot(); S.history.push(S.sessionInitial); frameScene(); toast('已恢复上次保存的场景', 'success');
   }
@@ -1703,17 +1707,14 @@ function setFollow(on) {
 // 光滑理想化：批量置零/恢复摩擦（原值存 plugin._fric）
 function setFrictionless(on) {
   S.frictionless = !!on;
-  window.Matter.Composite.allBodies(S.engine.world).forEach(b => {
-    b.plugin = b.plugin || {};
-    if (S.frictionless) {
-      if (!b.plugin._fric) b.plugin._fric = { f: b.friction, fs: b.frictionStatic };
-      b.friction = 0; b.frictionStatic = 0;
-    } else if (b.plugin._fric) {
-      b.friction = b.plugin._fric.f; b.frictionStatic = b.plugin._fric.fs; delete b.plugin._fric;
-    }
-  });
+  // 与 deserialize / MCP 共用引擎统一实现：关闭时恢复原摩擦并清理 _fric
+  window.PhysicsEngine.setFrictionless(window.Matter, S.engine, S.frictionless);
   $('sw-frictionless').setAttribute('aria-checked', S.frictionless);
   scheduleAutosave();
+}
+function dragKFor(b, ad) {
+  ad = ad || { k: 0 };
+  return (ad.k || 0) * (ad.perMass === false ? 1 : (b ? b.mass : 1));
 }
 
 /* ---------------- 拾取 ---------------- */
@@ -2452,7 +2453,7 @@ function resizeBody(body, dims, ropts) {
 
 /* ---------------- 历史 / 持久化 ---------------- */
 function snapshot() {
-  return LC.serializeScene(S.engine, { timeScale: S.timeScale, running: S.running, airDrag: { ...S.airDrag }, frictionless: S.frictionless, knownLabels: S.knownLabels, activeTemplate: S.activeTemplate, forceMode: S.forceMode });
+  return LC.serializeScene(S.engine, { timeScale: S.timeScale, running: S.running, airDrag: { ...S.airDrag, perMass: S.airDrag.perMass !== false }, frictionless: S.frictionless, knownLabels: S.knownLabels, activeTemplate: S.activeTemplate, forceMode: S.forceMode });
 }
 function pushHistory() {
   S.history.push(snapshot());
@@ -2473,8 +2474,8 @@ function restoreSnapshot(data) {
     $('timescale-slider').value = S.timeScale;
     $('timescale-val').textContent = S.timeScale.toFixed(1) + 'x';
   }
-  if (data.extra && data.extra.airDrag) { S.airDrag = { on: !!data.extra.airDrag.on, k: LC.num(data.extra.airDrag.k, 0.5), model: data.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear' }; syncDragUI(); }
-  S.frictionless = !!(data.extra && data.extra.frictionless); $('sw-frictionless').setAttribute('aria-checked', S.frictionless);
+  if (data.extra && data.extra.airDrag) { S.airDrag = { on: !!data.extra.airDrag.on, k: LC.num(data.extra.airDrag.k, 0.5), model: data.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear', perMass: data.extra.airDrag.perMass !== false }; syncDragUI(); }
+  setFrictionless(!!(data.extra && data.extra.frictionless));
   S.knownLabels = (data.extra && data.extra.knownLabels) || [];
   S.activeTemplate = (data.extra && data.extra.activeTemplate) || null;
   S.forceMode = (data.extra && data.extra.forceMode) || 'sim';
@@ -3535,21 +3536,29 @@ function renderManualList() {
   });
   if (!fs.length) list.innerHTML = '<span style="font-size:11px;color:hsl(215 15% 55%);">（尚未画力）</span>';
 }
+function matchForceIssuesText(res, withValues) {
+  const parts = [];
+  if (res.missing && res.missing.length) parts.push('缺少：' + res.missing.map(f => f.label + (withValues ? '(' + f.mag.toFixed(1) + 'N)' : '')).join('、'));
+  if (res.wrong && res.wrong.length) parts.push('需修正：' + res.wrong.map(w => {
+    const name = w.label || (w.truth && w.truth.label) || '?';
+    const sm = Math.hypot(w.student.fx, w.student.fy), tm = w.truth ? (w.truth.mag != null ? w.truth.mag : Math.hypot(w.truth.fx, w.truth.fy)) : 0;
+    if (w.kind === 'magnitude') return `${name} 大小应为≈${tm.toFixed(1)}N（你画 ${sm.toFixed(1)}N）`;
+    if (w.kind === 'direction') return `${name} 方向偏约 ${w.angleDeg.toFixed(0)}°`;
+    return `${name} 方向偏约 ${w.angleDeg.toFixed(0)}°、大小应≈${tm.toFixed(1)}N`;
+  }).join('；'));
+  if (res.extra && res.extra.length) parts.push('多余：' + res.extra.map(f => f.label).join('、'));
+  return parts.join('；');
+}
 function manualCheck() {
   const b = S.selected; if (!b) return;
   const student = (b.plugin && b.plugin.manualForces) || [];
   const g = S.engine.gravity.y * LC.G0;
-  const truth = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * b.mass, dragModel: S.airDrag.model }).filter(f => f.mag > 0.5);
+  const truth = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: dragKFor(b, S.airDrag), dragModel: S.airDrag.model }).filter(f => f.mag > 0.5);
   const res = LC.matchForces(student, truth);
   const bal = LC.balanceOf(student);
   let msg;
   if (res.correct) msg = '✓ 受力图正确（与真实受力一致）。';
-  else {
-    const parts = [];
-    if (res.missing.length) parts.push('缺少：' + res.missing.map(f => f.label).join('、'));
-    if (res.extra.length) parts.push('多余/大小方向不符：' + res.extra.length + ' 个');
-    msg = '✗ ' + parts.join('；') + '。';
-  }
+  else msg = '✗ ' + (matchForceIssuesText(res, false) || '请调整力的大小或方向') + '。';
   msg += ' ΣF=' + bal.mag.toFixed(1) + ' N → ' + (bal.balanced ? '平衡' : '不平衡') + '。';
   $('manual-feedback').textContent = msg;
   $('manual-feedback').style.color = res.correct ? 'hsl(140 70% 60%)' : 'hsl(45 90% 65%)';
@@ -3645,7 +3654,7 @@ function aiContext() {
     bodies: sc.bodies.map(b => ({ label: b.label, x: +(b.x / LC.PX_PER_M).toFixed(2), y: +(b.y / LC.PX_PER_M).toFixed(2), static: b.isStatic })),
     selected: sel ? {
       label: sel.label, kinematics: LC.kinematics(sel),
-      forces: LC.analyzeForces(S.engine, sel, { g, accel: sel.plugin && sel.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * sel.mass, dragModel: S.airDrag.model }).map(f => ({ label: f.label, mag: +f.mag.toFixed(2) })),
+      forces: LC.analyzeForces(S.engine, sel, { g, accel: sel.plugin && sel.plugin._accel, dragOn: S.airDrag.on, dragK: dragKFor(sel, S.airDrag), dragModel: S.airDrag.model }).map(f => ({ label: f.label, mag: +f.mag.toFixed(2) })),
     } : null,
     airDrag: S.airDrag, frictionless: S.frictionless,
     constraints: (sc.constraints || []).map(c => ({ label: c.label, type: c.type, length: c.length, stiffness: c.stiffness })),
@@ -3678,7 +3687,7 @@ function aiQuickKind(q) {
 }
 function aiQuickFallback(kind, sel, tpl) {
   const g = S.engine.gravity.y * LC.G0;
-  const opts = { g, accel: sel && sel.plugin && sel.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * (sel ? sel.mass : 1), dragModel: S.airDrag.model };
+  const opts = { g, accel: sel && sel.plugin && sel.plugin._accel, dragOn: S.airDrag.on, dragK: dragKFor(sel, S.airDrag), dragModel: S.airDrag.model };
   if (kind === 'explain' && window.AICoach) {
     const id = (S.activeTemplate && S.activeTemplate.id) || S.lastPreset || 'demo';
     const sc = window.AICoach.script(id);
@@ -3691,10 +3700,7 @@ function aiQuickFallback(kind, sel, tpl) {
     const truth = LC.analyzeForces(S.engine, sel, opts).filter(f => f.mag > 0.5);
     const res = LC.matchForces(student, truth);
     if (res.correct) return '✓ 受力图正确：' + student.map(f => f.label).join('、') + ' 与真实受力一致。保持！';
-    const parts = [];
-    if (res.missing.length) parts.push('遗漏：' + res.missing.map(f => f.label + '(' + f.mag.toFixed(1) + 'N)').join('、'));
-    if (res.extra.length) parts.push('多余或大小/方向不符：' + res.extra.map(f => f.label).join('、'));
-    return '✗ ' + parts.join('；') + '。建议：先画重力，再按接触逐个补支持力/摩擦力/张力，最后用 ΣF=ma 自检方向。';
+    return '✗ ' + (matchForceIssuesText(res, true) || '请调整力的大小或方向') + '。建议：先画重力，再按接触逐个补支持力/摩擦力/张力，最后用 ΣF=ma 自检方向。';
   }
   if (kind === 'quiz') {
     const bank = {
@@ -3935,7 +3941,7 @@ function aiFallback(level, question) {
   } else if (sel) {
     const k = LC.kinematics(sel);
     const g = S.engine.gravity.y * LC.G0;
-    const fs = LC.analyzeForces(S.engine, sel, { g, accel: sel.plugin && sel.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * sel.mass, dragModel: S.airDrag.model });
+    const fs = LC.analyzeForces(S.engine, sel, { g, accel: sel.plugin && sel.plugin._accel, dragOn: S.airDrag.on, dragK: dragKFor(sel, S.airDrag), dragModel: S.airDrag.model });
     const bal = LC.balanceOf(fs);
     if (level === 1) lines.push('提示：观察 ' + sel.label + ' 的合力方向与加速度方向是否一致？当前 v=' + k.speed.toFixed(2) + ' m/s、a=' + k.aMag.toFixed(2) + ' m/s²。');
     else if (level === 2) lines.push('思路：受力=' + fs.map(f => f.label + ' ' + f.mag.toFixed(1) + 'N').join('、') + '；ΣF=' + bal.mag.toFixed(1) + 'N → ' + (bal.balanced ? '平衡' : '非平衡') + '。用 ΣF=ma 联系运动。');
@@ -4480,11 +4486,12 @@ function drawConstraints(ctx) {
     }
   });
   cons.forEach(c => {
-    if (!c.bodyA || !c.bodyB) return;
+    if (!c.bodyA && !c.bodyB) return;
     const crid = c.plugin && c.plugin.ropeId;
     if (crid && slackRendered.has(crid)) return; // 松弛曲线已整绳绘制
-    const p1 = LC.anchorWorld(interpBody(c.bodyA), c.pointA, c.angleA);
-    const p2 = LC.anchorWorld(interpBody(c.bodyB), c.pointB, c.angleB);
+    // bodyA 或 bodyB 为 null 时对应 point 为世界固定锚点
+    const p1 = c.bodyA ? LC.anchorWorld(interpBody(c.bodyA), c.pointA, c.angleA) : { x: (c.pointA && c.pointA.x) || 0, y: (c.pointA && c.pointA.y) || 0 };
+    const p2 = c.bodyB ? LC.anchorWorld(interpBody(c.bodyB), c.pointB, c.angleB) : { x: (c.pointB && c.pointB.x) || 0, y: (c.pointB && c.pointB.y) || 0 };
     ctx.save();
     if (c.label === 'spring') {
       ctx.strokeStyle = COLORS.spring; ctx.lineWidth = lw;
@@ -4827,7 +4834,7 @@ function renderMinimap() {
 function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function dispForces(b) {
   const g = S.engine.gravity.y * LC.G0;
-  const raw = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * b.mass, dragModel: S.airDrag.model });
+  const raw = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: dragKFor(b, S.airDrag), dragModel: S.airDrag.model });
   const pl = b.plugin || (b.plugin = {});
   const sm = pl._fSm || (pl._fSm = {});
   const cnt = {};
@@ -4995,7 +5002,7 @@ function updateDataPanel() {
   }
   const k = LC.kinematics(b);
   const g = S.engine.gravity.y * LC.G0;
-  const forces = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * b.mass, dragModel: S.airDrag.model });
+  const forces = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: dragKFor(b, S.airDrag), dragModel: S.airDrag.model });
   let fx = 0, fy = 0;
   forces.forEach(f => { fx += f.fx; fy += f.fy; });
   const pe = b.mass * g * h;
@@ -5100,7 +5107,7 @@ function plotSample() {
   const b = plotBody(); if (!b) return;
   if (!P.origin || P.origin.id !== b.id) { P.origin = { id: b.id, x: b.position.x, y: b.position.y }; P.buf.length = 0; }
   const g = S.engine.gravity.y * LC.G0;
-  const forces = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * b.mass, dragModel: S.airDrag.model });
+  const forces = LC.analyzeForces(S.engine, b, { g, accel: b.plugin && b.plugin._accel, dragOn: S.airDrag.on, dragK: dragKFor(b, S.airDrag), dragModel: S.airDrag.model });
   const ctx = { t: S.simTime, x0: P.origin.x, y0: P.origin.y, groundY: groundTop(), forces };
   const x = LC.sampleQuantity(P.x, b, ctx), y = LC.sampleQuantity(P.y, b, ctx);
   if (isFinite(x) && isFinite(y)) { P.buf.push({ x, y }); if (P.buf.length > P.max) P.buf.shift(); }
@@ -5214,7 +5221,7 @@ function sweepRunSimulation() {
   sweepResetSimulation();
   const id = ++P.simSeq, cur = LC.relationCurve(P.rel, P.params);
   P.simRunning = true; $('sweep-sim-status').textContent = '后台扫描准备中…'; sweepUpdateSimUI();
-  const worker = new Worker('sim-scan-worker.js?v=3.31.2'); P.simWorker = worker;
+  const worker = new Worker('sim-scan-worker.js?v=3.32.0'); P.simWorker = worker;
   worker.onmessage = e => {
     const d = e.data || {}; if (d.id !== id || id !== P.simSeq) return;
     if (d.type === 'progress') { $('sweep-sim-status').textContent = '后台扫描中 ' + d.done + '/' + d.total + '（可取消）'; return; }
@@ -5353,7 +5360,7 @@ function stepPhysics() {
   // 物理步进管线统一由抽离出的 physics-engine 提供（与 MCP / 扫描 / 跑酷复用同一套顺序）
   const res = window.PhysicsEngine.stepSimulation(window.Matter, S.engine, {
     dt: FIXED_DT,
-    airDrag: { on: S.airDrag.on, k: S.airDrag.k, perMass: true, model: S.airDrag.model },
+    airDrag: { on: S.airDrag.on, k: S.airDrag.k, perMass: S.airDrag.perMass !== false, model: S.airDrag.model },
     bounds: S.viewMode === 'boxed' && S.boxedRect ? S.boxedRect : null,
     boundsRest: 0.6,
   });
@@ -5585,7 +5592,7 @@ function buildReport() {
   lines.push('物体数：' + sc.bodies.length);
   if (sel) {
     const k = LC.kinematics(sel);
-    const fs = LC.analyzeForces(S.engine, sel, { g, accel: sel.plugin && sel.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * sel.mass, dragModel: S.airDrag.model });
+    const fs = LC.analyzeForces(S.engine, sel, { g, accel: sel.plugin && sel.plugin._accel, dragOn: S.airDrag.on, dragK: dragKFor(sel, S.airDrag), dragModel: S.airDrag.model });
     const bal = LC.balanceOf(fs);
     lines.push('');
     lines.push('## 选中物体：' + sel.label);
@@ -5625,7 +5632,7 @@ function buildReport() {
       const ball = window.Matter.Composite.allBodies(S.engine.world).find(b => b.label === '曲面球');
       const segs0 = LC.curveParts(S.engine, curveIds[0]);
       if (ball && segs0.length) {
-        const fs = LC.analyzeForces(S.engine, ball, { g, accel: ball.plugin && ball.plugin._accel, dragOn: S.airDrag.on, dragK: S.airDrag.k * ball.mass, dragModel: S.airDrag.model });
+        const fs = LC.analyzeForces(S.engine, ball, { g, accel: ball.plugin && ball.plugin._accel, dragOn: S.airDrag.on, dragK: dragKFor(ball, S.airDrag), dragModel: S.airDrag.model });
         const N = fs.filter(f => f.type === 'normal').reduce((s2, f) => s2 + f.mag, 0);
         const k2 = LC.kinematics(ball); const rM = segs0[0].plugin.curve.r / LC.PX_PER_M;
         lines.push('- 向心校验：N=' + N.toFixed(2) + 'N、mg=' + (ball.mass * g).toFixed(2) + 'N、mv²/r=' + (ball.mass * k2.speed * k2.speed / rM).toFixed(2) + 'N（最低点应 N−mg≈mv²/r）');
@@ -5740,7 +5747,7 @@ window.PhysicsLab = {
   step: () => stepPhysics(),
   play: () => { if (!S.running) togglePlay(); },
   pause: () => { S._wasRunning = false; if (S.running) togglePlay(); },
-  setAirDrag: (on, k, model) => { S.airDrag.on = !!on; if (k != null) S.airDrag.k = k; if (model) S.airDrag.model = model === 'quadratic' ? 'quadratic' : 'linear'; syncDragUI(); return { airDrag: { ...S.airDrag } }; },
+  setAirDrag: (on, k, model, perMass) => { S.airDrag.on = !!on; if (k != null) S.airDrag.k = k; if (model) S.airDrag.model = model === 'quadratic' ? 'quadratic' : 'linear'; if (perMass != null) S.airDrag.perMass = !!perMass; syncDragUI(); return { airDrag: { ...S.airDrag } }; },
   setFrictionless: (on) => { setFrictionless(!!on); return S.frictionless; },
   toast: (msg, kind) => toast(msg, kind),
   setPaused: (paused) => { if (paused) S._wasRunning = false; const want = !paused; if (S.running !== want) togglePlay(); return !S.running; },
@@ -5780,8 +5787,8 @@ else boot();
 
 })();
 </script>
-<script src="mcp-bridge.js?v=9"></script>
-<script src="agent-lab.js?v=7"></script>
+<script src="mcp-bridge.js?v=10"></script>
+<script src="agent-lab.js?v=8"></script>
 <script src="quest.js?v=6"></script>
 </body>
 </html>

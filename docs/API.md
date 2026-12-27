@@ -72,7 +72,7 @@ LabCore.registerTemplate({
 | `deserialize(data)` | 恢复场景（压撤销栈） |
 | `exportScene()` | 导出 JSON 文件 |
 | `bodies()` / `byId(idOrLabel)` / `select(idOrBody)` | 物体查询/选中 |
-| `applyForce(id, fx, fy)` | 设恒力（N），触发 force:change |
+| `applyForce(id, fx, fy)` | 设恒力（N，**Matter 世界坐标：x 右、y 向下为正**），触发 force:change；向上力传负 fy。注意网页 AI 老师 `simulate` 工具的 fy 则是向上为正（内部已换算） |
 | `setVelocity(id, vx, vy)` | 设初速（m/s） |
 | `step()` / `play()` / `pause()` | 单步/播放/暂停 |
 | `openSweep()` / `openReport()` | 打开函数扫描/实验报告弹窗 |
@@ -82,9 +82,11 @@ LabCore.registerTemplate({
 
 ## 5. 场景 schema v2（序列化契约）
 
-`{ version:2, bodies:[{id,label,x,y,angle,vx,vy,av,isStatic,friction,…,manualForces, circle:{r}|polygon:{verts}|rect:{w,h}}], constraints:[…], extra:{timeScale,running,airDrag,frictionless,knownLabels,activeTemplate,forceMode} }`。
-- `body.id` 稳定，供 MCP/AI/插件引用。
-- 导入做校验（见 M5），非法字段丢弃不崩溃。
+`{ version:2, gravity, bodies:[{id,label,x,y,angle,vx,vy,av,isStatic,friction,frictionStatic,frictionBase?,kind:'circle'|'polygon'|'rect',r?|verts?|w?,h?,…,manualForces,ropeId?,rope?,curveId?,curve?}], constraints:[{label,bodyA,bodyB,pointA,pointB,length,stiffness,damping,k,c,ropeId?,ideal?}], pulleys:[{pulley,a,b,tA,tB}], extra:{timeScale,running,airDrag:{on,k,model,perMass},frictionless,knownLabels,activeTemplate,forceMode} }`。
+- **坐标与 ID 口径**：存档内 `x,y` 为 Matter 世界像素（y 向下），`vx,vy` 为 Matter 步速度；`body.id` 是当前引擎实例内的 **Matter 运行时数字 ID，读档/撤销/重建后会变化，不能跨读档当作稳定主键**。跨会话或插件持久引用请用 `label` 并处理重名，或使用 MCP 简化层的模糊 `body` 选择器。持久 `uid` 尚未引入 schema v2。
+- `constraints[].bodyA` / `bodyB` 为 `bodies` 下标，**显式 `null` 表示世界固定锚点（此时对应 `point` 即世界坐标）**；外部 JSON 中非 null 下标若指向被丢弃的非法坐标体，该约束会被跳过而不会误接成世界锚。两端均为 `null` 的约束无效。
+- **光滑开关存档**：`friction` 保存当前真实生效摩擦（光滑开启时为 0），被屏蔽的原摩擦存在可选 `frictionBase` / `frictionStaticBase`；`extra.frictionless=true` 时读档自动保持光滑并在关闭开关时恢复底摩擦。
+- `matchForces(student, truth, angTol?, magTol?)` 返回 `{ ok, missing, extra, wrong, correct }`：`missing` 仅含未匹配真值，`extra` 为多余学生力，`wrong` 为 `{student,truth,label,angleDeg,relError,kind:'magnitude'|'direction'|'both'}`（其对应真值已消耗，不会重复出现在 `missing`）。
 
 ## 6. 示例
 
@@ -114,7 +116,7 @@ const result = LabCore.simulateScan(Matter, 'n2-aF', { m: 2 }, {
 ```
 
 - 支持 `n2-aF / n2-am / ff-vt / ff-ht / ff-vh / ramp-aθ / pend-TL / proj-Rθ / proj-Hθ`；注册表给出各关系安全测量区间。
-- 每个样本创建并清理独立 Engine；步进顺序与 app/MCP 相同，绝不引用主页面场景。
+- 每个样本创建并清理独立 Engine；内部 `scanStep` 直接调用 `PhysicsEngine.stepSimulation`（与 app/MCP 同一函数），绝不引用主页面场景。
 - `ramp-aθ` 当前只接受 `μ=0`。`μ>0` 会明确抛出“静摩擦锁定”错误，不输出伪精确点；根治依赖约束-接触同环。
 - 浏览器 UI 由 `src/sim-scan-worker.js` 调用；自定义关系只有解析函数时不必强行加入扫描注册表。
 

@@ -1,11 +1,11 @@
 # Physics-Lab 开发指导
 
-> 读者：D（持 GPT Plus，负责 AI/MCP 与高难点）。主力代码 U 负责界面/物理/渲染。
-> 配套：`docs/HACKATHON_PLAN.md`（7 天排期）、`src/lab-core.js`（共享纯逻辑核心）、`tests/`（37 套件，`npm test`）+ `src/selftest.html`（浏览器 54 断言）。最新交接见 §53。
+> **当前维护模式（v3.32.0 起）**：**一人维护、MCP 优先（B → A，先做 AI Agent 可驱动物理平台，再服务课堂教学）**。不再受 `file://` 双击与零构建永久约束；物理目标要求覆盖摩擦连接体、大跨弧与重绳的定量化。外部引擎使用者自行接入，下文 §1–§53 中的 U/D/T/GPT Plus 三人分工仅为历史记录。
+> 配套：`src/physics-engine/`（独立物理核心）、`src/lab-core.js`（教学/扩展层）、`tests/*.test.mjs`（自动发现，当前 **39 套件**，`npm test`）+ `src/selftest.html`（浏览器 **58 断言**，`npm run test:browser`）。最新交接见 **§54**。
 > 难度标记：🔴 高（需攻坚/有坑） 🟡 中 🟢 低（常规）。
-> 当前冻结基线：v3.31.2。`sim-scan-worker.js` 后台扫描复用同一 core；`report-html.js`/`rope-render.js` 为零依赖辅助模块。改 `lab-core.js` 后必须 bump `index.html` 的 `?v=` 与 `APP_VERSION`。
-> **物理引擎已抽离**：核心物理（单位制/几何/受力/绳/滑轮/曲面/CCD/序列化/步进管线）在 `src/physics-engine/` 独立包中，可直接嫁接到其他 2D 跑酷/平台游戏（见 `src/physics-engine/README.md`）；`src/lab-core.js` 现为教学/扩展层并透传引擎核心；页面 `stepPhysics`、MCP `step`、扫描 Worker 统一走 `PhysicsEngine.stepSimulation`。
-> 仍留 D：约束-接触同环、动滑轮完整动力学、重绳/capstan/缠绕定量求解、任意曲线/曲面能量定量化。松弛垂坠仅显示层，不宣称解决重绳。
+> 当前基线：**v3.32.0**（引擎包 1.0.1）。改 `lab-core.js` 必须同步 bump `index.html` 与 `sim-scan-worker.js` 的 `?v=` 及 `APP_VERSION`（已有测试门禁）。
+> **步进管线唯一来源**：`PhysicsEngine.stepSimulation`（页面 `stepPhysics`、MCP `step`、`PhysicsWorld`、扫描 `simulateScan` 共用）。CI 在 PR 与推送均跑 Node + 浏览器 selftest，PR 不部署。
+> **仍未定量化（目标很高但 v3.32.0 未宣称完成）**：一般含摩擦连接体的约束-接触同环求解、动滑轮省力动力学、重绳质量分布/capstan/缠绕、大跨度三点弧与曲面精确能量守恒。v3.32.0 修的是实现 bug 与理想轻绳/实体链基本稳定性。
 
 ## 0. 共享底层契约（先读，所有模块都依赖）
 
@@ -1020,3 +1020,30 @@ theme-light.css 的选择器带 `html[data-theme="light"]` 前缀（scopeSel）�
 - 虚拟绳仍不碰普通障碍，但物理链节和暂停垂绳均受地面限制。剪断后首端可能就是链节，绘制和拾取按关节数插值。同绳端物体与链节重叠时优先端物体。张紧双动端虚拟轻绳按相对分离速度、逆质量投影，张力仍是估算，不是重绳或绕绳定量解。
 - 自测页加载脚本前隔离每个 iframe 的 localStorage/sessionStorage；请通过 HTTP 打开。新增小地图、失焦、摇杆持续顶墙、高速穿地、重叠拾取、整绳删除用例。手动保存成功发 `scene:save`，自动保存不发。
 - 导师 API 只提交完整轮次，保留最近两轮和更早四轮摘录。后台显式暂停取消回前台自动恢复；完整讲解暂停所有权、三点弧接触精度和讲解评测仍需单独验证。
+
+## 54. v3.32.0 物理契约与绳索动力学修复（2026-12-27，一人维护 / MCP 优先基线）
+
+### 54.1 已交付（勿重复修）
+| 项 | 根因与修法 | 位置与门禁 |
+|---|---|---|
+| **理想绳单摆只落一半不回来（大 bug）** | 旧 `enforceRopes` 把零刚度链节逐节强搬到折线上，并用相邻链节方向清端点“绝对速度”，把切向摆动速度当拉伸抹掉。改为两端为外部刚体时直接对两端锚点解单边距离约束 `d≤L0`：PBD 位置投影 + `stepSimulation` 传入步前位置表回算速度；内部链节沿线排布仅作显示/拾取。直接调低层 `enforceRopes`（无 `preStepPositions`）走相对径向速度投影兼容手动平移 | `physics-engine.js` `enforceRopes/projectUnilateralAnchor`；测试 `contracts-3-32` 与 selftest「V32 理想绳单摆回摆且不伸长」。实测与原生 `rod` 10s 每秒位置一致（minX≈-145px） |
+| **实体绳持续被撑长（大 bug）** | 默认 `stiffness:1` 时 solid 也走 `plugin.ideal` 强搬；链节与自身两端锚体（出生在箱体内部）碰撞，排斥后被拉回再穿透形成棘轮能量泵（200px 绳 10s 涨到 729px）。改 `ideal = mode==='virtual' && stiffness>=0.9`；solid 用原生链式约束；链节专用 `ROPE_SOLID_CATEGORY=0x40000000`（mask 全开，同绳靠负 group 不互撞），端锚体由 `refreshRopeEndpointMasks` 屏蔽该类别并按 `_ropeMaskSaved` 恢复 | `makeRope / setRopeTuning / rebuildRope / splitRopeAt / deserializeScene`；测试验证 10s 稳定在 ~197–200px、无端点碰撞对、切回 virtual 后 mask 恢复 |
+| 世界锚弹簧 `bodyA/bodyB=null` | 旧 `anchorWorld(null)` 崩溃、`applyCustomForces` 读 `.isStatic` 崩、`analyzeForces` 跳过、`drawConstraints` 不画、`deserializeScene` 丢约束。全部支持 null 端（世界坐标锚点），且区分“显式 null 世界锚”与“非 null 下标引用了被过滤非法体（直接丢弃该约束）” | `physics-engine.js`、`index.html`；测试含正反两向世界弹簧受力方向、往返存读、外部 NaN JSON 索引与滑轮 |
+| 静态摩擦强写 1 | `createRampBody` 与 `lab-core ground()` 补 `staticMu`/显式回写；`ramp-pulley`、`ramp-pulley-eq` 原几何有隐患（悬挂块嵌入斜面左侧立面 8.4px、滑轮距滑块仅 160px 致约 40 步相撞），将滑轮沿斜面外移至 240px、悬挂块移到 y=120，扩大测量窗口余量 | `physics-engine.js`、`lab-core.js`；m11 加速度实测 4.90、张力 9.81；m13 平衡保持 |
+| MCP frictionless / airDrag | headless 旧局部实现不删 `_fric` 且加载预设不清新体摩擦；改为复用 `PE.setFrictionless` 并在 `stepSimulation` 传 `frictionless`。`frictionless` 与 `airDrag` 在 headless 与 `mcp-bridge` 均跨预设/模板保持（`load_scene` 按 `scene.extra` 恢复）。`airDrag.perMass` 默认 true 与页面一致，`query_forces` 与 `mcp-bridge` 按同一 `perMass` 计算 `dragK`。存档中 `friction` 写当前值（0），原摩擦另存 `frictionBase`，避免关闭光滑后恢复 0 | `mcp/server.mjs`、`mcp-bridge.js`、`index.html`；测试用子进程 MCP stdio 端到端验证 |
+| AI `simulate` fy 与 `matchForces` | `simulate` schema fy 向上为正但直传世界坐标 → 传 facade `applyForce` 时取 `-fy`（facade 仍为世界坐标 y 向下），并加步数 ≤3600。`matchForces` 删 `dirHit` 死分支，两轮匹配消耗 student/truth 索引，输出 `wrong{kind,angleDeg,truth}`，UI 面板与本地 AI 纠错显示“大小应为多少 N / 方向偏多少度” | `agent-lab.js`、`lab-core.js`、`index.html`；VM 测真实 `executeApiTool` + Node/selftest |
+| 单例与管线 | UMD 用 `Symbol.for('physics-lab-engine@1.0.1')` 去重工厂实例（同页 script 后动态 import `.mjs` 不再复制 `_pulleys`）；`lab-core` `scanStep` 改调 `PE.stepSimulation`；`MCP step/run/advance` 单次限 3600 步 / 60000 ms | 测试含动态 import 带 query 去重、包裹 `PE.stepSimulation` 验证 `simulateScan` 调用 |
+
+### 54.2 测试基建与当前实测
+- `npm test` = `scripts/run-node-tests.mjs` 自动发现所有 `tests/*.test.mjs`（39 套件），不再手抄 `&&` 长串；`npm run test:browser` = 零 npm 依赖 Node CDP 脚本（找本机 Chrome/Edge/Chromium 或 `CHROME_BIN`），`npm run test:all` 串起两者。
+- CI `deploy.yml` 新增 `pull_request` 触发和 `npm run test:browser`，`deploy` job 加 `if: github.event_name != 'pull_request'` 防止 PR 触发 Pages 部署。
+- 版本/缓存门禁已加进 `tests/agent-lab.test.mjs`：`package.json === APP_VERSION === serverInfo === lab-core ?v= === worker ?v=`，引擎脚本 `?v=` 对齐 `src/physics-engine/package.json`。
+
+### 54.3 面向“定量物理 + MCP 主推 + 一人维护”的下一步硬边界（尚未完成）
+1. **MCP 执行层必须先成为唯一事实源**：网页内 AI 工具（`agent-lab` 的 `TOOL_DEFS/executeApiTool`、旧 `index.html` 的 `@@` 指令）与 MCP 40 工具仍有重复实现；下一步把 40 工具里的核心场景/施力/查询/绳滑轮操作抽成无 UI 依赖的共享 command handler，网页 AI 与 MCP 桥都只是传输适配器。否则每次修物理/坐标 bug 都要改三处。
+2. **持久引用 `uid` 未加**：`body.id` 读档后仍会变（本轮已修正文档不再谎称稳定）。MCP 跨多轮引用物体时，建议 schema v2 增加可选 `uid`（字符串），`bodies` 索引继续用于约束连接，MCP 返回同时给 `uid`，避免读档/重建后误引用。
+3. **定量求解器目标“后者”还没完成**：用户已明确连摩擦连接体、大跨度三点弧、重绳都要求定量。当前 Matter 0.20 `Engine.update` 内 `Constraint`（位置 Gauss-Seidel）与碰撞 Resolver 分离，外加步后绳投影，做不到一般摩擦-绳约束同环收敛。建议路线（按投入产出排序）：
+   - **先做无滑轮纯摩擦刚体基准自动化**（斜面 μ 扫描、板块叠放相对滑动临界），明确当前 Matter 接触 μ 能做到什么；
+   - 对**绳/滑轮系统**优先引入广义坐标/脉冲级约束（或与接触同迭代的速度级求解器，如评估 Planck.js/Rapier 或自研 impulse solver 并与现有 schema 适配），不要在 `Engine.update` 后无限叠 `setPosition` 补丁；动滑轮、capstan 和重绳连续性要用解析基准（`a₂=2a₁`、Euler-Eytelwein 张力比 `e^{μθ}`、悬链线）验收；
+   - **曲面/三点弧能量精度**：120Hz/子步只是缓解，分段矩形弦近似曲率在长弧仍会耗散；目标定量应上解析圆弧碰撞法线或加密曲面子步 + 能量误差门禁。
+4. **MCP 协议与转发安全仍未加固**：`tools/call` 未按 `inputSchema` 全量校验；桥 token 仍写入静态 HTML 且无 Host 白名单；`callTool` 转发失败后对所有写工具也会回退 headless 重跑（非幂等风险）。一人维护下优先补轻量校验与“仅在未投递时回退”判断，不要先扩工具数量。

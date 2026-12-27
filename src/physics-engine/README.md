@@ -155,7 +155,10 @@ const y = b.plugin._py + (b.position.y - b.plugin._py) * a;
 
 ## 注意事项 / 边界
 
+- **版本 1.0.1 修复**：`createRampBody` 静态摩擦参数正确回写；`anchorWorld` / `applyCustomForces` / `analyzeForces` / 序列化支持约束 `bodyA` 或 `bodyB` 为 `null` 的世界固定锚点；外部存档含非法坐标刚体时按原始下标映射约束与滑轮；UMD 与 `.mjs` 共享同版本全局单例（同页混用 `<script>` 和 `import()` 不会再生成两套滑轮表）。
+- **绳索模式（v3.32.0 起）**：`mode:"virtual", stiffness>=0.9` 为理想轻绳——两端为外部刚体时按两锚点单边距离约束直接解算，内部链节仅作显示/拾取载体，适合单摆、悬挂与两体牵引；`mode:"solid"` 为实体链——始终走 Matter 原生链式关节求解并开启链节碰撞，链节不撞自身端锚物体、可绕滑轮/物体，改回 `virtual` 会自动恢复端锚体原碰撞 `mask`。
+- **光滑开关与存档**：`setFrictionless` 开启时把原摩擦存入运行时 `_fric`，序列化将当前生效 `friction`（0）与可选 `frictionBase` 分开保存；`scene.extra.frictionless=true` 时读档自动保持光滑并在后续关闭时恢复原摩擦。
 - **固定步长**：默认 60Hz 下单位/恒力换算才精确；`advance(dtMs)` 已做累加和单帧步数封顶，直接把帧间隔传进来即可。
-- **静态摩擦回写**：Matter `Body.setStatic` 会把 `friction` 强写为 1，工厂方法已自动回写原值；直接 `world.add(Bodies.rectangle(..., {isStatic:true}))` 时不会自动修复。
+- **静态摩擦回写**：Matter `Body.setStatic` 会把 `friction` 强写为 1，`createRampBody`、曲线与工厂方法均已回写；直接 `world.add(Bodies.rectangle(..., {isStatic:true}))` 时不会自动修复。
 - **未内置角色控制器/单向平台**：跳跃、蹬墙、土狼时间等手感逻辑由游戏层用 `setVelocityPx` / `isGrounded` / `raycast` / 接触事件实现；平台可全部用静态 `addBox`/`addGround`/`addRamp`/`addCurve` 搭建。
 - **未包含**：渲染、输入、音效、教学预设/关系曲线/AI/MCP 相关内容（这些留在 Physics Lab 的 `src/lab-core.js` 与页面层）。

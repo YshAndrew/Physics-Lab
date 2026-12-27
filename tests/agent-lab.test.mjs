@@ -43,8 +43,17 @@ test('版本与文档同步更新', () => {
   const appV = /const APP_VERSION = '([^']+)'/.exec(html)[1];
   const srvV = /serverInfo: \{ name: 'physics-lab', version: '([^']+)'/.exec(server)[1];
   assert.equal(appV, pkg.version, 'APP_VERSION 应与 package.json 一致');
+  const lock = JSON.parse(read('package-lock.json'));
+  assert.equal(lock.version, pkg.version, 'package-lock 根版本应同步（npm ci 门禁）');
+  assert.equal(lock.packages[''].version, pkg.version, 'package-lock packages[""] 版本应同步');
   assert.equal(srvV, pkg.version, 'MCP serverInfo 应与 package.json 一致');
   assert.ok(html.includes(`'${pkg.version}': {`), 'CHANGELOG 应有当前版本条目');
+  assert.ok(html.includes(`lab-core.js?v=${pkg.version}`), 'index.html 的 lab-core ?v= 应与 APP_VERSION 同步');
+  assert.ok(html.includes(`sim-scan-worker.js?v=${pkg.version}`), 'Worker 外层 URL 版本应同步');
+  const workerSrc = read('src/sim-scan-worker.js');
+  assert.ok(workerSrc.includes(`lab-core.js?v=${pkg.version}`), 'Worker importScripts 的 lab-core 版本应同步');
+  const engVer = JSON.parse(read('src/physics-engine/package.json')).version;
+  assert.ok(html.includes(`physics-engine.js?v=${engVer}`) && workerSrc.includes(`physics-engine.js?v=${engVer}`), '引擎脚本缓存版本应与引擎包版本一致');
   assert.ok(read('mcp/README.md').includes('完整工具清单（40 个'));
 });
 test('AI 老师支持 TTS 自动朗读与 ASR 语音输入', () => {

@@ -1,6 +1,6 @@
 /* Physics-Lab M39：仿真扫描 Worker。只接收结构化参数，不访问主页面场景。 */
 'use strict';
-importScripts('vendor/matter.min.js', 'physics-engine/physics-engine.js?v=1.0.0', 'lab-core.js?v=3.31.3');
+importScripts('vendor/matter.min.js', 'physics-engine/physics-engine.js?v=1.0.1', 'lab-core.js?v=3.32.0');
 LabCore.bindMatter(Matter);
 
 self.onmessage = function (event) {

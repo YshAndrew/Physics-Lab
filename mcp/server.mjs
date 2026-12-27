@@ -29,14 +29,15 @@ const BANK_FILE = path.join(BANK_DIR, 'mistakes-physics.json');
 
 const engine = Engine.create();
 engine.gravity.y = 1; engine.positionIterations = 10; engine.velocityIterations = 8;
-let airDrag = { on: false, k: 0.5, model: 'linear' };
+let airDrag = { on: false, k: 0.5, model: 'linear', perMass: true }; // 与页面一致：k 默认按单位质量计（N·s/(m·kg)）
 let frictionless = false;
 
 function step(n) {
   for (let i = 0; i < n; i++) {
     PhysicsEngine.stepSimulation(Matter, engine, {
       dt: STEP,
-      airDrag: { on: airDrag.on, k: airDrag.k, perMass: false, model: airDrag.model },
+      frictionless,
+      airDrag: { on: airDrag.on, k: airDrag.k, perMass: airDrag.perMass !== false, model: airDrag.model },
       snapshot: false,
     });
   }
@@ -48,12 +49,9 @@ function findBody(id) {
   return b;
 }
 function setFrictionless(on) {
-  frictionless = on;
-  bodies().forEach(b => {
-    b.plugin = b.plugin || {};
-    if (on) { if (!b.plugin._fric) b.plugin._fric = { f: b.friction, fs: b.frictionStatic }; b.friction = 0; b.frictionStatic = 0; }
-    else if (b.plugin._fric) { b.friction = b.plugin._fric.f; b.frictionStatic = b.plugin._fric.fs; }
-  });
+  frictionless = !!on;
+  // 复用引擎统一实现：关闭时恢复原摩擦缓存并 delete _fric，避免再次开关还原成陈旧缓存
+  PhysicsEngine.setFrictionless(Matter, engine, frictionless);
 }
 const scene = () => LabCore.serializeScene(engine, { airDrag, frictionless });
 const text = (o) => ({ content: [{ type: 'text', text: typeof o === 'string' ? o : JSON.stringify(o) }] });
@@ -86,8 +84,8 @@ function syncHeadless(sc) {
   try {
     Composite.clear(engine.world, false);
     LabCore.deserializeScene(Matter, engine, sc);
-    if (sc.extra && sc.extra.airDrag) airDrag = { on: !!sc.extra.airDrag.on, k: sc.extra.airDrag.k != null ? sc.extra.airDrag.k : 0.5, model: sc.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear' };
-    if (sc.extra && sc.extra.frictionless != null) frictionless = !!sc.extra.frictionless;
+    if (sc.extra && sc.extra.airDrag) airDrag = { on: !!sc.extra.airDrag.on, k: sc.extra.airDrag.k != null ? sc.extra.airDrag.k : 0.5, model: sc.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear', perMass: sc.extra.airDrag.perMass !== false };
+    if (sc.extra && sc.extra.frictionless != null) setFrictionless(!!sc.extra.frictionless);
   } catch (e) { process.stderr.write('[physics-lab-mcp] syncHeadless failed: ' + e.message + '\n'); }
 }
 
@@ -104,7 +102,7 @@ const TOOLS = [
   { name: 'set_velocity', description: '设物体速度(m/s)', inputSchema: { type: 'object', properties: { bodyId: { type: 'string' }, vx: { type: 'number' }, vy: { type: 'number' } }, required: ['bodyId'] } },
   { name: 'step', description: '推进 n 个物理步(60Hz)；页面连接时逐帧可见播放', inputSchema: { type: 'object', properties: { n: { type: 'number' }, speed: { type: 'number', description: '页面播放倍速(0.1~4，默认1；0.5=半速)' } } } },
   { name: 'run', description: '推进 ms 毫秒仿真；页面连接时按真实时长可见播放', inputSchema: { type: 'object', properties: { ms: { type: 'number' }, speed: { type: 'number', description: '页面播放倍速(0.1~4，默认1；0.5=半速)' } } } },
-  { name: 'set_air_drag', description: '设置空气阻力(on/k/model)', inputSchema: { type: 'object', properties: { on: { type: 'boolean' }, k: { type: 'number' }, model: { type: 'string' } } } },
+  { name: 'set_air_drag', description: '设置空气阻力(on/k/model/perMass；perMass 默认 true 即 k 按单位质量计，与网页一致)', inputSchema: { type: 'object', properties: { on: { type: 'boolean' }, k: { type: 'number' }, model: { type: 'string' }, perMass: { type: 'boolean' } } } },
   { name: 'set_frictionless', description: '光滑无摩擦开关', inputSchema: { type: 'object', properties: { on: { type: 'boolean' } }, required: ['on'] } },
   { name: 'list_relations', description: '列出高中力学关系函数库(a–F、v–t、F–Δx、T–L等)，供"一个量变另一个量怎么变"出图', inputSchema: { type: 'object', properties: {} } },
   { name: 'relation_curve', description: '计算关系函数曲线点列(函数图线数据)', inputSchema: { type: 'object', properties: { id: { type: 'string' }, params: { type: 'object' }, n: { type: 'number' } }, required: ['id'] } },
@@ -445,6 +443,17 @@ async function openPageTool(a) {
 /* ---------------- 工具实现 ---------------- */
 async function callTool(name, a) {
   a = a || {};
+  // 步数/时长预算门禁（页面与 headless 同口径）：防模型误传超大步数同步卡死进程
+  if (name === 'step' || (name === 'advance' && (a.steps != null || a.n != null))) {
+    const raw = name === 'step' ? (a.n != null ? a.n : 60) : a.steps;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 1 || n > 3600) throw new Error('单次推进步数需在 1~3600 之间（最多 60s 仿真），请分批调用');
+  }
+  if (name === 'run' || (name === 'advance' && a.ms != null)) {
+    const raw = name === 'run' ? (a.ms != null ? a.ms : 1000) : a.ms;
+    const ms = Number(raw);
+    if (!Number.isFinite(ms) || ms < 1 || ms > 60000) throw new Error('单次推进时长需在 1~60000 ms 之间（最多 60s 仿真），请分批调用');
+  }
   /* 有页面连接：把调用转发到页面真实引擎执行（讲解类工具仅页面模式有效） */
   if (FORWARD_TOOLS.has(name) && bridgeConnected()) {
     try {
@@ -484,6 +493,7 @@ async function callTool(name, a) {
       const p = LabCore.PRESETS.find(x => x.id === a.id);
       if (!p) throw new Error('未知预设: ' + a.id);
       Composite.clear(engine.world, false); p.build(Matter, engine); engine.gravity.y = 1;
+      if (frictionless) setFrictionless(true); // 全局光滑开关跨预设保持，并与新物体摩擦一致
       return text(scene());
     }
     case 'list_templates': return text(LabCore.TEMPLATES.map(t => ({ id: t.id, name: t.name, params: t.params })));
@@ -492,27 +502,30 @@ async function callTool(name, a) {
       if (!t) throw new Error('未知模板: ' + a.id);
       const p = {}; t.params.forEach(x => p[x.key] = a.params && a.params[x.key] != null ? a.params[x.key] : x.def);
       Composite.clear(engine.world, false); t.build(Matter, engine, p); engine.gravity.y = 1;
+      if (frictionless) setFrictionless(true);
       return text({ scene: scene(), problem: t.problem(p), steps: t.steps(p) });
     }
     case 'get_scene': case 'export_scene': return text(scene());
     case 'load_scene': {
       if (!a.scene || typeof a.scene !== 'object' || !Array.isArray(a.scene.bodies)) throw new Error('load_scene 需要 scene 对象（schema v2，含 bodies 数组）');
       Composite.clear(engine.world, false);
-      LabCore.deserializeScene(Matter, engine, a.scene); // 同时恢复 scene.gravity：自定义 g 的场景不能被重置成 9.81
-      if (a.scene.extra && a.scene.extra.airDrag) airDrag = { on: !!a.scene.extra.airDrag.on, k: a.scene.extra.airDrag.k != null ? a.scene.extra.airDrag.k : 0.5, model: a.scene.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear' };
-      if (a.scene.extra && a.scene.extra.frictionless != null) frictionless = !!a.scene.extra.frictionless;
+      LabCore.deserializeScene(Matter, engine, a.scene); // 同时恢复 scene.gravity 与 extra.frictionless
+      if (a.scene.extra && a.scene.extra.airDrag) airDrag = { on: !!a.scene.extra.airDrag.on, k: a.scene.extra.airDrag.k != null ? a.scene.extra.airDrag.k : 0.5, model: a.scene.extra.airDrag.model === 'quadratic' ? 'quadratic' : 'linear', perMass: a.scene.extra.airDrag.perMass !== false };
+      if (a.scene.extra && a.scene.extra.frictionless != null) setFrictionless(!!a.scene.extra.frictionless);
       return text(scene());
     }
     case 'query_forces': {
       const b = findBody(a.bodyId);
-      return text(LabCore.analyzeForces(engine, b, { g: engine.gravity.y * LabCore.G0, accel: b.plugin && b.plugin._accel, dragOn: airDrag.on, dragK: airDrag.k * b.mass, dragModel: airDrag.model }));
+      // dragK 与 stepSimulation 施加口径一致：perMass:true 时 F=-k·m·v，否则 F=-k·v
+      const dragK = airDrag.k * (airDrag.perMass === false ? 1 : b.mass);
+      return text(LabCore.analyzeForces(engine, b, { g: engine.gravity.y * LabCore.G0, accel: b.plugin && b.plugin._accel, dragOn: airDrag.on, dragK, dragModel: airDrag.model }));
     }
     case 'get_kinematics': return text(LabCore.kinematics(findBody(a.bodyId)));
     case 'apply_force': { const b = findBody(a.bodyId); b.plugin = b.plugin || {}; b.plugin.fx = a.fx || 0; b.plugin.fy = a.fy || 0; return text(scene()); }
     case 'set_velocity': { const b = findBody(a.bodyId); Body.setVelocity(b, { x: (a.vx || 0) / LabCore.VEL_TO_MS, y: (a.vy || 0) / LabCore.VEL_TO_MS }); return text(scene()); }
-    case 'step': step(Math.max(1, a.n || 60)); return text(scene());
-    case 'run': step(Math.max(1, Math.round((a.ms || 1000) / STEP))); return text(scene());
-    case 'set_air_drag': airDrag = { on: !!a.on, k: a.k != null ? a.k : 0.5, model: a.model === 'quadratic' ? 'quadratic' : 'linear' }; return text({ airDrag });
+    case 'step': step(Math.max(1, Math.round(Number(a.n != null ? a.n : 60)))); return text(scene());
+    case 'run': step(Math.max(1, Math.round((a.ms != null ? a.ms : 1000) / STEP))); return text(scene());
+    case 'set_air_drag': airDrag = { on: !!a.on, k: a.k != null ? a.k : 0.5, model: a.model === 'quadratic' ? 'quadratic' : 'linear', perMass: a.perMass != null ? !!a.perMass : airDrag.perMass !== false }; return text({ airDrag });
     case 'set_frictionless': setFrictionless(!!a.on); return text({ frictionless });
     case 'list_relations': return text(LabCore.RELATIONS.map(r => ({ id: r.id, name: r.name, formula: r.formula, x: r.x, params: r.params })));
     case 'relation_curve': {
@@ -773,7 +786,7 @@ async function callSimpleTool(name, a) {
       if (a.ideal.frictionless != null) { respData(await callTool('set_frictionless', { on: !!a.ideal.frictionless })); applied.frictionless = !!a.ideal.frictionless; }
       if (a.ideal.airDrag != null) {
         const d = a.ideal.airDrag || {};
-        const r = respData(await callTool('set_air_drag', { on: d.on !== false, k: d.k, model: d.model }));
+        const r = respData(await callTool('set_air_drag', { on: d.on !== false, k: d.k, model: d.model, perMass: d.perMass }));
         applied.airDrag = (r && r.airDrag) || d;
       }
     }
@@ -954,7 +967,7 @@ function buildSceneFromSpec(spec) {
     LabCore.makeRope(Matter, e, ba, start, end, bb, opts);
   });
   const known = Array.isArray(spec.knownLabels) ? spec.knownLabels.map(k => ({ text: String(k.text || ''), x: X(k.x != null ? k.x : 0), y: Y(k.y != null ? k.y : 0) })) : [];
-  const sd = LabCore.serializeScene(e, { airDrag: { on: false, k: 0.5, model: 'linear' }, frictionless: false, timeScale: 1, knownLabels: known, activeTemplate: null, forceMode: 'sim' });
+  const sd = LabCore.serializeScene(e, { airDrag: { on: false, k: 0.5, model: 'linear', perMass: true }, frictionless: false, timeScale: 1, knownLabels: known, activeTemplate: null, forceMode: 'sim' });
   return { scene: sd, bodies: created.map(c => ({ label: c.b.label, type: c.type, mass: c.mass, x: Math.round(c.b.position.x / PX * 100) / 100, y: Math.round(-c.b.position.y / PX * 100) / 100 })) };
 }
 
@@ -968,7 +981,7 @@ rl.on('line', line => {
   const { id, method, params } = msg;
   try {
     if (method === 'initialize') {
-      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.31.2' } });
+      respond(id, { protocolVersion: (params && params.protocolVersion) || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'physics-lab', version: '3.32.0' } });
     } else if (method === 'notifications/initialized' || method === 'initialized') { /* no response */ }
     else if (method === 'ping') respond(id, {});
     else if (method === 'tools/list') respond(id, { tools: TOOLS });

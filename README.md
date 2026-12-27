@@ -11,10 +11,11 @@
 ```bash
 # 直接打开 src/index.html 即可使用（无需构建）
 npm run dev                 # 或 npx serve src → http://localhost:3000
-npm ci && npm test          # 全部 Node 回归测试
-cd src && python3 -m http.server 8765 && open http://localhost:8765/selftest.html   # 浏览器回归页
+npm ci && npm test          # 自动发现全部 tests/*.test.mjs（当前 39 套件）
+npm run test:browser        # 自动找本机 Chrome/Edge（或设 CHROME_BIN）跑浏览器 selftest（58 条）
+npm run test:all            # Node + 浏览器全量门禁；也可手动用 http 打开 src/selftest.html
 
-> 当前基线 **v3.31.2**：Node 37 套件全绿 + 浏览器 selftest 54/54（M52：高速防穿透、绳索与小地图修复、自测存储隔离；M51：输入框空格不再切换播放、回归页按物理步数等待；M50：新手任务事件化判定、近静法线迟滞、土层纹理随缩放、暗色回归、ID 引用门禁）；M48 地面铺满/地下禁建（加载/恢复同口径）、曲面三点定位、游戏式新手任务 6 关、FBD 置顶、默认自由探索与亮色首帧；AI 老师语音对话（TTS/ASR）与教学演示防遮挡；简化 MCP 题库直载与批量 apply；`?theme=dark` 可切。
+> 当前基线 **v3.32.0**：Node 39 套件全绿 + 浏览器 selftest 58/58，CI 在 PR 与推送时同时执行两层门禁（仅 main/master 推送部署 Pages）。本版重点修复：理想绳单摆“只落一半不回来”（两端锚点单边约束，轨迹与原生杆一致）、实体绳链节撞自身端锚体导致的持续拉伸发散（原生链式约束+碰撞类别隔离）、世界锚弹簧（`bodyA/bodyB=null`）崩溃与读档丢失、非法坐标过滤后约束/滑轮下标错位、斜面/地面静态摩擦被强写为 1、MCP `frictionless` 与空气阻力 `perMass` 施力/读数一致、AI `simulate` 的 `fy` 方向写反、`matchForces` 大小错误报缺力。同时 UMD/ESM 共享引擎单例、扫描 Worker 复用 `stepSimulation`，新增步数/时长预算门禁。
 ```
 
 ## 核心特性
@@ -44,10 +45,11 @@ cd src && python3 -m http.server 8765 && open http://localhost:8765/selftest.htm
 
 **硬约定**
 - 单位：`1 m ≈ 101.94 px`（`PX_PER_M`）；`v(m/s)=v(px/step)×0.5886`；`F(N)=冲量×35.316`；施加力 `F引擎=F(N)/9810`；弹簧 `k×Δx×1e-6`。物理/单位一律走 `src/physics-engine/`（页面/MCP 经 `LabCore` 透传），禁止另写。
-- 步进管线唯一来源：`physics-engine.stepSimulation`（页面 `stepPhysics`、MCP `step`、扫描 Worker 共用），顺序 `applyCustomForces → captureMotion → Engine.update → enforceRopes → solvePulleys → boxedBounds → preventTunneling → trackAccel → checkRopeBreak`。
-- **Matter 坑**：`Body.setStatic` 会把 `friction` 强制写成 1，静态体创建后必须回写（`staticMu`）；Matter 内建摩擦只是定性级，题目级摩擦定量应使用等效恒力或解析值（见 DEV_GUIDE §24.1）。
+- 步进管线唯一来源：`physics-engine.stepSimulation`（页面 `stepPhysics`、MCP `step`、`PhysicsWorld.step` 与扫描 Worker 的 `simulateScan` 全部共用），顺序 `applyCustomForces → captureMotion/步前位置 → Engine.update → enforceRopes → solvePulleys → boxedBounds → preventTunneling → trackAccel → checkRopeBreak`。
+- **绳模型分工**：`virtual` + `stiffness>=0.9` 是理想轻绳（两端外部刚体直接受单边不可伸长约束，内部链节作显示/拾取载体）；`mode:"solid"` 使用 Matter 原生链式约束与碰撞（链节专用类别 `0x40000000`，端锚体自动屏蔽与链节碰撞并随解绑恢复）。弹簧/普通约束的 `bodyA/bodyB` 可为 `null`（世界固定锚点，`point` 即世界坐标）。
+- **Matter 坑**：`Body.setStatic` 会把 `friction` 强制写成 1，`createRampBody`/`ground`/`deserialize` 均已回写；复杂含摩擦连接体的定量精度边界仍见 DEV_GUIDE §54（不能夸大为已解决所有摩擦/重绳问题）。
 - 坐标：Matter 世界像素 **y 向下**；`window.PhysicsLab.focus/focusWorld` 用世界像素；MCP 简化层统一 **米、x 右 y 上**（内部换算）；`get_state` 输出米/y 向上。
-- 场景序列化 = **schema v2**（`serializeScene/deserializeScene`），新增字段必须往返兼容旧数据；改 `lab-core.js` 必须 bump `index.html` 里的 `?v=` 并跑 `npm test`；改 `src/*.js` 同理（`mcp-bridge.js?v=` 也用于破缓存）。
+- 场景序列化 = **schema v2**（`serializeScene/deserializeScene`），新增字段必须往返兼容旧数据；改 `lab-core.js` 必须同步 bump `index.html` 与 `sim-scan-worker.js` 里的 `?v=` 及 `APP_VERSION`（`tests/agent-lab.test.mjs` 会自动门禁，不再靠手抄命令清单，新测试文件放 `tests/*.test.mjs` 即被 `npm test` 自动发现）；改其他 `src/*.js` 同理 bump 对应 `?v=`（`physics-engine` 脚本 `?v=` 对齐 `src/physics-engine/package.json`）。
 - 扩展接口：`window.PhysicsLab`（`loadPreset/loadTemplate/serialize/deserialize/applyForce/setVelocity/step/play/pause/focus/focusWorld/setPaused/select/bodies/byId/on...`）、事件总线 `EVENTS`、`registerPreset/Template/ForceType/Relation/RopePreset`（见 [docs/API.md](docs/API.md)）。
 - 物理正确性靠 `npm test` 门禁；推送 `main` 由 GitHub Actions 先跑测试再部署 Pages（`src/`）。
 
